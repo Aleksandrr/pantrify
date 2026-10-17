@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint (0 errors required)
+        run: bun run lint
+
+      - name: Typecheck (strict, 0 errors)
+        run: bunx tsc --noEmit
+
+      - name: Unit & integration tests
+        run: bunx vitest run
+
+      - name: Production audit gate (0 vulnerabilities)
+        run: |
+          npm i --package-lock-only --ignore-scripts
+          total=$(npm audit --omit=dev --json | jq -r '.metadata.vulnerabilities.total')
+          if [ "$total" != "0" ]; then
+            npm audit --omit=dev || true
+            echo "FAIL: $total production vulnerabilities"
+            exit 1
+          fi
+
+      - name: Build (standalone)
+        run: bunx next build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_APP_VERSION: 0.1.0
+
+      - name: SBOM (CycloneDX)
+        run: node scripts/gen-sbom.mjs

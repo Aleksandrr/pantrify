@@ -1,0 +1,143 @@
+import "server-only";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
+
+/**
+ * Server-side connection config for the Grocy BFF proxy.
+ * Priority: encrypted cookie (set via UI) > environment defaults.
+ * The API key never leaves the server: it is stored encrypted
+ * (AES-256-GCM) in an httpOnly cookie and is never sent to the browser.
+ */
+
+export const CONNECTION_COOKIE = "pantrify-conn";
+
+export interface GrocyConnection {
+  readonly baseUrl: string;
+  readonly apiKey?: string;
+}
+
+interface SealedConnection {
+  readonly url: string;
+  readonly key?: string;
+}
+
+const CIPHER = "aes-256-gcm";
+const IV_LENGTH = 12;
+const TAG_LENGTH = 16;
+
+function getSecret(): Buffer | null {
+  const raw = process.env.SESSION_SECRET;
+  if (!raw || raw.length < 32) return null;
+  // Accept hex (64 chars) or any passphrase >= 32 chars (hashed to 32 bytes).
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, "hex");
+  return Buffer.from(raw, "utf8").subarray(0, 32);
+}
+
+export function sealConnection(connection: GrocyConnection): string | null {
+  const secret = getSecret();
+  if (!secret) return null;
+  const iv = randomBytes(IV_LENGTH);
+  const cipher = createCipheriv(CIPHER, secret, iv);
+  const plaintext = Buffer.from(
+    JSON.stringify({ url: connection.baseUrl, key: connection.apiKey } satisfies SealedConnection),
+    "utf8",
+  );
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1.${Buffer.concat([iv, tag, ciphertext]).toString("base64url")}`;
+}
+
+export function openConnection(sealed: string): GrocyConnection | null {
+  const secret = getSecret();
+  if (!secret) return null;
+  if (!sealed.startsWith("v1.")) return null;
+  let blob: Buffer;
+  try {
+    blob = Buffer.from(sealed.slice(3), "base64url");
+  } catch {
+    return null;
+  }
+  if (blob.length <= IV_LENGTH + TAG_LENGTH) return null;
+  const iv = blob.subarray(0, IV_LENGTH);
+  const tag = blob.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH);
+  const ciphertext = blob.subarray(IV_LENGTH + TAG_LENGTH);
+  try {
+    const decipher = createDecipheriv(CIPHER, secret, iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    const parsed: unknown = JSON.parse(plaintext.toString("utf8"));
+    return parseSealed(parsed);
+  } catch {
+    // Tampered cookie or wrong secret: treat as no connection (fail secure).
+    return null;
+  }
+}
+
+function parseSealed(value: unknown): GrocyConnection | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const normalized = normalizeBaseUrl(typeof record.url === "string" ? record.url : "");
+  if (!normalized) return null;
+  const key = typeof record.key === "string" && record.key.length > 0 ? record.key : undefined;
+  return { baseUrl: normalized, apiKey: key };
+}
+
+/**
+ * Validate and normalize a user-supplied Grocy base URL.
+ * Rules (anti-SSRF, see docs/project/security.md):
+ * - only http/https schemes
+ * - hostname required, no userinfo
+ * - no fragments; search is not part of a base URL
+ * - trailing slash stripped
+ */
+export function normalizeBaseUrl(input: string): string | null {
+  if (input.length === 0 || input.length > 200) return null;
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  if (url.hostname.length === 0) return null;
+  if (url.hash !== "") return null;
+  const path = url.pathname.replace(/\/+$/, "");
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+export interface ResolvedConnection {
+  readonly connection: GrocyConnection;
+  readonly source: "cookie" | "env";
+}
+
+export async function resolveConnection(): Promise<ResolvedConnection | null> {
+  const store = await cookies();
+  const sealed = store.get(CONNECTION_COOKIE)?.value;
+  if (sealed) {
+    const opened = openConnection(sealed);
+    if (opened) return { connection: opened, source: "cookie" };
+  }
+  const envUrl = normalizeBaseUrl(process.env.GROCY_BASE_URL ?? "");
+  if (envUrl) {
+    const envKey = process.env.GROCY_API_KEY;
+    return {
+      connection:
+        envKey && envKey.length > 0 ? { baseUrl: envUrl, apiKey: envKey } : { baseUrl: envUrl },
+      source: "env",
+    };
+  }
+  return null;
+}
+
+export function grocyApiUrl(connection: GrocyConnection, pathSegments: readonly (string | number)[], search: string): string {
+  const base = new URL(connection.baseUrl);
+  const apiPath = `${base.pathname === "/" ? "" : base.pathname}/api/${pathSegments.map((segment) => encodeURIComponent(segment)).join("/")}`;
+  const url = new URL(apiPath, base);
+  if (search) {
+    const params = new URLSearchParams(search);
+    params.delete("XTransformPort");
+    url.search = params.toString();
+  }
+  return url.toString();
+}

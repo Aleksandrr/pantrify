@@ -1,0 +1,77 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import { GrocyApiError } from "@/lib/grocy/client";
+
+/** Connection status against our own BFF endpoint (not Grocy itself). */
+
+const connectionStatusSchema = z.object({
+  connected: z.boolean(),
+  baseUrl: z.string().optional(),
+  source: z.enum(["cookie", "env"]).optional(),
+  hasKey: z.boolean().optional(),
+});
+
+export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
+
+async function fetchConnectionStatus(): Promise<ConnectionStatus> {
+  const response = await fetch("/api/connection", { cache: "no-store" });
+  if (!response.ok) throw new GrocyApiError("server", "Connection status failed", response.status);
+  return connectionStatusSchema.parse(await response.json());
+}
+
+export function useConnectionStatus() {
+  return useQuery({
+    queryKey: ["connection"],
+    queryFn: fetchConnectionStatus,
+    staleTime: 30_000,
+  });
+}
+
+export const connectSchema = z.object({
+  url: z.string().min(1),
+  apiKey: z.string().optional(),
+});
+
+export type ConnectInput = z.infer<typeof connectSchema>;
+
+export function useConnect() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ConnectInput) => {
+      const response = await fetch("/api/connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(connectSchema.parse(input)),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          typeof data === "object" && data !== null && "error" in data
+            ? String((data as { error: { message?: string } }).error?.message ?? "Connection failed")
+            : "Connection failed";
+        throw new GrocyApiError("network", message, response.status);
+      }
+      return connectionStatusSchema.parse(data);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["connection"] });
+      void queryClient.invalidateQueries({ queryKey: ["grocy"] });
+    },
+  });
+}
+
+export function useDisconnect() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/connection", { method: "DELETE" });
+      if (!response.ok) throw new GrocyApiError("server", "Disconnect failed", response.status);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["connection"] });
+      void queryClient.removeQueries({ queryKey: ["grocy"] });
+    },
+  });
+}

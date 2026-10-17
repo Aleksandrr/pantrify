@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+
+# Pantrify — build stage
+# Base image pinned by digest (RULES.md 7.5): node:22-alpine
+FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS builder
+
+WORKDIR /app
+
+# Install bun for lockfile-faithful dependency installation
+RUN npm install -g bun@1.3.14
+
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+
+COPY tsconfig.json next.config.ts postcss.config.mjs components.json eslint.config.mjs vitest.config.ts ./
+COPY src ./src
+COPY public ./public
+
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_APP_VERSION=0.1.0
+
+RUN bun run build
+
+# --- Runtime stage ---
+FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS runtime
+
+# Run as an unprivileged user
+RUN addgroup -S pantrify && adduser -S pantrify -G pantrify
+WORKDIR /app
+
+COPY --from=builder --chown=pantrify:pantrify /app/.next/standalone ./
+COPY --from=builder --chown=pantrify:pantrify /app/.next/static ./.next/static
+COPY --from=builder --chown=pantrify:pantrify /app/public ./public
+
+USER pantrify
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "server.js"]

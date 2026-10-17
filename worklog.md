@@ -1,0 +1,75 @@
+# worklog.md — журнал работы
+
+> Append-only. Переписывать и удалять историю запрещено (RULES.md 5.7).
+
+---
+
+Task ID: 0
+Agent: main (Z.ai)
+Task: Разведка и согласование проекта «Grocy Frontend»
+
+Work Log:
+- 2026-10-17: пользователь запросил фронтенд для Grocy: user-friendly, адаптивный, PWA, последние библиотеки, полное покрытие API, OWASP Top 10. Загружен RULES.md v1.7.0 build 8 — принят как обязательный свод правил.
+- Скачана OpenAPI-спека релизной ветки Grocy 4.7.1 в docs/lib/grocy/grocy.openapi.json (OAS 3.1, 74 путей / 87 операций; авторизация — заголовок GROCY-API-KEY).
+- CORS проверен вживую на demo.grocy.info: preflight 204, Access-Control-Allow-Origin: *, методы GET/POST/PUT/DELETE/OPTIONS, заголовки *.
+- Установлено: demo.grocy.info работает в demo-режиме БЕЗ авторизации (GET /api/stock, /api/users доступны без ключа) — стенд для превью.
+- В песочнице нет docker/php — локальный Grocy поднять нельзя.
+- Через AskUserQuestion согласовано: архитектура BFF (Next.js 16 server-mode, ключ в зашифрованной httpOnly-cookie), MVP-модуль «Склад», RU+EN, PWA «шелл+кэш», сканер штрихкодов в MVP, стенд demo.grocy.info, паритет десктоп/мобайл, современный стиль, релизные архивы по RULES.md 11 — в первую очередь.
+- Проектное окружение инициализировано (Next.js 16.1.1, React 19, Tailwind 4, shadcn/ui, next-intl, TanStack Query 5, zod 4). Обнаружено ослабление strict-режима в tsconfig/eslint — будет ужесточено по Приложению А RULES.md.
+
+Stage Summary:
+- Решения зафиксированы в docs/tz.md; план итерации #1 представлен и запущен.
+- Ключевые технические факты: 87 операций API; CORS открыт; демо без ключа; single-route app-shell из-за ограничения песочницы (превью только `/`) — совместимо с PWA-архитектурой.
+
+---
+Task ID: 1
+Agent: main (Z.ai)
+Task: Итерация #1 — фундамент (docs, strict-конфиги, BFF, клиент API на 87 операций)
+
+Work Log:
+- Репо приведён к структуре RULES.md: RULES.md в корне, docs/tz.md, docs/project/* (architecture, design, security, setup, runbook, adr/0001), docs/lib/grocy/* (README, api, gotchas, спека, fixtures), docs/plans/002-006.
+- tsconfig ужесточён: strict + noImplicitAny + noUncheckedIndexedAccess + noFallthroughCasesInSwitch (exactOptionalPropertyTypes отклонён — см. Stage Summary). examples/skills/docs исключены из компиляции.
+- ESLint перевключён на strict-профиль (no-explicit-any=error, no-unsafe-*=error через projectService, ban-ts-comment=error). next.config: убран ignoreBuildErrors, добавлены security-заголовки (CSP, XFO, Referrer-Policy, Permissions-Policy, COOP) + turbopack.root (фикс ошибки инференса после обновления next 16.1.1→16.4.2).
+- Зависимости: next 16.4.2, react/react-dom 19.3.1, vitest 5.0.5, happy-dom 21, @testing-library/*, msw 3.0.3, @zxing/browser 0.2.1, server-only, @types/node.
+- BFF: /api/grocy/[...path] (deny-by-default 503, метод-allowlist, redirect:manual, таймаут 15с, лимит 5МБ, без проброса CORS/cookies апстрима) + /api/connection (GET статус, POST валидация+шифрование cookie AES-256-GCM, DELETE сброс). Env: GROCY_BASE_URL/GROCY_API_KEY/SESSION_SECRET (.env на демо, .env.example шаблон).
+- Клиент: zod-схемы по реальным ответам демо (fixtures в docs/lib/grocy/fixtures), 87 типизированных операций в 13 модулях, GrocyApiError со стабильными кодами, blob/text хелперы (files/ical).
+- Контракты уточнены вживую: мутации стока возвращают массив StockLogEntry (спека врёт), undo → 204, ошибки → {error_message}, POST требует Content-Type (клиент всегда шлёт JSON-тело), due_type int (1/2/3), /user в демо — массив.
+
+Stage Summary:
+- tsc --noEmit: 0 ошибок; dev-сервер зелёный (GET / 200).
+- Отклонение от Прил. А (зафиксировано): exactOptionalPropertyTypes отключён — даёт ~175 ошибок в вендорных shadcn/Radix компонентах каркаса; массовый патч чужого кода нарушает правило хирургических правок 1.4. Остальные strict-флаги включены. Вернуться к флагу после чистки неиспользуемых ui-компонентов (план итерации #2+).
+- Демо-стенд: demo.grocy.info работает без ключа (demo-режим) — превью подключено через env по умолчанию.
+
+---
+Task ID: 2
+Agent: main (Z.ai)
+Task: Итерация #1 «Фундамент + Склад» — реализация, гейты, релиз
+
+Work Log:
+- UI: app-shell (сайдбар ≥lg / нижний таббар + FAB сканера <lg, офлайн-баннер), вьюхи через query-params (?view=stock|product|history|scanner|settings|connection), ленивая загрузка вьюх.
+- Дизайн-токены Pantrify в globals.css (oklch, тёплая база + изумруд, семантические warning/success/destructive), Inter latin+cyrillic, focus-visible ring.
+- i18n next-intl: ru/en словари, переключение через cookie+router.refresh, Intl-форматирование (валюты/даты/плюрализация ru).
+- Склад: обзор (сводка, поиск, фильтры, сортировка; таблица/карточки), карточка (entries, цены, инфо), 5 диалогов операций (RHForm+zod), журнал + undo, undo-тосты после мутаций (8с).
+- Сканер: BarcodeDetector (native) → ZXing BrowserMultiFormatReader фолбэк; табы списать/пополнить/карточка; обработка ошибок камеры.
+- PWA: manifest.webmanifest, иконки (sharp-скрипт), sw.js (precache offline.html; GET /api/grocy → network-first с кэш-фолбэком; навигация → network-first → offline.html; остальное passthrough — HMR-безопасно). SW зарегистрирован и активен (проверено в браузере, в т.ч. dev).
+- Контрактные фиксы по живому демо (спека врала): userfields отсутствует во вложенных продуктах (.nullish), /stock/volatile — только 4 массива (счётчики вычисляются), has_childs — boolean, entries без due_type но с priority/stock_id/shopping_location_id, stock_log transfer_from/transfer_to + correlation_id:string, entity магазинов = shopping_locations, BFF 204-ответы требуют тело null.
+- Тесты: vitest 5 + happy-dom + msw v3 + testing-library; 45 тестов: stock-logic (due-статусы, фильтры, сортировки), config (URL-нормализация/анти-SSRF негативы, AES-шифрование/подмена), client (маппинг ошибок BFF/Grocy, invalid_data, 204, content-type POST, сеть), интеграция StockOverview (таблица из MSW-моков, error-ветка).
+- Чистка мёртвого кода зависимостей (RULES.md 1.7): удалены @mdxeditor, next-auth, prisma-стек, recharts, react-syntax-highlighter, dnd-kit, framer-motion, cmdk, vaul, zustand, uuid, date-fns, sharp (→ при необходимости dev), @tanstack/react-table + файлы-сироты (chart/sidebar/calendar/carousel/input-otp/drawer/command/use-toast/use-mobile/lib/db). Prisma-скрипты и db/ убраны.
+- Аудит: prod 0 уязвимостей (исправлены next-intl 4.14.9, source-map-js 1.2.2, picomatch 4.0.7 через override после пересборки bun.lock). Dev: 5 high (braces→eslint-config-next, фикса нет) — зафиксированная митигация в security.md.
+- Релиз 0.1.0+build.1: VERSION, CHANGELOG, Dockerfile (node:22-alpine по digest, multi-stage, non-root, HEALTHCHECK, standalone), docker-compose (cap_drop ALL, no-new-privileges), deploy.sh (мастер/--non-interactive, идемпотентный, smoke), README-DEPLOY, CI (lint/tsc/vitest/audit-gate/build/SBOM), gen-sbom.mjs (CycloneDX, 677 компонентов), архивы deploy-0.1.0.zip (142 файла) и github-0.1.0.zip (159 файлов) по allowlist, SHA256SUMS.txt.
+- Vision QA (agent-browser, скриншоты в docs/project/vision-qa/): desktop+mobile, все вьюхи, покупка+undo через тост, undo из журнала, тёмная тема, офлайн-режим (SW кэш отдаёт данные при navigator.onLine=false). Камера в headless не эмулируется — проверен UI-каркас, логика укрыта юнит-тестами.
+- Отчёт итерации (шаблон 2.3):
+
+Итерация #1 — Фундамент + Склад
+Сделано:  BFF-прокси + зашифрованное подключение; клиент API на 87 операций (zod); app-shell (паритет desktop/mobile); модуль Склад (обзор/карточка/5 операций/журнал+undo); сканер; PWA шелл+кэш; i18n ru/en; тёмная тема; strict TS; релизная инфраструктура (Docker/deploy.sh/CI/SBOM/архивы+SHA256)
+Ворота:   unit 45/45 · integration (в составе 45) · system: golden path в браузере ✓ · smoke: / + /api/grocy/system/info через BFF на живом демо ✓
+          vision: чисто (10 скриншотов desktop/mobile/dark/offline; камера headless — N/A с юнит-покрытием) · SAST: ручные payload-тесты + grep-аудит (semgrep/ZAP недоступны в песочнице — план на CI след. итерации)
+          DAST: N/A (см. выше) · deps: prod 0 vulns (dev 5 high — braces/eslint-config-next, фикса нет, митигация в security.md)
+Уровни:   L3 согласованы: BFF-архитектура, стек/зависимости, объём итерации (ответы на вопросы), отклонение exactOptionalPropertyTypes (зафиксировано: конфликт с вендорными Radix-типами), dev-only уязвимости линтера (RULES.md 4.2)
+Вопросы:  1) CSP 'unsafe-inline' для script — ужесточение через nonce-middleware в след. итерации? 2) Полный офлайн (очередь мутаций) — приоритет итерации #2?
+Дальше:  Итерация #2: список покупок (docs/plans/002) + ZAP baseline в CI + чистка unused ui-компонентов с возвратом exactOptionalPropertyTypes
+
+Stage Summary:
+- Релиз 0.1.0 build 1 собран и проверен; приложение работает на demo.grocy.info через BFF; все ворота зелёные.
+- Ключевые артефакты: download/deploy-0.1.0.zip, download/github-0.1.0.zip, download/SHA256SUMS.txt, download/pantrify-sbom.json.
+- SHA256: deploy e52637d0b65a1eaeb3e03c6b26a5ee190094b94e5baaf30ffe98bb20cede1349; github 595cf24018b509dd4a8189ae04b34235f88d8343a95f981ff5ca0d83ece37070.

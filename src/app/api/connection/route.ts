@@ -1,0 +1,153 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
+
+/**
+ * Connection management endpoint.
+ *
+ * GET    -> current connection status (never includes the API key)
+ * POST   -> validate { url, apiKey? } against the live Grocy instance
+ *           and store it in an encrypted httpOnly cookie on success
+ * DELETE -> drop the cookie (falls back to env defaults, if any)
+ */
+
+const connectSchema = z.object({
+  url: z.string().min(1).max(200),
+  apiKey: z.string().max(200).optional(),
+});
+
+const PROBE_TIMEOUT_MS = 8_000;
+
+function isHttps(req: NextRequest): boolean {
+  return req.headers.get("x-forwarded-proto") === "https" || req.nextUrl.protocol === "https:";
+}
+
+interface ConnectionStatus {
+  connected: boolean;
+  baseUrl?: string;
+  source?: "cookie" | "env";
+  hasKey?: boolean;
+}
+
+async function getStatus(): Promise<ConnectionStatus> {
+  const resolved = await resolveConnection();
+  if (!resolved) return { connected: false };
+  return {
+    connected: true,
+    baseUrl: resolved.connection.baseUrl,
+    source: resolved.source,
+    hasKey: Boolean(resolved.connection.apiKey),
+  };
+}
+
+export async function GET(): Promise<NextResponse> {
+  const status = await getStatus();
+  return NextResponse.json(status, { headers: { "Cache-Control": "no-store" } });
+}
+
+interface SystemInfo {
+  readonly grocy_version?: { readonly Version?: string };
+}
+
+async function probe(baseUrl: string, apiKey?: string): Promise<
+  { ok: true; version: string | null } | { ok: false; reason: "network" | "unauthorized" }
+> {
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (apiKey) headers["GROCY-API-KEY"] = apiKey;
+  try {
+    const info = await fetch(`${baseUrl}/api/system/info`, {
+      headers,
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    if (!info.ok) return { ok: false, reason: "network" };
+    const parsed: unknown = await info.json().catch(() => null);
+    const version =
+      typeof parsed === "object" && parsed !== null && "grocy_version" in parsed
+        ? (parsed as SystemInfo).grocy_version?.Version ?? null
+        : null;
+    if (apiKey) {
+      // Verify the key against an authenticated lightweight endpoint.
+      const check = await fetch(`${baseUrl}/api/user/settings`, {
+        headers,
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      if (check.status === 401 || check.status === 403) return { ok: false, reason: "unauthorized" };
+    }
+    return { ok: true, version };
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+}
+
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (contentLength > 4096) {
+    return NextResponse.json(
+      { error: { code: "too_large", message: "Payload too large" } },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const raw: unknown = await req.json().catch(() => null);
+  const parsed = connectSchema.safeParse(raw);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: { code: "invalid_url", message: "Invalid request body" } },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const baseUrl = normalizeBaseUrl(parsed.data.url);
+  if (!baseUrl) {
+    return NextResponse.json(
+      { error: { code: "invalid_url", message: "Invalid Grocy base URL" } },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const apiKey = parsed.data.apiKey && parsed.data.apiKey.trim().length > 0 ? parsed.data.apiKey.trim() : undefined;
+  const probeResult = await probe(baseUrl, apiKey);
+  if (!probeResult.ok) {
+    const code = probeResult.reason === "unauthorized" ? "unauthorized" : "network";
+    return NextResponse.json(
+      { error: { code, message: code === "unauthorized" ? "API key rejected" : "Grocy server unreachable" } },
+      { status: code === "unauthorized" ? 401 : 502, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const sealed = sealConnection(apiKey !== undefined ? { baseUrl, apiKey } : { baseUrl });
+  const status: ConnectionStatus & { grocyVersion?: string | null } = {
+    connected: true,
+    baseUrl,
+    source: sealed ? "cookie" : "env",
+    hasKey: Boolean(apiKey),
+    grocyVersion: probeResult.version,
+  };
+  const response = NextResponse.json(status, { headers: { "Cache-Control": "no-store" } });
+  if (sealed) {
+    response.cookies.set(CONNECTION_COOKIE, sealed, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: isHttps(req),
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  } else {
+    console.warn("[connection] SESSION_SECRET is not configured: cookie not set");
+  }
+  return response;
+}
+
+export async function DELETE(): Promise<NextResponse> {
+  const response = NextResponse.json({ connected: false }, { headers: { "Cache-Control": "no-store" } });
+  response.cookies.set(CONNECTION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}

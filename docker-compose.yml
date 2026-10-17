@@ -1,0 +1,29 @@
+services:
+  pantrify:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pantrify:0.1.0
+    container_name: pantrify
+    restart: unless-stopped
+    ports:
+      - "${PANTRIFY_PORT:-3000}:3000"
+    environment:
+      # Grocy instance the BFF proxies to (override in .env, or configure via UI)
+      GROCY_BASE_URL: ${GROCY_BASE_URL:-https://demo.grocy.info}
+      GROCY_API_KEY: ${GROCY_API_KEY:-}
+      # REQUIRED in production: key for encrypting the connection cookie
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
+      NEXT_PUBLIC_APP_VERSION: 0.1.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    # Least privilege: no extra capabilities needed
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: false

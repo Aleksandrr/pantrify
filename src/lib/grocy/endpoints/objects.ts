@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { grocyRequest } from "../client";
+import {
+  locationSchema,
+  productBarcodeSchema,
+  productGroupSchema,
+  productSchema,
+  quantityUnitSchema,
+  storeSchema,
+} from "../schemas/product";
+import { stockLogEntrySchema } from "../schemas/stock";
+
+/**
+ * Generic entity interactions (7 operations): /objects/{entity} and /userfields.
+ * Entity-specific wrappers below use the same generic core with typed schemas.
+ */
+
+export type EntityName =
+  | "products"
+  | "locations"
+  | "quantity_units"
+  | "quantity_unit_conversions"
+  | "product_groups"
+  | "product_barcodes"
+  | "shopping_list"
+  | "shopping_lists"
+  | "shopping_locations"
+  | "stock_log"
+  | "stock_entries"
+  | "chores"
+  | "chore_logs"
+  | "batteries"
+  | "battery_charge_cycles"
+  | "equipment"
+  | "tasks"
+  | "task_categories"
+  | "recipes"
+  | "recipe_pos"
+  | "recipe_nesting"
+  | "meal_plan"
+  | "meal_plan_sections"
+  | "users"
+  | "api_keys"
+  | "userfields"
+  | "userentities"
+  | "userentity_rows";
+
+const createdObjectIdSchema = z.object({ created_object_id: z.number().int().positive() });
+
+export function getObjects<T>(entity: EntityName, schema: z.ZodType<T[]>): Promise<T[]> {
+  return grocyRequest(["objects", entity], schema);
+}
+
+export function createObject<T extends object>(
+  entity: EntityName,
+  body: T,
+): Promise<z.infer<typeof createdObjectIdSchema>> {
+  return grocyRequest(["objects", entity], createdObjectIdSchema, { method: "POST", body });
+}
+
+export function getObject<T>(entity: EntityName, objectId: number | string, schema: z.ZodType<T>): Promise<T> {
+  return grocyRequest(["objects", entity, objectId], schema);
+}
+
+export function updateObject<T extends object>(
+  entity: EntityName,
+  objectId: number | string,
+  body: T,
+): Promise<undefined> {
+  return grocyRequest(["objects", entity, objectId], z.undefined(), { method: "PUT", body });
+}
+
+export function deleteObject(entity: EntityName, objectId: number | string): Promise<undefined> {
+  return grocyRequest(["objects", entity, objectId], z.undefined(), { method: "DELETE" });
+}
+
+/** /userfields/{entity}/{objectId} — key/value pairs of custom fields. */
+const userfieldsSchema = z.record(z.string(), z.unknown());
+
+export function getUserfields(entity: EntityName, objectId: number | string): Promise<Record<string, unknown>> {
+  return grocyRequest(["userfields", entity, objectId], userfieldsSchema);
+}
+
+export function setUserfields(
+  entity: EntityName,
+  objectId: number | string,
+  values: Record<string, unknown>,
+): Promise<undefined> {
+  return grocyRequest(["userfields", entity, objectId], z.undefined(), { method: "PUT", body: values });
+}
+
+/** Typed helpers over the generic core. */
+export function getProducts(): Promise<z.infer<typeof productSchema>[]> {
+  return getObjects("products", z.array(productSchema));
+}
+
+export function getLocations(): Promise<z.infer<typeof locationSchema>[]> {
+  return getObjects("locations", z.array(locationSchema));
+}
+
+export function getQuantityUnits(): Promise<z.infer<typeof quantityUnitSchema>[]> {
+  return getObjects("quantity_units", z.array(quantityUnitSchema));
+}
+
+export function getProductGroups(): Promise<z.infer<typeof productGroupSchema>[]> {
+  return getObjects("product_groups", z.array(productGroupSchema));
+}
+
+/** Grocy's internal entity name for stores is "shopping_locations". */
+export function getStores(): Promise<z.infer<typeof storeSchema>[]> {
+  return getObjects("shopping_locations", z.array(storeSchema));
+}
+
+export function getProductBarcodes(): Promise<z.infer<typeof productBarcodeSchema>[]> {
+  return getObjects("product_barcodes", z.array(productBarcodeSchema));
+}
+
+/** Stock journal: the full stock_log table (client-side filtered/sorted). */
+export function getStockLog(): Promise<z.infer<typeof stockLogEntrySchema>[]> {
+  return getObjects("stock_log", z.array(stockLogEntrySchema));
+}

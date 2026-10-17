@@ -1,0 +1,131 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { grocyApiUrl, resolveConnection } from "@/lib/grocy/config";
+
+/**
+ * BFF proxy: forwards /api/grocy/* to the configured Grocy instance.
+ *
+ * Security properties (docs/project/security.md):
+ * - deny by default: no resolved connection -> 503, nothing is proxied
+ * - the Grocy API key lives only in the encrypted server-side cookie / env,
+ *   it is added here and never exposed to the browser
+ * - method allowlist, no redirect following, 15s timeout, 5 MiB response cap
+ * - upstream CORS headers and cookies are never passed through
+ */
+
+const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
+const TIMEOUT_MS = 15_000;
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+
+interface ProxyError {
+  readonly code: "no_connection" | "method_not_allowed" | "network" | "timeout" | "too_large" | "invalid_target";
+  readonly message: string;
+}
+
+function errorResponse(status: number, error: ProxyError): NextResponse {
+  return NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+async function proxy(req: NextRequest, path: readonly string[]): Promise<NextResponse> {
+  if (!ALLOWED_METHODS.has(req.method)) {
+    return errorResponse(405, { code: "method_not_allowed", message: "Method not allowed" });
+  }
+
+  const resolved = await resolveConnection();
+  if (!resolved) {
+    return errorResponse(503, {
+      code: "no_connection",
+      message: "Grocy connection is not configured",
+    });
+  }
+
+  let target: string;
+  try {
+    target = grocyApiUrl(resolved.connection, path, req.nextUrl.search);
+  } catch {
+    return errorResponse(502, { code: "invalid_target", message: "Invalid Grocy target URL" });
+  }
+
+  const headers = new Headers({ accept: "application/json" });
+  if (resolved.connection.apiKey) {
+    headers.set("GROCY-API-KEY", resolved.connection.apiKey);
+  }
+  const init: RequestInit = {
+    method: req.method,
+    headers,
+    redirect: "manual",
+    cache: "no-store",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  };
+  if (req.method === "POST" || req.method === "PUT") {
+    const raw = await req.arrayBuffer();
+    if (raw.byteLength > 0) {
+      init.body = raw;
+      headers.set("content-type", req.headers.get("content-type") ?? "application/json");
+    }
+  }
+
+  const started = Date.now();
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, init);
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "TimeoutError";
+    console.info(
+      `[grocy-proxy] ${req.method} /${path.join("/")} -> ${isTimeout ? "timeout" : "network error"}`,
+    );
+    return errorResponse(isTimeout ? 504 : 502, {
+      code: isTimeout ? "timeout" : "network",
+      message: isTimeout ? "Grocy server timed out" : "Grocy server unreachable",
+    });
+  }
+
+  const contentLength = Number(upstream.headers.get("content-length") ?? "0");
+  if (contentLength > MAX_RESPONSE_BYTES) {
+    console.info(`[grocy-proxy] ${req.method} /${path.join("/")} -> too large (${contentLength})`);
+    return errorResponse(502, { code: "too_large", message: "Grocy response too large" });
+  }
+
+  const buffer = await upstream.arrayBuffer();
+  if (buffer.byteLength > MAX_RESPONSE_BYTES) {
+    return errorResponse(502, { code: "too_large", message: "Grocy response too large" });
+  }
+
+  console.info(
+    `[grocy-proxy] ${req.method} /${path.join("/")} -> ${upstream.status} (${Date.now() - started}ms, ${resolved.source})`,
+  );
+
+  const responseHeaders = new Headers({
+    "cache-control": "no-store",
+    "content-type": upstream.headers.get("content-type") ?? "application/json",
+    "x-grocy-status": String(upstream.status),
+  });
+
+  // 204/205 must not carry a body — the Response constructor rejects it.
+  if (upstream.status === 204 || upstream.status === 205) {
+    return new NextResponse(null, { status: upstream.status, headers: responseHeaders });
+  }
+
+  return new NextResponse(buffer, { status: upstream.status, headers: responseHeaders });
+}
+
+type Ctx = { params: Promise<{ path: string[] }> };
+
+export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  const { path } = await ctx.params;
+  return proxy(req, path);
+}
+
+export async function POST(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  const { path } = await ctx.params;
+  return proxy(req, path);
+}
+
+export async function PUT(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  const { path } = await ctx.params;
+  return proxy(req, path);
+}
+
+export async function DELETE(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  const { path } = await ctx.params;
+  return proxy(req, path);
+}

@@ -1,0 +1,27 @@
+import type { QueryClient } from "@tanstack/react-query";
+
+/** Centralized TanStack Query keys for Grocy data. */
+
+export const grocyKeys = {
+  stock: ["grocy", "stock"] as const,
+  volatile: ["grocy", "stock", "volatile"] as const,
+  stockProduct: (productId: number) => ["grocy", "stock", "product", productId] as const,
+  stockProductEntries: (productId: number) => ["grocy", "stock", "product", productId, "entries"] as const,
+  stockProductLocations: (productId: number) => ["grocy", "stock", "product", productId, "locations"] as const,
+  priceHistory: (productId: number) => ["grocy", "stock", "product", productId, "price-history"] as const,
+  stockLog: ["grocy", "stock", "log"] as const,
+  products: ["grocy", "objects", "products"] as const,
+  locations: ["grocy", "objects", "locations"] as const,
+  quantityUnits: ["grocy", "objects", "quantity_units"] as const,
+  productGroups: ["grocy", "objects", "product_groups"] as const,
+  stores: ["grocy", "objects", "stores"] as const,
+  productBarcodes: ["grocy", "objects", "product_barcodes"] as const,
+  systemInfo: ["grocy", "system", "info"] as const,
+  systemConfig: ["grocy", "system", "config"] as const,
+  currentUser: ["grocy", "user"] as const,
+};
+
+/** Invalidate everything Grocy-related after a mutation. */
+export function invalidateGrocyStock(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: ["grocy"] });
+}
