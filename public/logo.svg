@@ -1,29 +1,20 @@
-<?xml version="1.0" encoding="utf-8"?>
-<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-	 viewBox="0 0 30 30" style="enable-background:new 0 0 30 30;" xml:space="preserve">
-<defs>
-  <style type="text/css">
-    .st194{fill:#2D2D2D;stroke:#FFFFFF;stroke-width:0.6317;stroke-miterlimit:10;}
-    .st23{fill:#FFFFFF;}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#248A59"/>
+      <stop offset="1" stop-color="#1B6B43"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  
+  <path d="M120 372 h272" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9"/>
+  <path d="M176 214 h160 l-22 128 a20 20 0 0 1 -20 16 h-76 a20 20 0 0 1 -20 -16 Z"
+        fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M216 214 L244 148 h24 l28 66"
+        fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M192 262 h128" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.75"/>
+  <path d="M188 304 h136" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.55"/>
+  <path d="M356 136 c36 -6 58 -30 64 -66 c-36 6 -58 30 -64 66 Z" fill="#DFF3E6"/>
+  <path d="M362 128 c14 -18 32 -36 52 -46" stroke="#1F7A4D" stroke-width="10" stroke-linecap="round" fill="none"/>
 
-    .z-breathe {
-      animation: breathe 2.5s ease-in-out infinite;
-    }
-
-    @keyframes breathe {
-      0%, 100% { opacity: 0.7; }
-      50% { opacity: 1; }
-    }
-  </style>
-</defs>
-
-<g>
-  <path class="st194" d="M24.51,28.51H5.49c-2.21,0-4-1.79-4-4V5.49c0-2.21,1.79-4,4-4h19.03c2.21,0,4,1.79,4,4v19.03
-    C28.51,26.72,26.72,28.51,24.51,28.51z"/>
-  <g class="z-breathe">
-    <path class="st23" d="M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z"/>
-    <polygon class="st23" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1"/>
-    <path class="st23" d="M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z"/>
-  </g>
-</g>
 </svg>

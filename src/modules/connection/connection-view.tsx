@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useConnect, useConnectionStatus, useDisconnect } from "./use-connection";
+import { UnpluggedIllustration } from "@/components/illustrations/illustrations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +42,9 @@ export function ConnectionView() {
 
   return (
     <div className="mx-auto max-w-md space-y-5">
+      {!status?.connected && (
+        <UnpluggedIllustration className="mx-auto h-32 w-48" title={t("notConnected")} />
+      )}
       {isLoading ? (
         <Skeleton className="h-24 w-full rounded-xl" />
       ) : status?.connected ? (

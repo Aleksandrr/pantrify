@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { toast } from "sonner";
 import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries } from "./use-stock";
+import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
 import { ConsumeDialog, InventoryDialog, OpenDialog, PurchaseDialog, TransferDialog } from "./stock-dialogs";
 import { DueBadge, ValueText } from "./stock-ui";
 import { isNeverDue } from "@/lib/stock-logic";
@@ -24,6 +26,7 @@ interface ProductDetailProps {
 export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const t = useTranslations("product");
   const tStock = useTranslations("stock");
+  const tShopping = useTranslations("shopping");
   const tD = useTranslations("dialogs");
   const tCommon = useTranslations("common");
   const currency = useCurrency();
@@ -32,6 +35,8 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const { data: locations } = useLocations();
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
+  const { data: shoppingLists } = useShoppingLists();
+  const addToShoppingList = useAddShoppingItem();
   const [action, setAction] = useState<ActionKind | null>(null);
 
   const quName = (id: number | null): string => {
@@ -83,6 +88,26 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const p = product.product;
   const canOpen = !p.disable_open && product.stock_amount > product.stock_amount_opened;
 
+  const addToList = (): void => {
+    const listId = shoppingLists?.[0]?.id;
+    if (listId === undefined) return;
+    addToShoppingList.mutate(
+      {
+        listId,
+        productId: p.id,
+        amount: 1,
+        quId: p.qu_id_purchase,
+        note: null,
+        productName: p.name,
+      },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.status === "synced") toast.success(tShopping("addedToast", { what: p.name }));
+        },
+      },
+    );
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
@@ -122,6 +147,14 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
         <Button variant="outline" onClick={() => setAction("open")} disabled={!canOpen}>
           <PackageOpen className="mr-1.5 size-4" aria-hidden />
           {tD("openTitle")}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={addToList}
+          disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0}
+        >
+          <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
+          {t("addToList")}
         </Button>
       </div>
 

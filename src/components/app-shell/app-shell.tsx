@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Package, ScanBarcode, Settings2, Wifi, WifiOff } from "lucide-react";
+import { History, Package, ScanBarcode, Settings2, ShoppingBasket, Wifi, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Suspense, lazy } from "react";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
@@ -9,12 +9,18 @@ import { useViewRouter, type View } from "./view-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SwRegister } from "@/components/pwa/sw-register";
+import { BrandMark } from "@/components/illustrations/illustrations";
+import { QueueSyncController } from "@/modules/offline/queue-sync-controller";
+import { useOfflineQueue } from "@/modules/offline/use-offline-queue";
 
 const StockOverview = lazy(() =>
   import("@/modules/stock/stock-overview").then((m) => ({ default: m.StockOverview })),
 );
 const ProductDetail = lazy(() =>
   import("@/modules/stock/product-detail").then((m) => ({ default: m.ProductDetail })),
+);
+const ShoppingView = lazy(() =>
+  import("@/modules/shopping/shopping-view").then((m) => ({ default: m.ShoppingView })),
 );
 const TransactionsView = lazy(() =>
   import("@/modules/stock/transactions-view").then((m) => ({ default: m.TransactionsView })),
@@ -36,11 +42,14 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
+  { view: "shopping", icon: ShoppingBasket },
   { view: "history", icon: History },
   { view: "settings", icon: Settings2 },
 ];
 
-function navKey(view: View): "stock" | "transactions" | "scanner" | "settings" | "connection" {
+function navKey(
+  view: View,
+): "stock" | "shopping" | "transactions" | "scanner" | "settings" | "connection" {
   switch (view) {
     case "history":
       return "transactions";
@@ -80,14 +89,17 @@ function ConnectionChip() {
 
 function OfflineBanner() {
   const t = useTranslations("common");
+  const tQueue = useTranslations("queue");
   const online = useOnlineStatus();
+  const { pendingCount } = useOfflineQueue();
   if (online) return null;
   return (
     <div
       role="status"
-      className="bg-warning text-warning-foreground px-4 py-1.5 text-center text-xs font-medium"
+      className="bg-warning text-warning-foreground flex flex-wrap items-center justify-center gap-x-2 px-4 py-1.5 text-center text-xs font-medium"
     >
-      {t("offline")}
+      <span>{t("offline")}</span>
+      {pendingCount > 0 && <span aria-live="polite">· {tQueue("pendingBadge", { count: pendingCount })}</span>}
     </div>
   );
 }
@@ -160,8 +172,8 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
             <ScanBarcode className="size-6" aria-hidden />
           </button>
         </div>
+        <BottomTab view={"history"} icon={History} label={t("transactions")} active={current === "history"} onNavigate={onNavigate} />
         <BottomTab view={"settings"} icon={Settings2} label={t("settings")} active={current === "settings"} onNavigate={onNavigate} />
-        <BottomTab view={"connection"} icon={current === "connection" ? Wifi : Wifi} label={t("connection")} active={current === "connection"} onNavigate={onNavigate} />
       </div>
     </nav>
   );
@@ -210,6 +222,7 @@ function AppShellInner() {
   const t = useTranslations();
   const tStock = useTranslations("stock");
   const tProduct = useTranslations("product");
+  const tShopping = useTranslations("shopping");
   const tTransactions = useTranslations("transactions");
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
@@ -221,22 +234,23 @@ function AppShellInner() {
       ? tStock("title")
       : view === "product"
         ? tProduct("title")
-        : view === "history"
-          ? tTransactions("title")
-          : view === "scanner"
-            ? tScanner("title")
-            : view === "settings"
-              ? tSettings("title")
-              : tConnection("title");
+        : view === "shopping"
+          ? tShopping("title")
+          : view === "history"
+            ? tTransactions("title")
+            : view === "scanner"
+              ? tScanner("title")
+              : view === "settings"
+                ? tSettings("title")
+                : tConnection("title");
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       <SwRegister />
+      <QueueSyncController />
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Package className="size-5" aria-hidden />
-          </div>
+          <BrandMark className="size-9 rounded-xl" />
           <div className="leading-tight">
             <p className="text-sm font-bold">{t("app.name")}</p>
             <p className="text-xs text-muted-foreground">{t("app.tagline")}</p>
@@ -252,9 +266,7 @@ function AppShellInner() {
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
           <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground lg:hidden">
-              <Package className="size-4.5" aria-hidden />
-            </div>
+            <BrandMark className="size-8 rounded-lg lg:hidden" />
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
             <div className="hidden lg:block">
               <ConnectionChip />
@@ -266,7 +278,6 @@ function AppShellInner() {
               onClick={() => navigate("connection")}
               aria-label={t("connection.title")}
             >
-              <WifiOff className="hidden" aria-hidden />
               <Wifi className="size-5" aria-hidden />
             </Button>
           </div>
@@ -281,6 +292,7 @@ function AppShellInner() {
               ) : (
                 <ViewFallback />
               ))}
+            {view === "shopping" && <ShoppingView />}
             {view === "history" && <TransactionsView onOpenProduct={(id) => navigate("product", id)} />}
             {view === "scanner" && <ScannerView />}
             {view === "settings" && <SettingsView />}

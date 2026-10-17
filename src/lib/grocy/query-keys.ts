@@ -19,6 +19,13 @@ export const grocyKeys = {
   systemInfo: ["grocy", "system", "info"] as const,
   systemConfig: ["grocy", "system", "config"] as const,
   currentUser: ["grocy", "user"] as const,
+  shoppingLists: ["grocy", "objects", "shopping_lists"] as const,
+  shoppingItems: ["grocy", "objects", "shopping_list"] as const,
+};
+
+/** Offline mutation queue state (IndexedDB-backed, not a Grocy query). */
+export const queueKeys = {
+  all: ["offline-queue"] as const,
 };
 
 /** Invalidate everything Grocy-related after a mutation. */

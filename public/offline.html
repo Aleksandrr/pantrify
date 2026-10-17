@@ -24,15 +24,16 @@
       padding: 2rem;
       text-align: center;
       background: #fff;
-      border-radius: 1rem;
+      border-radius: 1.25rem;
       box-shadow: 0 8px 30px rgba(28, 35, 32, 0.08);
     }
     @media (prefers-color-scheme: dark) {
       .card { background: #191E1C; }
     }
-    .dot { width: 3rem; height: 3rem; margin: 0 auto 1rem; border-radius: 999px; background: #1F7A4D; }
+    .brand { width: 3.25rem; height: 3.25rem; margin: 0 auto 1rem; border-radius: 0.85rem; display: block; }
     h1 { font-size: 1.1rem; margin: 0 0 0.5rem; }
     p { margin: 0; font-size: 0.9rem; opacity: 0.75; }
+    .offline-art { margin: 1.25rem auto 0.25rem; display: block; }
     button {
       margin-top: 1.25rem;
       padding: 0.6rem 1.2rem;
@@ -44,13 +45,36 @@
       font-weight: 600;
       cursor: pointer;
     }
+    button:focus-visible { outline: 2px solid #1F7A4D; outline-offset: 2px; }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="dot" aria-hidden="true"></div>
+    <svg class="brand" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="og" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#248A59"/>
+          <stop offset="1" stop-color="#1B6B43"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="112" fill="url(#og)"/>
+      <path d="M120 372 h272" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9"/>
+      <path d="M176 214 h160 l-22 128 a20 20 0 0 1 -20 16 h-76 a20 20 0 0 1 -20 -16 Z" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round"/>
+      <path d="M216 214 L244 148 h24 l28 66" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M192 262 h128" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.75"/>
+      <path d="M188 304 h136" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.55"/>
+      <path d="M356 136 c36 -6 58 -30 64 -66 c-36 6 -58 30 -64 66 Z" fill="#DFF3E6"/>
+      <path d="M362 128 c14 -18 32 -36 52 -46" stroke="#1F7A4D" stroke-width="10" stroke-linecap="round" fill="none"/>
+    </svg>
     <h1>Нет подключения</h1>
-    <p>Нет сети. Сохранённые данные остатков доступны после повторного входа в сеть.</p>
+    <p>Нет сети. Сохранённые данные остатков доступны после повторного входа в сеть, отложенные операции отправятся сами.</p>
+    <svg class="offline-art" width="192" height="128" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="120" cy="84" r="58" fill="currentColor" fill-opacity="0.05"/>
+      <rect x="88" y="92" width="64" height="42" rx="8" stroke="currentColor" stroke-width="5"/>
+      <path d="M108 128 h24" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M92 80 a16 16 0 0 1 6 -31 a22 22 0 0 1 42 -4 a15 15 0 0 1 8 27" stroke="#1F7A4D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 6)"/>
+      <path d="M74 118 L166 42" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    </svg>
     <button onclick="location.reload()">Обновить</button>
   </main>
 </body>

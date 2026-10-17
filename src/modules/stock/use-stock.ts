@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useQueuedMutationRun } from "@/modules/offline/use-offline-queue";
 import {
   type AddStockInput,
   type ConsumeStockInput,
@@ -31,6 +32,7 @@ import { undoTransaction } from "@/lib/grocy/endpoints/stock-log";
 import { grocyKeys, invalidateGrocyStock } from "@/lib/grocy/query-keys";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import type { MutationResult } from "@/lib/grocy/schemas/stock";
+import type { QueueOp } from "@/modules/offline/queue-types";
 
 /** Read hooks. */
 
@@ -91,10 +93,13 @@ export function useStockLog() {
   return useQuery({ queryKey: grocyKeys.stockLog, queryFn: getStockLog });
 }
 
+/** Served straight away, or accepted into the offline queue for later sync. */
+export type StockMutationOutcome = { status: "synced"; result: MutationResult } | { status: "queued" };
+
 /** Mutation scaffolding: invalidate + success toast with one-click Undo. */
 
 interface MutationToastContext {
-  productName?: string;
+  productName?: string | undefined;
 }
 
 function useStockMutationToast() {
@@ -103,9 +108,16 @@ function useStockMutationToast() {
   const queryClient = useQueryClient();
 
   return {
-    onSuccess(result: MutationResult, context: MutationToastContext) {
+    onSuccess(outcome: StockMutationOutcome, context: MutationToastContext) {
+      if (outcome.status === "queued") {
+        toast.info(tCommon("queuedOffline"), {
+          description: context.productName ?? undefined,
+        });
+        return;
+      }
       void invalidateGrocyStock(queryClient);
       const what = context.productName ?? "";
+      const result = outcome.result;
       const txId = transactionIdOf(result);
       const options =
         txId !== null
@@ -133,58 +145,66 @@ function useStockMutationToast() {
   };
 }
 
-export function useAddStock() {
+interface QueuedStockVars<I> {
+  productId: number;
+  input: I;
+  productName?: string;
+}
+
+/** Shared mutation shape: direct call when online, offline queue when not. */
+function useQueuedStockMutation<I>(
+  buildOp: (productId: number, input: I) => QueueOp,
+  execute: (productId: number, input: I) => Promise<MutationResult>,
+) {
   const handlers = useStockMutationToast();
+  const { run } = useQueuedMutationRun();
   return useMutation({
-    mutationFn: ({ productId, input }: { productId: number; input: AddStockInput; productName?: string }) =>
-      addStock(productId, input),
-    onSuccess: (result, variables) =>
-      handlers.onSuccess(result, { productName: variables.productName }),
+    mutationFn: async (variables: QueuedStockVars<I>): Promise<StockMutationOutcome> => {
+      const outcome = await run({
+        op: buildOp(variables.productId, variables.input),
+        productName: variables.productName ?? null,
+        execute: () => execute(variables.productId, variables.input),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced", result: outcome.result };
+    },
+    onSuccess: (outcome, variables) => handlers.onSuccess(outcome, { productName: variables.productName }),
     onError: handlers.onError,
   });
+}
+
+export function useAddStock() {
+  return useQueuedStockMutation(
+    (productId, input: AddStockInput) => ({ kind: "stock.add", productId, input }),
+    addStock,
+  );
 }
 
 export function useConsumeStock() {
-  const handlers = useStockMutationToast();
-  return useMutation({
-    mutationFn: ({ productId, input }: { productId: number; input: ConsumeStockInput; productName?: string }) =>
-      consumeStock(productId, input),
-    onSuccess: (result, variables) =>
-      handlers.onSuccess(result, { productName: variables.productName }),
-    onError: handlers.onError,
-  });
+  return useQueuedStockMutation(
+    (productId, input: ConsumeStockInput) => ({ kind: "stock.consume", productId, input }),
+    consumeStock,
+  );
 }
 
 export function useInventoryStock() {
-  const handlers = useStockMutationToast();
-  return useMutation({
-    mutationFn: ({ productId, input }: { productId: number; input: InventoryStockInput; productName?: string }) =>
-      inventoryStock(productId, input),
-    onSuccess: (result, variables) => handlers.onSuccess(result, { productName: variables.productName }),
-    onError: handlers.onError,
-  });
+  return useQueuedStockMutation(
+    (productId, input: InventoryStockInput) => ({ kind: "stock.inventory", productId, input }),
+    inventoryStock,
+  );
 }
 
 export function useTransferStock() {
-  const handlers = useStockMutationToast();
-  return useMutation({
-    mutationFn: ({ productId, input }: { productId: number; input: TransferStockInput; productName?: string }) =>
-      transferStock(productId, input),
-    onSuccess: (result, variables) =>
-      handlers.onSuccess(result, { productName: variables.productName }),
-    onError: handlers.onError,
-  });
+  return useQueuedStockMutation(
+    (productId, input: TransferStockInput) => ({ kind: "stock.transfer", productId, input }),
+    transferStock,
+  );
 }
 
 export function useOpenStock() {
-  const handlers = useStockMutationToast();
-  return useMutation({
-    mutationFn: ({ productId, input }: { productId: number; input: OpenStockInput; productName?: string }) =>
-      openStock(productId, input),
-    onSuccess: (result, variables) =>
-      handlers.onSuccess(result, { productName: variables.productName }),
-    onError: handlers.onError,
-  });
+  return useQueuedStockMutation(
+    (productId, input: OpenStockInput) => ({ kind: "stock.open", productId, input }),
+    openStock,
+  );
 }
 
 export function useUndoTransaction() {

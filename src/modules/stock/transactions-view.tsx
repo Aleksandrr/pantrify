@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyJournalIllustration } from "@/components/illustrations/illustrations";
 import { cn } from "@/lib/utils";
 
 const TYPE_FILTERS = [
@@ -107,7 +108,10 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
           ))}
         </div>
       ) : entries.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
+          <EmptyJournalIllustration className="mx-auto h-36 w-56" />
+          <p className="text-sm font-medium">{t("empty")}</p>
+        </div>
       ) : (
         <ul className="space-y-1.5" aria-label={t("title")}>
           {entries.map((entry) => (

@@ -1,23 +1,25 @@
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
-const isDev = process.env.NODE_ENV !== "production";
+// Single source of truth for the app version (RULES.md 11.1) — surfaced to the
+// client through NEXT_PUBLIC_APP_VERSION.
+const version = (() => {
+  try {
+    return readFileSync("VERSION", "utf8").trim();
+  } catch {
+    return "0.0.0";
+  }
+})();
 
-// Security headers (OWASP A02). CSP dev-mode needs unsafe-eval for HMR/React DevTools.
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "media-src 'self'",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
+// Security headers (OWASP A02). CSP is issued per-request with a nonce by
+// src/middleware.ts — see ADR-0004.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+];
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -28,18 +30,14 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  env: {
+    NEXT_PUBLIC_APP_VERSION: version,
+  },
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: csp },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-        ],
+        headers: securityHeaders,
       },
       {
         source: "/sw.js",

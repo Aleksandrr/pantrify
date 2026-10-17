@@ -5,7 +5,7 @@ import { useCallback } from "react";
 
 /** Client-side view routing via query params (single-route app shell, ADR-0002). */
 
-export const views = ["stock", "product", "history", "scanner", "settings", "connection"] as const;
+export const views = ["stock", "product", "shopping", "history", "scanner", "settings", "connection"] as const;
 
 export type View = (typeof views)[number];
 

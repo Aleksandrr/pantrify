@@ -9,6 +9,7 @@ import { grocyKeys } from "@/lib/grocy/query-keys";
 import { localeLabels, locales, type Locale } from "@/i18n/config";
 import { useLocaleSwitch } from "@/i18n/use-locale-switch";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
+import { PendingOperations } from "@/modules/offline/pending-operations";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function SettingsView() {
@@ -94,10 +95,12 @@ export function SettingsView() {
         </dl>
       </section>
 
+      <PendingOperations />
+
       <section className="space-y-1 rounded-xl border bg-card p-4">
         <h2 className="text-sm font-semibold">{t("appInfo")}</h2>
         <p className="text-sm text-muted-foreground">{t("appDescription")}</p>
-        <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"}</p>
+        <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.2.0"}</p>
       </section>
     </div>
   );

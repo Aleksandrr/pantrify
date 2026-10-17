@@ -5,7 +5,7 @@
  *  - everything else (incl. dev HMR assets): pass through untouched
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const API_CACHE = `pantrify-api-${VERSION}`;
 const SHELL_CACHE = `pantrify-shell-${VERSION}`;
 const OFFLINE_URL = "/offline.html";

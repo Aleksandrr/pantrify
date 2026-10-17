@@ -3,6 +3,7 @@ export * from "./schemas/common";
 export * from "./schemas/product";
 export * from "./schemas/stock";
 export * from "./schemas/misc";
+export * from "./schemas/shopping";
 export * from "./endpoints/system";
 export * from "./endpoints/objects";
 export * from "./endpoints/stock";

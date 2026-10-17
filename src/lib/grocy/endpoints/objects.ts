@@ -45,7 +45,7 @@ export type EntityName =
   | "userentities"
   | "userentity_rows";
 
-const createdObjectIdSchema = z.object({ created_object_id: z.number().int().positive() });
+export const createdObjectIdSchema = z.object({ created_object_id: z.number().int().positive() });
 
 export function getObjects<T>(entity: EntityName, schema: z.ZodType<T[]>): Promise<T[]> {
   return grocyRequest(["objects", entity], schema);

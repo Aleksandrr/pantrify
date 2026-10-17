@@ -13,12 +13,12 @@ export const CONNECTION_COOKIE = "pantrify-conn";
 
 export interface GrocyConnection {
   readonly baseUrl: string;
-  readonly apiKey?: string;
+  readonly apiKey?: string | undefined;
 }
 
 interface SealedConnection {
   readonly url: string;
-  readonly key?: string;
+  readonly key?: string | undefined;
 }
 
 const CIPHER = "aes-256-gcm";

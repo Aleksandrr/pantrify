@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DueBadge, StatChip, ValueText } from "./stock-ui";
+import { EmptyPantryIllustration } from "@/components/illustrations/illustrations";
 
 interface StockOverviewProps {
   onOpenProduct: (productId: number) => void;
@@ -208,9 +209,14 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed py-16 text-center">
+        <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
+          {stock !== undefined && stock.length === 0 ? (
+            <EmptyPantryIllustration className="mx-auto h-36 w-56" />
+          ) : null}
           <p className="text-sm font-medium">{stock !== undefined && stock.length > 0 ? tCommon("empty") : t("empty")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{t("emptyHint")}</p>
+          {stock !== undefined && stock.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t("emptyHint")}</p>
+          )}
         </div>
       ) : (
         <>
