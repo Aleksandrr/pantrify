@@ -1,7 +1,7 @@
 {
-  "name": "Pantrify — Grocy frontend",
-  "short_name": "Pantrify",
-  "description": "User-friendly PWA frontend for Grocy: home stock, made simple",
+  "name": "Кладовая — домашний склад Grocy",
+  "short_name": "Кладовая",
+  "description": "Домашний склад под контролем: запасы, покупки и срок годности в одном PWA",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -9,7 +9,7 @@
   "orientation": "portrait-primary",
   "lang": "ru",
   "dir": "ltr",
-  "theme_color": "#1F7A4D",
+  "theme_color": "#A65A3B",
   "background_color": "#F7F6F2",
   "categories": ["food", "productivity", "utilities"],
   "icons": [
@@ -40,23 +40,23 @@
   ],
   "shortcuts": [
     {
-      "name": "Stock",
-      "short_name": "Stock",
-      "description": "Open the stock overview",
+      "name": "Склад",
+      "short_name": "Склад",
+      "description": "Открыть обзор склада",
       "url": "/?view=stock",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Shopping list",
-      "short_name": "Shopping",
-      "description": "Open the shopping list",
+      "name": "Покупки",
+      "short_name": "Покупки",
+      "description": "Открыть список покупок",
       "url": "/?view=shopping",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Scanner",
-      "short_name": "Scan",
-      "description": "Scan a barcode",
+      "name": "Сканер",
+      "short_name": "Скан",
+      "description": "Сканировать штрихкод",
       "url": "/?view=scanner",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     }

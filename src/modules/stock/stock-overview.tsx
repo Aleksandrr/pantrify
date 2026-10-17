@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, Search } from "lucide-react";
+import { AlertTriangle, Clock3, Minus, Package, Plus, Search, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { DueBadge, StatChip, ValueText } from "./stock-ui";
+import { DueBadge, StatCard, ValueText } from "./stock-ui";
 import { EmptyPantryIllustration } from "@/components/illustrations/illustrations";
 
 interface StockOverviewProps {
@@ -131,17 +131,23 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
 
   return (
     <div className="space-y-4">
-      <section aria-label={t("summaryValue")} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <StatChip label={t("summaryValue")} value={formatPrice(totalValue, currency)} />
-        <StatChip label={t("summaryProducts", { count: stock?.length ?? 0 })} value={String(stock?.length ?? 0)} />
-        <StatChip
+      <section aria-label={t("summaryValue")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard label={t("summaryValue")} value={formatPrice(totalValue, currency)} icon={Wallet} />
+        <StatCard
+          label={t("summaryProducts", { count: stock?.length ?? 0 })}
+          value={String(stock?.length ?? 0)}
+          icon={Package}
+        />
+        <StatCard
           label={t("summaryDue")}
           value={String(volatile ? volatileCounts(volatile).due : 0)}
+          icon={Clock3}
           tone={(volatile ? volatileCounts(volatile).due : 0) > 0 ? "warning" : "default"}
         />
-        <StatChip
+        <StatCard
           label={t("summaryOverdue")}
           value={String(volatile ? volatileCounts(volatile).overdue : 0)}
+          icon={AlertTriangle}
           tone={(volatile ? volatileCounts(volatile).overdue : 0) > 0 ? "destructive" : "default"}
         />
       </section>
@@ -214,9 +220,6 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
             <EmptyPantryIllustration className="mx-auto h-36 w-56" />
           ) : null}
           <p className="text-sm font-medium">{stock !== undefined && stock.length > 0 ? tCommon("empty") : t("empty")}</p>
-          {stock !== undefined && stock.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t("emptyHint")}</p>
-          )}
         </div>
       ) : (
         <>
@@ -267,11 +270,16 @@ function StockRow({ item, onOpen }: { item: StockItemView; onOpen: (id: number) 
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
 
   return (
-    <TableRow className="cursor-pointer" onClick={() => onOpen(item.productId)}>
+    <TableRow
+      className="group cursor-pointer transition-colors hover:bg-muted/40"
+      onClick={() => onOpen(item.productId)}
+    >
       <TableCell className="max-w-64 pl-4 font-medium">
         <span className="block truncate">{item.name}</span>
         {item.belowMin ? (
-          <span className="text-xs text-destructive">{t("belowMin")}</span>
+          <span className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+            {t("belowMin")}
+          </span>
         ) : item.amountOpened > 0 ? (
           <span className="text-xs text-muted-foreground">
             {t("opened")}: {formatAmount(item.amountOpened)}
@@ -290,13 +298,12 @@ function StockRow({ item, onOpen }: { item: StockItemView; onOpen: (id: number) 
         <ValueText value={item.value} currency={item.currency} />
       </TableCell>
       <TableCell className="pr-3">
-        <div className="flex justify-end gap-1">
+        <div className="flex justify-end gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <Button
             size="icon"
             variant="outline"
             className="size-8"
             aria-label={t("quickConsume")}
-            title={t("quickConsume")}
             disabled={isConsuming || item.amount <= 0}
             onClick={(event) => {
               event.stopPropagation();
@@ -310,7 +317,6 @@ function StockRow({ item, onOpen }: { item: StockItemView; onOpen: (id: number) 
             variant="outline"
             className="size-8"
             aria-label={t("quickPurchase")}
-            title={t("quickPurchase")}
             disabled={isAdding}
             onClick={(event) => {
               event.stopPropagation();
@@ -355,7 +361,11 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
               </span>
             )}
           </div>
-          {item.belowMin && <span className="mt-1 inline-block text-xs text-destructive">{t("belowMin")}</span>}
+          {item.belowMin && (
+            <span className="mt-1 inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+              {t("belowMin")}
+            </span>
+          )}
         </button>
         <div className="flex flex-col justify-center gap-1 border-l p-2">
           <Button
@@ -363,7 +373,6 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
             variant="ghost"
             className="size-10 rounded-lg"
             aria-label={t("quickConsume")}
-            title={t("quickConsume")}
             disabled={isConsuming || item.amount <= 0}
             onClick={consumeOne}
           >
@@ -374,7 +383,6 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
             variant="ghost"
             className="size-10 rounded-lg text-primary"
             aria-label={t("quickPurchase")}
-            title={t("quickPurchase")}
             disabled={isAdding}
             onClick={addOne}
           >

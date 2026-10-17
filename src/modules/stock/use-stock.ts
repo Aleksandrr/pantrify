@@ -25,7 +25,6 @@ import {
   getVolatileStock,
   inventoryStock,
   openStock,
-  transactionIdOf,
   transferStock,
 } from "@/lib/grocy";
 import { undoTransaction } from "@/lib/grocy/endpoints/stock-log";
@@ -96,14 +95,15 @@ export function useStockLog() {
 /** Served straight away, or accepted into the offline queue for later sync. */
 export type StockMutationOutcome = { status: "synced"; result: MutationResult } | { status: "queued" };
 
-/** Mutation scaffolding: invalidate + success toast with one-click Undo. */
+/** Mutation scaffolding: offline-queue notice + invalidation. Success toasts are
+ *  intentionally absent (design.md §5): the result is visible in the data itself,
+ *  undo lives in the transaction journal. Errors stay as toasts. */
 
 interface MutationToastContext {
   productName?: string | undefined;
 }
 
 function useStockMutationToast() {
-  const t = useTranslations("dialogs");
   const tCommon = useTranslations("common");
   const queryClient = useQueryClient();
 
@@ -116,28 +116,6 @@ function useStockMutationToast() {
         return;
       }
       void invalidateGrocyStock(queryClient);
-      const what = context.productName ?? "";
-      const result = outcome.result;
-      const txId = transactionIdOf(result);
-      const options =
-        txId !== null
-          ? {
-              action: {
-                label: tCommon("undo"),
-                onClick: () => {
-                  undoTransaction(txId)
-                    .then(() => {
-                      void invalidateGrocyStock(queryClient);
-                      toast.success(t("undoneToast"));
-                    })
-                    .catch((error: unknown) => {
-                      toast.error(translateGrocyError(error, tCommon));
-                    });
-                },
-              },
-            }
-          : undefined;
-      toast.success(t("transactionDone", { what }), { ...options, duration: 8000 });
     },
     onError(error: unknown) {
       toast.error(translateGrocyError(error, tCommon));
@@ -208,14 +186,12 @@ export function useOpenStock() {
 }
 
 export function useUndoTransaction() {
-  const t = useTranslations("transactions");
   const tCommon = useTranslations("common");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (transactionId: string) => undoTransaction(transactionId),
     onSuccess: () => {
       void invalidateGrocyStock(queryClient);
-      toast.success(t("undoSuccess"));
     },
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });

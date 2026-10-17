@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * gen-sbom.mjs — CycloneDX SBOM from the resolved dependency tree.
- * Usage: node scripts/gen-sbom.mjs [out=download/pantrify-sbom.json]
+ * Usage: node scripts/gen-sbom.mjs [out=download/kladovaya-sbom.json]
  * Source of truth: package.json (direct deps) + package-lock.json (resolved tree).
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -17,7 +17,7 @@ try {
   process.exit(1);
 }
 
-const out = process.argv[2] ?? "download/pantrify-sbom.json";
+const out = process.argv[2] ?? "download/kladovaya-sbom.json";
 
 /** Collect the resolved dependency set from the lock file. */
 const components = new Map();

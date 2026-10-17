@@ -1,0 +1,10 @@
+import sharp from "sharp";
+const src = process.argv[2] ?? "docs/project/vision-qa-3/04-settings-desktop.png";
+const out = process.argv[3] ?? "/tmp/sidebar-bottom.png";
+const box = (process.argv[4] ?? "0,280,280,280").split(",").map(Number);
+const img = sharp(src);
+const meta = await img.metadata();
+const h = meta.height, w = meta.width;
+const [dx, dy, cw, ch] = box;
+await img.extract({ left: dx, top: Math.max(0, h - dy - ch), width: Math.min(cw, w), height: Math.min(ch, h) }).png().toFile(out);
+console.log("cropped from", w, "x", h, "→", out);

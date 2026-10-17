@@ -186,9 +186,36 @@ export function useRemoveShoppingItem() {
   });
 }
 
+/** Inline amount stepper: amount 0 removes the row (mirrors the queue executor). */
+export function useSetShoppingItemAmount() {
+  const base = useShoppingMutationBase();
+  const { run } = useQueuedMutationRun();
+  return useMutation({
+    mutationFn: async (vars: { row: ShoppingRowIdentity; amount: number }): Promise<ShoppingOutcome> => {
+      const op: QueueOp = {
+        kind: "shopping.setAmount",
+        listId: vars.row.listId,
+        productId: vars.row.productId,
+        note: vars.row.note,
+        amount: vars.amount,
+      };
+      const outcome = await run({
+        op,
+        productName: vars.row.productName,
+        execute: () => executeShoppingOp(op, vars.row.itemId),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
+    },
+    onSuccess: (outcome) => {
+      if (outcome.status === "queued") base.onSuccessQueued();
+      else base.invalidate();
+    },
+    onError: base.onError,
+  });
+}
+
 export function useClearShoppingDone() {
   const base = useShoppingMutationBase();
-  const t = useTranslations("shopping");
   const { run } = useQueuedMutationRun();
   return useMutation({
     mutationFn: async (vars: { listId: number }): Promise<ShoppingOutcome> => {
@@ -202,10 +229,7 @@ export function useClearShoppingDone() {
     },
     onSuccess: (outcome) => {
       if (outcome.status === "queued") base.onSuccessQueued();
-      else {
-        base.invalidate();
-        toast.success(t("clearDoneToast"));
-      }
+      else base.invalidate();
     },
     onError: base.onError,
   });
@@ -213,7 +237,6 @@ export function useClearShoppingDone() {
 
 export function useAddMissingProducts() {
   const base = useShoppingMutationBase();
-  const t = useTranslations("shopping");
   const { run } = useQueuedMutationRun();
   return useMutation({
     mutationFn: async (vars: { listId: number }): Promise<ShoppingOutcome> => {
@@ -227,10 +250,7 @@ export function useAddMissingProducts() {
     },
     onSuccess: (outcome) => {
       if (outcome.status === "queued") base.onSuccessQueued();
-      else {
-        base.invalidate();
-        toast.success(t("addMissingToast"));
-      }
+      else base.invalidate();
     },
     onError: base.onError,
   });

@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useAddShoppingItem, useRemoveShoppingItem } from "./use-shopping";
@@ -15,7 +16,7 @@ import { formatPrice } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -31,6 +32,110 @@ const addNoteFormSchema = z.object({
   text: z.string().min(1).max(500),
 });
 type AddNoteForm = z.infer<typeof addNoteFormSchema>;
+
+/**
+ * Inline quick-add: type a name, pick a suggestion, Enter adds with amount 1
+ * (AnyList-style, design.md §5). The detailed dialog stays for notes/amounts.
+ */
+export function InlineAddProduct({ listId, products }: { listId: number; products: Product[] }) {
+  const t = useTranslations("shopping");
+  const tCommon = useTranslations("common");
+  const add = useAddShoppingItem();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length === 0) return [];
+    return products.filter((product) => product.name.toLowerCase().includes(needle)).slice(0, 8);
+  }, [products, query]);
+
+  const submit = (product: Product): void => {
+    add.mutate(
+      {
+        listId,
+        productId: product.id,
+        amount: 1,
+        quId: product.qu_id_purchase,
+        note: null,
+        productName: product.name,
+      },
+      { onSuccess: () => setQuery("") },
+    );
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === "Escape") {
+      setQuery("");
+      setOpen(false);
+      return;
+    }
+    if (event.key !== "Enter") return;
+    const first = filtered[0];
+    if (first !== undefined) submit(first);
+  };
+
+  const showList = open && query.trim().length > 0;
+
+  return (
+    <div className="relative">
+      <div className="relative">
+        <Plus
+          className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            // Let click land on a suggestion before the listbox unmounts.
+            window.setTimeout(() => setOpen(false), 150);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={t("addInlinePlaceholder")}
+          aria-label={t("addInlinePlaceholder")}
+          className="pl-10"
+          type="search"
+          autoComplete="off"
+        />
+      </div>
+      {showList && (
+        <ul
+          role="listbox"
+          aria-label={t("product")}
+          className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border bg-popover shadow-lg"
+        >
+          {filtered.length === 0 ? (
+            <li className="px-3 py-2.5 text-sm text-muted-foreground">{t("noProducts")}</li>
+          ) : (
+            filtered.map((product) => (
+              <li key={product.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => submit(product)}
+                  className="w-full px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  {product.name}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+      {add.isError && (
+        <p className="mt-1 text-sm text-destructive" role="alert">
+          {translateGrocyError(add.error, tCommon)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Add a product or a free-text note to the shopping list. */
 export function AddItemDialog({ listId, products, onClose }: AddItemDialogProps) {
@@ -148,7 +253,7 @@ export function AddItemDialog({ listId, products, onClose }: AddItemDialogProps)
                     <FormItem>
                       <FormLabel>{t("noteLabel")}</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder={t("notePlaceholder")} />
+                        <Input {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -180,7 +285,7 @@ export function AddItemDialog({ listId, products, onClose }: AddItemDialogProps)
                     <FormItem>
                       <FormLabel>{t("noteLabel")}</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder={t("notePlaceholder")} />
+                        <Input {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -301,7 +406,6 @@ export function ShoppingPurchaseDialog({ item, listId, product, onClose }: Purch
           <DialogTitle>
             {t("purchaseTitle")} — {item.name}
           </DialogTitle>
-          <DialogDescription>{t("purchaseDesc")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>

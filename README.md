@@ -1,4 +1,4 @@
-# Pantrify
+# Кладовая
 
 User-friendly PWA-фронтенд для [Grocy](https://grocy.info) — self-hosted менеджера продуктов и домашнего хозяйства.
 

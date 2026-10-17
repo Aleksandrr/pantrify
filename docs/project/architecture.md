@@ -23,8 +23,9 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | Конфиг подключения | `src/lib/grocy/config.ts` | env/cookie, шифрование AES-256-GCM, SECRET из env |
 | Клиент API | `src/lib/grocy/endpoints/*` | 87 типизированных операций над `/api/grocy/*`, zod-схемы (`src/lib/grocy/schemas/*`) |
 | Серверное состояние | TanStack Query v5 | Кэш, инвалидация; фабрика дефолтов `src/lib/query-client.ts` (мутации `networkMode: "offlineFirst"` — обязаны доходить до mutationFn при офлайне, решает очередь) |
-| App shell | `src/components/app-shell/*` | Навигация (сайдбар ≥lg / таббар <md), шапка, переключатель вьюх |
-| Вьюхи-модули | `src/modules/*` | stock, shopping, scanner, connection, settings, offline — вертикальные срезы |
+| App shell | `src/components/app-shell/*` | Сворачиваемый сайдбар (256px ↔ rail 56px, localStorage), таббар+шестерёнка настроек на мобайле, шапка, переключатель вьюх |
+| Вьюхи-модули | `src/modules/*` | stock, shopping, scanner, master-data, settings (вкл. секцию подключения), offline — вертикальные срезы |
+| Акцентные палитры | `src/lib/accent.ts`, `globals.css`, `use-accent-switch` | 7 пресетов через `[data-accent]` на `<html>`; cookie `kladovaya-accent` читается в SSR (без FOUC); семантика success/warning/destructive не зависит от акцента |
 | Офлайн-очередь | `src/modules/offline/*` | IndexedDB-очередь мутаций, FIFO-синхронизация, оптимистичные патчи кэша, контроллер автосинхронизации |
 | i18n | `src/i18n/*` | next-intl, словари ru/en, локаль в cookie |
 | PWA | `public/sw.js`, `public/manifest.webmanifest` | Precache оболочки, network-first для GET /api/grocy с офлайн-фолбэком в кэш |
@@ -36,12 +37,14 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 - **Single-route app shell**: совместимо с ограничением превью-гейтвея песочницы и классическая PWA-архитектура; диплинки через query-params.
 - **Без собственной БД**: состояние подключения — зашифрованная cookie; всё остальное — серверное состояние Grocy через TanStack Query. Prisma из каркаса не используется.
 - **Модульность**: новый модуль = новая папка `src/modules/<name>` + пункт навигации; ядро (shell, BFF, клиент) не меняется.
+- **Справочники — онлайн-мутации без очереди** (0.3.0): создание товара — составная операция (product + barcode + conversion), офлайн-очередь не даёт атомарности между шагами; справочные правки редки, ошибки показываются тостами.
 
 ## Потоки данных
 
 1. **Чтение**: компонент → useQuery(grocyQueryKeys...) → клиент API → fetch /api/grocy/* (GET) → BFF → Grocy → zod-парсинг → кэш Query → SW дополнительно кладёт GET-ответ в Cache Storage (офлайн-фолбэк).
 2. **Мутация (единый шов `useQueuedMutationRun`)**: форма (RHForm+zod) → мутация → если онлайн: прямой вызов через BFF, при сетевой ошибке — деградация в очередь; если офлайн: операция сразу кладётся в IndexedDB-очередь с оптимистичным патчем кэша. Возврат сети → `QueueSyncController` синхронизирует FIFO, строки списка покупок переразрешаются свежим GET (строка, созданная офлайн, получает серверный id только в момент синка; отсутствующая строка = операция устарела = успех).
-3. **Подключение**: экран подключения → POST /api/connection → BFF проверяет живость (GET system/info + /stock) → успешный конфиг шифруется в httpOnly-cookie.
+3. **Подключение** (секция в Настройках с 0.3.0) → POST /api/connection → BFF проверяет живость (GET system/info + /stock) → успешный конфиг шифруется в httpOnly-cookie.
+4. **Акцент**: cookie `kladovaya-accent` → SSR ставит `<html data-accent="…">` → CSS-палитры в `globals.css`; смена = запись cookie + `router.refresh()` (тот же механизм, что у локали).
 
 ### Офлайн-модель (уровень «шелл + кэш + очередь мутаций»)
 

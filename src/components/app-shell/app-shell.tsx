@@ -1,9 +1,8 @@
 "use client";
 
-import { History, Package, ScanBarcode, Settings2, ShoppingBasket, Wifi, WifiOff } from "lucide-react";
+import { BookOpen, History, Package, PanelLeftClose, PanelLeftOpen, ScanBarcode, Settings2, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Suspense, lazy } from "react";
-import { useConnectionStatus } from "@/modules/connection/use-connection";
+import { Suspense, lazy, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
 import { useViewRouter, type View } from "./view-router";
 import { Button } from "@/components/ui/button";
@@ -25,14 +24,14 @@ const ShoppingView = lazy(() =>
 const TransactionsView = lazy(() =>
   import("@/modules/stock/transactions-view").then((m) => ({ default: m.TransactionsView })),
 );
+const MasterDataView = lazy(() =>
+  import("@/modules/master-data/master-data-view").then((m) => ({ default: m.MasterDataView })),
+);
 const ScannerView = lazy(() =>
   import("@/modules/scanner/scanner-view").then((m) => ({ default: m.ScannerView })),
 );
 const SettingsView = lazy(() =>
   import("@/modules/settings/settings-view").then((m) => ({ default: m.SettingsView })),
-);
-const ConnectionView = lazy(() =>
-  import("@/modules/connection/connection-view").then((m) => ({ default: m.ConnectionView })),
 );
 
 interface NavItem {
@@ -44,12 +43,19 @@ const NAV_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
   { view: "shopping", icon: ShoppingBasket },
   { view: "history", icon: History },
+  { view: "master", icon: BookOpen },
   { view: "settings", icon: Settings2 },
 ];
 
-function navKey(
-  view: View,
-): "stock" | "shopping" | "transactions" | "scanner" | "settings" | "connection" {
+/** Bottom-bar tabs (mobile): settings moves to the header gear (Instagram pattern). */
+const TAB_ITEMS: NavItem[] = [
+  { view: "stock", icon: Package },
+  { view: "shopping", icon: ShoppingBasket },
+  { view: "history", icon: History },
+  { view: "master", icon: BookOpen },
+];
+
+function navKey(view: View): "stock" | "shopping" | "transactions" | "master" | "scanner" | "settings" {
   switch (view) {
     case "history":
       return "transactions";
@@ -60,31 +66,31 @@ function navKey(
   }
 }
 
-function ConnectionChip() {
-  const t = useTranslations("connection");
-  const { data } = useConnectionStatus();
-  const { navigate } = useViewRouter();
-  const connected = data?.connected ?? false;
-  const Icon = connected ? Wifi : WifiOff;
-  return (
-    <button
-      type="button"
-      onClick={() => navigate("connection")}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        connected
-          ? "border-primary/30 bg-primary/10 text-primary"
-          : "border-destructive/40 bg-destructive/10 text-destructive",
-      )}
-      title={connected ? (data?.baseUrl ?? "") : t("notConnected")}
-    >
-      <Icon className="size-3.5" aria-hidden />
-      <span className="max-w-32 truncate sm:max-w-48">
-        {connected ? (data?.baseUrl ?? "").replace(/^https?:\/\//, "") : t("notConnected")}
-      </span>
-    </button>
+const SIDEBAR_STORAGE_KEY = "kladovaya-sidebar";
+const SIDEBAR_EVENT = "kladovaya-sidebar-change";
+
+function subscribeSidebar(callback: () => void): () => void {
+  window.addEventListener(SIDEBAR_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SIDEBAR_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+/** Collapsible sidebar state lives in localStorage; useSyncExternalStore
+ *  avoids setState-in-effect and SSR renders the expanded default. */
+function useSidebarRail(): [boolean, () => void] {
+  const rail = useSyncExternalStore(
+    subscribeSidebar,
+    () => window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "rail",
+    () => false,
   );
+  const toggle = (): void => {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, rail ? "expanded" : "rail");
+    window.dispatchEvent(new Event(SIDEBAR_EVENT));
+  };
+  return [rail, toggle];
 }
 
 function OfflineBanner() {
@@ -104,44 +110,74 @@ function OfflineBanner() {
   );
 }
 
-function SidebarNav({ current, onNavigate }: { current: View; onNavigate: (view: View) => void }) {
+function SidebarNav({
+  current,
+  rail,
+  onNavigate,
+}: {
+  current: View;
+  rail: boolean;
+  onNavigate: (view: View) => void;
+}) {
   const t = useTranslations("nav");
+  const tVersion = useTranslations("settings");
   return (
-    <nav aria-label={t("stock")} className="flex flex-1 flex-col gap-1 px-3 py-4">
-      {NAV_ITEMS.map(({ view, icon: Icon }) => (
+    <>
+      <nav aria-label={t("stock")} className="flex flex-1 flex-col gap-1 px-3 py-4">
+        {NAV_ITEMS.map(({ view, icon: Icon }) => (
+          <button
+            key={view}
+            type="button"
+            onClick={() => onNavigate(view)}
+            aria-current={current === view ? "page" : undefined}
+            aria-label={t(navKey(view))}
+            title={undefined}
+            className={cn(
+              "group relative flex items-center rounded-lg text-sm font-medium transition-colors",
+              rail ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2.5",
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              current === view
+                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+            )}
+          >
+            {!rail && current === view && (
+              <span className="absolute inset-y-1.5 left-0 w-1 rounded-full bg-primary" aria-hidden />
+            )}
+            {rail && current === view && (
+              <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-primary" aria-hidden />
+            )}
+            <Icon
+              className={cn("size-4.5 shrink-0 transition-colors", current === view && "text-primary")}
+              aria-hidden
+            />
+            {!rail && t(navKey(view))}
+          </button>
+        ))}
         <button
-          key={view}
           type="button"
-          onClick={() => onNavigate(view)}
-          aria-current={current === view ? "page" : undefined}
+          onClick={() => onNavigate("scanner")}
+          aria-current={current === "scanner" ? "page" : undefined}
+          aria-label={t("scanner")}
           className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+            "mt-2 flex items-center rounded-lg border border-dashed border-primary/40 text-sm font-medium transition-colors",
+            rail ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2.5",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-            current === view
-              ? "bg-sidebar-accent text-sidebar-accent-foreground"
-              : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+            current === "scanner"
+              ? "bg-primary text-primary-foreground"
+              : "text-primary hover:bg-primary/10",
           )}
         >
-          <Icon className="size-4.5" aria-hidden />
-          {t(navKey(view))}
+          <ScanBarcode className="size-4.5 shrink-0" aria-hidden />
+          {!rail && t("scanner")}
         </button>
-      ))}
-      <button
-        type="button"
-        onClick={() => onNavigate("scanner")}
-        aria-current={current === "scanner" ? "page" : undefined}
-        className={cn(
-          "mt-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          current === "scanner"
-            ? "bg-primary text-primary-foreground"
-            : "text-primary hover:bg-primary/10",
-        )}
-      >
-        <ScanBarcode className="size-4.5" aria-hidden />
-        {t("scanner")}
-      </button>
-    </nav>
+      </nav>
+      {!rail && (
+        <p className="px-5 pb-4 text-[11px] text-muted-foreground/80">
+          {tVersion("appName")} · v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.3.0"}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -154,7 +190,7 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="grid grid-cols-5 items-end px-2">
-        {NAV_ITEMS.slice(0, 2).map(({ view, icon: Icon }) => (
+        {TAB_ITEMS.map(({ view, icon: Icon }) => (
           <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
         ))}
         <div className="flex justify-center">
@@ -166,14 +202,13 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
             className={cn(
               "-mt-5 flex size-14 items-center justify-center rounded-full shadow-lg transition-transform",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95",
-              current === "scanner" ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground hover:scale-105",
+              current === "scanner" ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:scale-105",
+              "bg-primary text-primary-foreground",
             )}
           >
             <ScanBarcode className="size-6" aria-hidden />
           </button>
         </div>
-        <BottomTab view={"history"} icon={History} label={t("transactions")} active={current === "history"} onNavigate={onNavigate} />
-        <BottomTab view={"settings"} icon={Settings2} label={t("settings")} active={current === "settings"} onNavigate={onNavigate} />
       </div>
     </nav>
   );
@@ -220,14 +255,18 @@ function ViewFallback() {
 
 function AppShellInner() {
   const t = useTranslations();
+  const tCommon = useTranslations("common");
   const tStock = useTranslations("stock");
   const tProduct = useTranslations("product");
   const tShopping = useTranslations("shopping");
   const tTransactions = useTranslations("transactions");
+  const tMaster = useTranslations("masterData");
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
-  const tConnection = useTranslations("connection");
   const { view, productId, navigate } = useViewRouter();
+
+  // Collapsible sidebar (desktop): 256px <-> 56px icon rail (docs/project/design.md §4).
+  const [rail, toggleSidebar] = useSidebarRail();
 
   const title =
     view === "stock"
@@ -238,52 +277,62 @@ function AppShellInner() {
           ? tShopping("title")
           : view === "history"
             ? tTransactions("title")
-            : view === "scanner"
-              ? tScanner("title")
-              : view === "settings"
-                ? tSettings("title")
-                : tConnection("title");
+            : view === "master"
+              ? tMaster("title")
+              : view === "scanner"
+                ? tScanner("title")
+                : tSettings("title");
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       <SwRegister />
       <QueueSyncController />
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground lg:flex">
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <BrandMark className="size-9 rounded-xl" />
-          <div className="leading-tight">
-            <p className="text-sm font-bold">{t("app.name")}</p>
-            <p className="text-xs text-muted-foreground">{t("app.tagline")}</p>
-          </div>
+      <aside
+        className={cn(
+          "sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
+          rail ? "w-14" : "w-64",
+        )}
+      >
+        <div className={cn("flex items-center py-5", rail ? "justify-center px-2" : "gap-2.5 px-5")}>
+          <BrandMark className={cn("shrink-0 rounded-xl", rail ? "size-9" : "size-9")} />
+          {!rail && (
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold">{t("app.name")}</p>
+              <p className="truncate text-xs text-muted-foreground">{t("app.tagline")}</p>
+            </div>
+          )}
         </div>
-        <SidebarNav current={view} onNavigate={navigate} />
-        <div className="border-t px-5 py-3">
-          <ConnectionChip />
-        </div>
+        <SidebarNav current={view} rail={rail} onNavigate={navigate} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
-          <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
-            <BrandMark className="size-8 rounded-lg lg:hidden" />
-            <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
-            <div className="hidden lg:block">
-              <ConnectionChip />
-            </div>
+          <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
             <Button
               variant="ghost"
               size="icon"
-              className="lg:hidden"
-              onClick={() => navigate("connection")}
-              aria-label={t("connection.title")}
+              className="hidden size-9 lg:flex"
+              onClick={toggleSidebar}
+              aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
             >
-              <Wifi className="size-5" aria-hidden />
+              {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
+            </Button>
+            <BrandMark className="size-8 rounded-lg lg:hidden" />
+            <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 lg:hidden"
+              onClick={() => navigate("settings")}
+              aria-label={tSettings("title")}
+            >
+              <Settings2 className="size-5" aria-hidden />
             </Button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-4 lg:px-6 lg:pb-10" id="main">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10" id="main">
           <Suspense fallback={<ViewFallback />}>
             {view === "stock" && <StockOverview onOpenProduct={(id) => navigate("product", id)} />}
             {view === "product" &&
@@ -294,9 +343,9 @@ function AppShellInner() {
               ))}
             {view === "shopping" && <ShoppingView />}
             {view === "history" && <TransactionsView onOpenProduct={(id) => navigate("product", id)} />}
+            {view === "master" && <MasterDataView />}
             {view === "scanner" && <ScannerView />}
             {view === "settings" && <SettingsView />}
-            {view === "connection" && <ConnectionView />}
           </Suspense>
         </main>
 

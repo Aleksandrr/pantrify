@@ -165,37 +165,60 @@ export function UnpluggedIllustration({ className, title }: IllustrationProps) {
   );
 }
 
-/** Brand mark — pantry shelf carrying a basket with a leaf (matches app icons). */
+/** Empty master data — an open catalog drawer with cards. */
+export function EmptyCatalogIllustration({ className, title }: IllustrationProps) {
+  return (
+    <Frame className={className} title={title}>
+      <circle cx="120" cy="84" r="58" fill="currentColor" fillOpacity="0.05" />
+      <circle cx="190" cy="42" r="4" fill="currentColor" fillOpacity="0.12" />
+      {/* drawer */}
+      <rect x="58" y="64" width="124" height="76" rx="10" stroke="currentColor" strokeWidth="5" />
+      <path d="M70 92 h100M70 110 h64" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeOpacity="0.45" />
+      {/* handle */}
+      <path d="M100 140 v12 h40 v-12" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
+      {/* card stack accent */}
+      <g className="text-primary">
+        <rect x="150" y="52" width="46" height="58" rx="8" stroke="currentColor" strokeWidth="4" transform="rotate(8 173 81)" />
+        <path d="M160 70 h26M160 82 h26M160 94 h14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeOpacity="0.6" transform="rotate(8 173 81)" />
+      </g>
+      {/* plus dot */}
+      <g className="text-primary">
+        <circle cx="84" cy="54" r="12" stroke="currentColor" strokeWidth="4" />
+        <path d="M84 49 v10M79 54 h10" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      </g>
+    </Frame>
+  );
+}
+
+/** Brand mark — pantry shelves with a jar, a bottle and a box (matches app icons). */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" className={cn("size-6", className)} aria-hidden>
       <defs>
-        <linearGradient id="pantrify-mark-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#248A59" />
-          <stop offset="1" stopColor="#1B6B43" />
+        <linearGradient id="kladovaya-mark-bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#C0724C" />
+          <stop offset="1" stopColor="#9C5231" />
         </linearGradient>
       </defs>
-      <rect width="512" height="512" rx="112" fill="url(#pantrify-mark-bg)" />
-      <path d="M120 372 h272" stroke="#FFFFFF" strokeWidth="22" strokeLinecap="round" opacity="0.9" />
-      <path
-        d="M176 214 h160 l-22 128 a20 20 0 0 1 -20 16 h-76 a20 20 0 0 1 -20 -16 Z"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="24"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M216 214 L244 148 h24 l28 66"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="24"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M192 262 h128" stroke="#FFFFFF" strokeWidth="14" strokeLinecap="round" opacity="0.75" />
-      <path d="M188 304 h136" stroke="#FFFFFF" strokeWidth="14" strokeLinecap="round" opacity="0.55" />
-      <path d="M356 136 c36 -6 58 -30 64 -66 -36 6 -58 30 -64 66 Z" fill="#DFF3E6" />
-      <path d="M362 128 c14 -18 32 -36 52 -46" stroke="#1F7A4D" strokeWidth="10" strokeLinecap="round" fill="none" />
+      <rect width="512" height="512" rx="112" fill="url(#kladovaya-mark-bg)" />
+      <path d="M104 232 h304" stroke="#FFFFFF" strokeWidth="20" strokeLinecap="round" opacity="0.95" />
+      <path d="M104 366 h304" stroke="#FFFFFF" strokeWidth="20" strokeLinecap="round" opacity="0.7" />
+      <g stroke="#FFFFFF" strokeWidth="15" fill="none" strokeLinejoin="round" strokeLinecap="round">
+        <rect x="128" y="158" width="62" height="74" rx="14" />
+        <path d="M146 140 h26" />
+        <path d="M140 190 h38" opacity="0.55" />
+        <path d="M234 232 v-42 q0 -16 12 -22 v-18 h36 v18 q12 6 12 22 v42 Z" transform="translate(14 0)" />
+        <g transform="rotate(-6 336 196)">
+          <rect x="300" y="152" width="72" height="80" rx="10" />
+          <path d="M300 182 h72" opacity="0.55" />
+        </g>
+        <rect x="140" y="292" width="54" height="74" rx="12" />
+        <path d="M148 316 h38" opacity="0.5" />
+        <circle cx="286" cy="326" r="34" />
+        <path d="M286 292 q4 -14 18 -18" />
+      </g>
+      <path d="M368 108 c34 -6 54 -28 60 -60 c-34 6 -54 28 -60 60 Z" fill="#F9E7DC" />
+      <path d="M374 102 c14 -18 30 -34 48 -44" stroke="#A6512F" strokeWidth="10" strokeLinecap="round" fill="none" />
     </svg>
   );
 }

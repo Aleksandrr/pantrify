@@ -18,7 +18,7 @@ import type { StockProduct } from "@/lib/grocy/schemas/stock";
 import { formatPrice, formatSignedAmount } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -110,7 +110,6 @@ export function PurchaseDialog({ product, onClose }: DialogProps) {
           <DialogTitle>
             {t("purchaseTitle")} — {product.product.name}
           </DialogTitle>
-          <DialogDescription>{t("purchaseDesc")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -283,7 +282,6 @@ export function ConsumeDialog({ product, onClose }: DialogProps) {
           <DialogTitle>
             {t("consumeTitle")} — {product.product.name}
           </DialogTitle>
-          <DialogDescription>{t("consumeDesc")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -407,9 +405,7 @@ export function InventoryDialog({ product, onClose }: DialogProps) {
           <DialogTitle>
             {t("inventoryTitle")} — {product.product.name}
           </DialogTitle>
-          <DialogDescription>{t("inventoryDesc")}</DialogDescription>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">{t("inventoryHint")}</p>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <FormField
@@ -530,7 +526,6 @@ export function TransferDialog({ product, onClose }: DialogProps) {
           <DialogTitle>
             {t("transferTitle")} — {product.product.name}
           </DialogTitle>
-          <DialogDescription>{t("transferDesc")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -667,7 +662,6 @@ export function OpenDialog({ product, onClose }: DialogProps) {
           <DialogTitle>
             {t("openTitle")} — {product.product.name}
           </DialogTitle>
-          <DialogDescription>{t("openDesc")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>

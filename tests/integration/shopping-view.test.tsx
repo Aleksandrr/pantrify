@@ -60,11 +60,12 @@ describe("ShoppingView (integration, MSW)", () => {
 
     expect(await screen.findByText("Chocolate")).toBeInTheDocument();
     expect(screen.getByText("Sweets")).toBeInTheDocument();
-    expect(screen.getByText("Some good snacks")).toBeInTheDocument();
-    expect(screen.getByText("куплено · 1")).toBeInTheDocument();
+    // Купленное сворачивается в отдельную секцию со счётчиком (и есть в сводке на XL).
+    expect(screen.getAllByText("Куплено").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /Куплено/ }));
+    expect(await screen.findByText("Some good snacks")).toBeInTheDocument();
 
-    const checkboxes = screen.getAllByRole("checkbox");
-    const checkbox = checkboxes.find((el) => el instanceof HTMLInputElement) ?? checkboxes[0];
+    const checkbox = screen.getAllByRole("checkbox").find((el) => el.getAttribute("aria-checked") === "false");
     expect(checkbox).toBeDefined();
     fireEvent.click(checkbox as HTMLElement);
 
@@ -118,7 +119,7 @@ describe("ShoppingView (integration, MSW)", () => {
     // Empty state is shown with the illustration.
     expect(await screen.findByText("Список пуст")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Добавить/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Подробно" }));
     fireEvent.click(await screen.findByRole("option", { name: "Chocolate" }));
     fireEvent.click(screen.getByRole("button", { name: "В список" }));
 

@@ -3,7 +3,6 @@
 import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries } from "./use-stock";
 import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
 import { ConsumeDialog, InventoryDialog, OpenDialog, PurchaseDialog, TransferDialog } from "./stock-dialogs";
@@ -26,7 +25,6 @@ interface ProductDetailProps {
 export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const t = useTranslations("product");
   const tStock = useTranslations("stock");
-  const tShopping = useTranslations("shopping");
   const tD = useTranslations("dialogs");
   const tCommon = useTranslations("common");
   const currency = useCurrency();
@@ -91,21 +89,14 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const addToList = (): void => {
     const listId = shoppingLists?.[0]?.id;
     if (listId === undefined) return;
-    addToShoppingList.mutate(
-      {
-        listId,
-        productId: p.id,
-        amount: 1,
-        quId: p.qu_id_purchase,
-        note: null,
-        productName: p.name,
-      },
-      {
-        onSuccess: (outcome) => {
-          if (outcome.status === "synced") toast.success(tShopping("addedToast", { what: p.name }));
-        },
-      },
-    );
+    addToShoppingList.mutate({
+      listId,
+      productId: p.id,
+      amount: 1,
+      quId: p.qu_id_purchase,
+      note: null,
+      productName: p.name,
+    });
   };
 
   return (

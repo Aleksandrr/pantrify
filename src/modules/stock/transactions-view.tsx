@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Undo2 } from "lucide-react";
+import { AlertTriangle, Search, Undo2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useProducts, useStockLog, useUndoTransaction } from "./use-stock";
@@ -140,7 +140,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
                   <time dateTime={entry.row_created_timestamp.replace(" ", "T")}>
                     {formatDateTime(entry.row_created_timestamp)}
                   </time>
-                  {entry.spoiled && <span className="text-destructive">⚠</span>}
+                  {entry.spoiled && <AlertTriangle className="size-3.5 text-destructive" aria-label={t("typeConsume")} role="img" />}
                 </div>
               </div>
               {!entry.undone && entry.transaction_id !== null && (
@@ -150,7 +150,6 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
                   className="shrink-0"
                   disabled={undo.isPending}
                   onClick={() => undo.mutate(entry.transaction_id ?? "")}
-                  title={tCommon("undo")}
                 >
                   <Undo2 className="mr-1 size-4" aria-hidden />
                   <span className="hidden sm:inline">{tCommon("undo")}</span>

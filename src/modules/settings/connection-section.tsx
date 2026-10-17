@@ -2,20 +2,18 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useConnect, useConnectionStatus, useDisconnect } from "./use-connection";
-import { UnpluggedIllustration } from "@/components/illustrations/illustrations";
+import { useConnect, useConnectionStatus, useDisconnect } from "@/modules/connection/use-connection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Skeleton } from "@/components/ui/skeleton";
 
 const DEMO_URL = "https://demo.grocy.info";
 
-export function ConnectionView() {
+/** Grocy connection management, embedded into Settings (design.md §4: no status chip in the shell). */
+export function ConnectionSection() {
   const t = useTranslations("connection");
   const tCommon = useTranslations("common");
-  const { data: status, isLoading } = useConnectionStatus();
+  const { data: status } = useConnectionStatus();
   const connect = useConnect();
   const disconnect = useDisconnect();
 
@@ -41,43 +39,34 @@ export function ConnectionView() {
   };
 
   return (
-    <div className="mx-auto max-w-md space-y-5">
-      {!status?.connected && (
-        <UnpluggedIllustration className="mx-auto h-32 w-48" title={t("notConnected")} />
-      )}
-      {isLoading ? (
-        <Skeleton className="h-24 w-full rounded-xl" />
-      ) : status?.connected ? (
-        <Alert>
-          <AlertTitle>{t("connected")}</AlertTitle>
-          <AlertDescription>
-            <p className="font-mono text-xs">{status.baseUrl}</p>
-            <p className="mt-1 text-xs">
-              {status.source === "cookie" ? t("currentInstance") : t("envNote")}
-              {status.hasKey === true ? " · API key" : ""}
-            </p>
-            {status.source === "cookie" && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-2"
-                disabled={disconnect.isPending}
-                onClick={() => disconnect.mutate()}
-              >
-                {t("disconnect")}
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
-      ) : (
-        <Alert variant="destructive">
-          <AlertTitle>{t("notConnected")}</AlertTitle>
-          <AlertDescription>{t("envNote")}</AlertDescription>
-        </Alert>
-      )}
+    <section className="space-y-3 rounded-xl border bg-card p-4">
+      <h2 className="text-sm font-semibold">{t("title")}</h2>
+      <p
+        className={
+          status?.connected
+            ? "inline-flex items-center gap-1.5 text-xs font-medium text-success"
+            : "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+        }
+        role="status"
+      >
+        <span
+          className={
+            status?.connected
+              ? "size-2 rounded-full bg-success"
+              : "size-2 rounded-full bg-muted-foreground/50"
+          }
+          aria-hidden
+        />
+        {status?.connected ? t("connected") : t("notConnected")}
+        {status?.connected && typeof status.baseUrl === "string" && (
+          <span className="truncate font-mono text-[11px] text-muted-foreground">
+            {status.baseUrl.replace(/^https?:\/\//, "")}
+          </span>
+        )}
+      </p>
 
-      <form onSubmit={onSubmit} className="space-y-4 rounded-xl border bg-card p-4" noValidate>
-        <div className="space-y-2">
+      <form onSubmit={onSubmit} className="space-y-3" noValidate>
+        <div className="space-y-1.5">
           <Label htmlFor="grocy-url">{t("urlLabel")}</Label>
           <Input
             id="grocy-url"
@@ -89,7 +78,7 @@ export function ConnectionView() {
             required
           />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="grocy-key">{t("keyLabel")}</Label>
           <Input
             id="grocy-key"
@@ -99,7 +88,6 @@ export function ConnectionView() {
             type="password"
             autoComplete="off"
           />
-          <p className="text-xs text-muted-foreground">{t("keyHint")}</p>
         </div>
         {insecure && (
           <p className="text-xs font-medium text-warning" role="alert">
@@ -111,15 +99,27 @@ export function ConnectionView() {
             {t("failed", { reason: connect.error instanceof Error ? connect.error.message : tCommon("error") })}
           </p>
         )}
-        <div className="flex gap-2">
-          <Button type="submit" disabled={connect.isPending}>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={connect.isPending}>
             {connect.isPending ? t("connecting") : t("connect")}
           </Button>
-          <Button type="button" variant="outline" onClick={applyDemo}>
+          <Button type="button" size="sm" variant="outline" onClick={applyDemo}>
             {t("demoPreset")}
           </Button>
+          {status?.connected && status.source === "cookie" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-destructive hover:text-destructive"
+              disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate()}
+            >
+              {t("disconnect")}
+            </Button>
+          )}
         </div>
       </form>
-    </div>
+    </section>
   );
 }

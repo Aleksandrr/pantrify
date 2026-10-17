@@ -13,7 +13,6 @@ import {
 } from "@/lib/grocy";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { transactionIdOf } from "@/lib/grocy/schemas/stock";
-import { undoTransaction } from "@/lib/grocy/endpoints/stock-log";
 import { formatAmount } from "@/lib/format";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -199,7 +198,6 @@ export function ScannerView() {
         {!active && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 text-center">
             <Camera className="size-10 text-muted-foreground" aria-hidden />
-            <p className="text-sm text-muted-foreground">{t("hint")}</p>
             <Button onClick={() => void startCamera()}>{t("start")}</Button>
           </div>
         )}
@@ -242,11 +240,7 @@ export function ScannerView() {
           <AlertTitle>{t("detected", { code: detected.barcode })}</AlertTitle>
           <AlertDescription>
             {busy && tCommon("loading")}
-            {!busy && detected.error === "not_found" && (
-              <span className="block">
-                {t("unknownBarcode")} — <span className="text-muted-foreground">{t("unknownBarcodeHint")}</span>
-              </span>
-            )}
+            {!busy && detected.error === "not_found" && <span>{t("unknownBarcode")}</span>}
             {!busy && detected.error === "unknown" && <span>{tCommon("networkError")}</span>}
             {!busy && detected.product !== null && (
               <span className="flex flex-wrap items-baseline gap-2">
@@ -301,28 +295,13 @@ function ModeButton({
 
 function reportMutation(
   queryClient: ReturnType<typeof useQueryClient>,
-  txId: string | null,
-  what: string,
-  tDialogs: ReturnType<typeof useTranslations>,
+  _txId: string | null,
+  _what: string,
+  _tDialogs: ReturnType<typeof useTranslations>,
   tCommon: ReturnType<typeof useTranslations>,
 ): void {
+  // Success toasts removed (design.md §5): the result is visible in the data;
+  // undo lives in the transaction journal. Only errors surface as toasts.
+  void tCommon;
   void queryClient.invalidateQueries({ queryKey: ["grocy"] });
-  toast.success(tDialogs("transactionDone", { what }), {
-    action:
-      txId !== null
-        ? {
-            label: tCommon("undo"),
-            onClick: () => {
-              undoTransaction(txId)
-                .then(() => {
-                  void queryClient.invalidateQueries({ queryKey: ["grocy"] });
-                  toast.success(tDialogs("undoneToast"));
-                })
-                .catch((error: unknown) => {
-                  toast.error(translateGrocyError(error, tCommon));
-                });
-            },
-          }
-        : undefined,
-  });
 }

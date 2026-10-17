@@ -44,27 +44,43 @@ export function DueBadge({ status, date }: { status: DueStatus; date: string | n
   return <span className="text-xs text-muted-foreground">{formatShortDate(date, locale)}</span>;
 }
 
-export function StatChip({
+/** Stat card: dominant value + muted label + tinted icon (design.md §5). */
+export function StatCard({
   label,
   value,
+  icon: Icon,
   tone = "default",
 }: {
   label: string;
   value: string;
+  icon: typeof AlertTriangle;
   tone?: "default" | "warning" | "destructive";
 }) {
   return (
-    <div className="rounded-xl border bg-card px-3 py-2.5">
-      <p
+    <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+      <span
         className={cn(
-          "text-lg font-bold leading-tight tabular-nums",
-          tone === "warning" && "text-warning",
-          tone === "destructive" && "text-destructive",
+          "flex size-10 shrink-0 items-center justify-center rounded-full",
+          tone === "default" && "bg-primary/10 text-primary",
+          tone === "warning" && "bg-warning/15 text-warning",
+          tone === "destructive" && "bg-destructive/10 text-destructive",
         )}
+        aria-hidden
       >
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-xs text-muted-foreground">{label}</p>
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <p
+          className={cn(
+            "truncate text-2xl font-semibold leading-tight tabular-nums",
+            tone === "warning" && "text-warning",
+            tone === "destructive" && "text-destructive",
+          )}
+        >
+          {value}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">{label}</p>
+      </div>
     </div>
   );
 }

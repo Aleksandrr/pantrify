@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Inter } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { getLocale } from "@/i18n/server";
+import { parseAccent } from "@/lib/accent";
 import "./globals.css";
 
 const inter = Inter({
@@ -12,16 +14,16 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Pantrify",
-    template: "%s · Pantrify",
+    default: "Кладовая",
+    template: "%s · Кладовая",
   },
-  description: "PWA-фронтенд для Grocy: склад дома — просто",
-  applicationName: "Pantrify",
+  description: "Домашний склад под контролем — PWA-фронтенд для Grocy",
+  applicationName: "Кладовая",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Pantrify",
+    title: "Кладовая",
     startupImage: [
       {
         url: "/icons/splash-2048x2732.png",
@@ -49,15 +51,15 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
   openGraph: {
-    title: "Pantrify",
-    description: "Home stock, made simple — a PWA frontend for Grocy",
+    title: "Кладовая",
+    description: "Домашний склад под контролем — PWA-фронтенд для Grocy",
     images: [{ url: "/og-image.png", width: 1200, height: 630, type: "image/png" }],
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Pantrify",
-    description: "Home stock, made simple — a PWA frontend for Grocy",
+    title: "Кладовая",
+    description: "Домашний склад под контролем — PWA-фронтенд для Grocy",
     images: ["/og-image.png"],
   },
 };
@@ -68,7 +70,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F7F6F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#101413" },
+    { media: "(prefers-color-scheme: dark)", color: "#1A1A18" },
   ],
 };
 
@@ -78,11 +80,12 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getLocale();
+  const accent = parseAccent((await cookies()).get("kladovaya-accent")?.value);
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} data-accent={accent} suppressHydrationWarning>
       <body className={`${inter.variable} font-sans antialiased bg-background text-foreground`}>
         {children}
-        <Toaster closeButton />
+        <Toaster />
       </body>
     </html>
   );
