@@ -1,0 +1,6 @@
+10021	FAIL	# X-Content-Type-Options nosniff set on all paths in next.config.ts - must stay (OWASP A02)
+10038	WARN	# CSP nonce+strict-dynamic issued per HTML document by src/middleware.ts; static assets (sw.js, manifest, offline.html) are intentionally excluded from the matcher
+10035	WARN	# HSTS terminated at the TLS edge in production; CI scan target is plain HTTP on localhost by design
+10037	WARN	# X-Powered-By framework banner carries no secrets; recommend stripping at the edge proxy
+10015	WARN	# Cache-control policy varies per resource class (API no-store vs hashed static) - informational
+10096	WARN	# Unix timestamps in hashed asset URLs - build artifacts, no sensitive disclosure

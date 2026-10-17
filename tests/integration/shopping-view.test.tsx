@@ -63,8 +63,10 @@ describe("ShoppingView (integration, MSW)", () => {
     expect(screen.getByText("Some good snacks")).toBeInTheDocument();
     expect(screen.getByText("куплено · 1")).toBeInTheDocument();
 
-    const checkbox = screen.getAllByRole("checkbox")[0];
-    fireEvent.click(checkbox);
+    const checkboxes = screen.getAllByRole("checkbox");
+    const checkbox = checkboxes.find((el) => el instanceof HTMLInputElement) ?? checkboxes[0];
+    expect(checkbox).toBeDefined();
+    fireEvent.click(checkbox as HTMLElement);
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
   });

@@ -33,6 +33,9 @@ export function useOfflineQueue(): OfflineQueueApi {
     // Queue state is local truth, not server state — keep it fresh.
     staleTime: 0,
     gcTime: Infinity,
+    // IndexedDB reads are local: they must refetch while offline, otherwise the
+    // pending-operations badge never appears exactly when it matters.
+    networkMode: "always",
   });
 
   const refresh = useCallback(async () => {
@@ -41,7 +44,6 @@ export function useOfflineQueue(): OfflineQueueApi {
 
   const enqueue = useCallback(
     async (op: QueueOp, productName: string | null) => {
-      console.warn("[dbg] enqueue start", op.kind);
       await getQueueStore().put({
         id: crypto.randomUUID(),
         createdAt: Date.now(),
@@ -50,11 +52,8 @@ export function useOfflineQueue(): OfflineQueueApi {
         attempts: 0,
         lastError: null,
       });
-      console.warn("[dbg] put done");
       applyOptimisticOp(qc, op);
-      console.warn("[dbg] optimistic done");
       await refresh();
-      console.warn("[dbg] refresh done");
     },
     [qc, refresh],
   );
@@ -130,7 +129,6 @@ export function useQueuedMutationRun(): {
       productName: string | null;
       execute: () => Promise<R>;
     }): Promise<QueuedRunOutcome<R>> => {
-      console.warn("[dbg] run start, online=", online, params.op.kind);
       if (!online) {
         await enqueue(params.op, params.productName);
         return { status: "queued" };

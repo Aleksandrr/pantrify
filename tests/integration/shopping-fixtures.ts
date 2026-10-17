@@ -1,7 +1,14 @@
-import type { Product } from "@/lib/grocy/schemas/product";
+/**
+ * Demo-shaped product rows for shopping tests (see docs/lib/grocy/fixtures).
+ * Wire format: booleans arrive as 0/1 ints (boolIntSchema input), typed via
+ * z.input to keep compile-time checks without breaking runtime parsing.
+ */
+import type { productSchema } from "@/lib/grocy/schemas/product";
+import type { z } from "zod";
 
-/** Demo-shaped product rows for shopping tests (see docs/lib/grocy/fixtures). */
-export const productsFixture: Product[] = [
+export type ProductWire = z.input<typeof productSchema>;
+
+export const productsFixture: ProductWire[] = [
   {
     id: 3,
     name: "Chocolate",

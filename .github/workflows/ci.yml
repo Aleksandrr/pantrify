@@ -38,10 +38,38 @@ jobs:
           fi
 
       - name: Build (standalone)
-        run: bunx next build
+        run: bun run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-          NEXT_PUBLIC_APP_VERSION: 0.1.0
 
       - name: SBOM (CycloneDX)
         run: node scripts/gen-sbom.mjs
+
+      # DAST gate (RULES.md 7.3): passive OWASP ZAP baseline scan against the
+      # built app served locally. `-I` keeps WARNs non-blocking (reported in the
+      # artifact); FAIL rules (zap-rules.tsv) break the gate.
+      - name: Start app (standalone) for scan
+        run: |
+          NODE_ENV=production nohup node .next/standalone/server.js > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:3000/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:3000/ >/dev/null || { echo "app failed to start"; cat server.log; exit 1; }
+
+      - name: ZAP baseline scan (DAST)
+        run: |
+          set -euo pipefail
+          docker run --rm --network host \
+            -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "${PWD}:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -I -c zap-rules.tsv -t http://127.0.0.1:3000/ -r zap-report.html
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: zap-report.html
+          if-no-files-found: ignore

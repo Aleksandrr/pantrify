@@ -22,11 +22,13 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | BFF | `src/app/api/grocy/[...path]/route.ts` | Проксирование, разрешение конфига, анти-SSRF-валидация, нормализация ошибок |
 | Конфиг подключения | `src/lib/grocy/config.ts` | env/cookie, шифрование AES-256-GCM, SECRET из env |
 | Клиент API | `src/lib/grocy/endpoints/*` | 87 типизированных операций над `/api/grocy/*`, zod-схемы (`src/lib/grocy/schemas/*`) |
-| Серверное состояние | TanStack Query v5 | Кэш, инвалидация, офлайн-кэш SW повторно использует GET-ответы |
+| Серверное состояние | TanStack Query v5 | Кэш, инвалидация; фабрика дефолтов `src/lib/query-client.ts` (мутации `networkMode: "offlineFirst"` — обязаны доходить до mutationFn при офлайне, решает очередь) |
 | App shell | `src/components/app-shell/*` | Навигация (сайдбар ≥lg / таббар <md), шапка, переключатель вьюх |
-| Вьюхи-модули | `src/modules/*` | stock, scanner, connection, settings — вертикальные срезы |
+| Вьюхи-модули | `src/modules/*` | stock, shopping, scanner, connection, settings, offline — вертикальные срезы |
+| Офлайн-очередь | `src/modules/offline/*` | IndexedDB-очередь мутаций, FIFO-синхронизация, оптимистичные патчи кэша, контроллер автосинхронизации |
 | i18n | `src/i18n/*` | next-intl, словари ru/en, локаль в cookie |
 | PWA | `public/sw.js`, `public/manifest.webmanifest` | Precache оболочки, network-first для GET /api/grocy с офлайн-фолбэком в кэш |
+| CSP-nonce | `src/middleware.ts` | Per-request CSP `nonce + strict-dynamic` для script-src (без unsafe-inline в prod) |
 
 ## Ключевые решения
 
@@ -38,8 +40,15 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 ## Потоки данных
 
 1. **Чтение**: компонент → useQuery(grocyQueryKeys...) → клиент API → fetch /api/grocy/* (GET) → BFF → Grocy → zod-парсинг → кэш Query → SW дополнительно кладёт GET-ответ в Cache Storage (офлайн-фолбэк).
-2. **Мутация**: форма (RHForm+zod) → useMutation → POST/PUT/DELETE через BFF → invalidateQueries → SW НЕ кэширует мутации.
+2. **Мутация (единый шов `useQueuedMutationRun`)**: форма (RHForm+zod) → мутация → если онлайн: прямой вызов через BFF, при сетевой ошибке — деградация в очередь; если офлайн: операция сразу кладётся в IndexedDB-очередь с оптимистичным патчем кэша. Возврат сети → `QueueSyncController` синхронизирует FIFO, строки списка покупок переразрешаются свежим GET (строка, созданная офлайн, получает серверный id только в момент синка; отсутствующая строка = операция устарела = успех).
 3. **Подключение**: экран подключения → POST /api/connection → BFF проверяет живость (GET system/info + /stock) → успешный конфиг шифруется в httpOnly-cookie.
+
+### Офлайн-модель (уровень «шелл + кэш + очередь мутаций»)
+
+- Чтения офлайн: SW отдаёт последний GET-ответ из Cache Storage (`x-pantrify-offline: 1`).
+- Мутации офлайн: очередь IndexedDB `pantrify-offline/mutation-queue`, zod-граница на строках (битые строки — в дисципку), автосинх при событии `online` и на старте.
+- Конкуренция: серверные отклонения не удаляют строку (attempts/lastError растут, показываются в настройках), сетевые ошибки останавливают проход синка.
+- Тупиковый контроль (регрессия итерации #2, тест `offline-mutation.test.tsx`): мутации обязаны выполняться при `navigator.onLine === false` — `networkMode: "offlineFirst"`; запрос очереди читает IndexedDB и работает всегда (`networkMode: "always"`), иначе бейдж «N операций отложено» не появляется.
 
 ## Обработка ошибок
 

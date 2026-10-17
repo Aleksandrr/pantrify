@@ -73,3 +73,35 @@ Stage Summary:
 - Релиз 0.1.0 build 1 собран и проверен; приложение работает на demo.grocy.info через BFF; все ворота зелёные.
 - Ключевые артефакты: download/deploy-0.1.0.zip, download/github-0.1.0.zip, download/SHA256SUMS.txt, download/pantrify-sbom.json.
 - SHA256: deploy e52637d0b65a1eaeb3e03c6b26a5ee190094b94e5baaf30ffe98bb20cede1349; github 595cf24018b509dd4a8189ae04b34235f88d8343a95f981ff5ca0d83ece37070.
+
+---
+
+Task ID: 3
+Agent: main (Z.ai)
+Task: Итерация #2 «Список покупок + полный офлайн» — завершение, критический фикс, релиз 0.2.0
+
+Work Log:
+- Сессия возобновлена после обрыва контекста: код итерации #2 (модуль shopping, offline-очередь, тесты, vision-qa-2) существовал, но был незавершён — 14 TS-ошибок в тестах, релиз не собран, ZAP в CI отсутствовал.
+- Починены TS-ошибки тестов: shopping-fixtures переведены на z.input<typeof productSchema> (wire-формат 0/1, а не выходной boolean), noUncheckedIndexedAccess-доступ к чекбоксам, добавлен отсутствующий description.
+- НАЙДЕНА И ИСПРАВЛЕНА КРИТИЧЕСКАЯ РЕГРЕССИЯ офлайн-очереди (живая проверка agent-browser): React Query v5 с дефолтным networkMode 'online' ставит мутации на паузу при navigator.onLine=false — mutationFn не выполняется, очередь не наполняется, контрол навсегда disabled, операция невидимо теряется. Фикс: фабрика QueryClient вынесена в src/lib/query-client.ts, мутации networkMode 'offlineFirst'. Второй пробел: запрос очереди (IndexedDB, локальный) паузился как сетевой — бейдж «N операций отложено» не показывался; фикс networkMode 'always'. Регрессионный тест tests/integration/offline-mutation.test.tsx (проверено: падает на старом конфиге, зелёный на новом). Убраны debug-логи из use-offline-queue.ts.
+- Живая верификация полного цикла в браузере: офлайн → клик → IndexedDB-очередь + оптимистичный патч + бейдж; онлайн → автосинк (GET-разрешение строки → PUT 204 → инвалидация) → очередь пуста. Демо-данные возвращены в исходное состояние.
+- CI: добавлен DAST-job — OWASP ZAP baseline (docker --network host по standalone-серверу), zap-rules.tsv (FAIL 10021 nosniff; WARN с обоснованиями), артефакт zap-baseline-report; шаг сборки унифицирован с bun run build (копирование standalone-ассетов).
+- Релизный конвейер: build-release.sh теперь кладёт VERSION и .env.example в оба архива (без VERSION прод-сборка из архива получала бы 0.0.0).
+- Восстановлен сброшенный песочницей .env (демо-стенд).
+- Документация: architecture.md (слои shopping/offline/CSP-nonce, поток мутаций через единый шов, раздел «Офлайн-модель» с networkMode-инвариантом), security.md (A02 актуализована под nonce-CSP, ZAP baseline в CI, самоаудит релиза 0.2.0), plans/002 → done с итогом, CHANGELOG 0.2.0, VERSION 0.2.0+build.1.
+- Прод-сборка проверена вживую: standalone-сервер + strict CSP nonce/strict-dynamic — приложение работает, console чистая (скриншоты 13/14 в vision-qa-2).
+- Гейты релиза: tsc 0 ошибок; lint 0 ошибок (4 предупреждения react-hooks/incompatible-library — RHF watch, допустимо); vitest 73/73 (было 72 + регрессионный); npm audit --omit=dev = 0 уязвимостей; SBOM 704 компонента; архивы deploy-0.2.0.zip (138 файлов) и github-0.2.0.zip (162 файла) + SHA256SUMS.txt.
+- Отчёт итерации (шаблон 2.3):
+
+Итерация #2 — Список покупок + полный офлайн
+Сделано:  Модуль «Покупки» (списки, группы, «куплено», поиск, добавление, удаление, до мин. запаса, убрать купленное, «в склад»); офлайн-очередь мутаций (IndexedDB, FIFO, оптимистичные патчи, автосинк, экран отложенных операций, бейдж); единый офлайн-шов для всех мутаций; CSP nonce+strict-dynamic; exactOptionalPropertyTypes; чистка ui до 12 компонентов; ZAP baseline DAST в CI; критический фикс networkMode с регрессионным тестом
+Ворота:   unit/integration 73/73 · system: полный офлайн-цикл вживую (очередь→синк→очистка) ✓ · smoke: / + BFF к живому демо ✓ · vision: 14 скриншотов (в т.ч. прод-сборка под strict CSP) · deps: prod 0 vulns (dev 5 high — прежняя митигация braces)
+          DAST: ZAP baseline закреплён в CI (в песочнице docker нет — на CI); SAST: payload-тесты + grep (без изменений)
+Уровни:   L3: networkMode-фикс меняет семантику всех мутаций (зафиксирован в architecture.md + тест); политика WARN/FAIL ZAP (zap-rules.tsv); VERSION в архивах
+Вопросы:  1) Повышать ли ZAP до active-scan в CI (дольше, шумнее)? 2) Итерация #3 — мастер-данные (plans/003) или рецепты (plans/004)?
+Дальше:  Итерация #3: справочники (plans/003) + semgrep в CI + кэширование навигации в SW (перезагрузка офлайн отдаёт offline.html вместо шелла)
+
+Stage Summary:
+- Релиз 0.2.0 build 1 собран и проверен; офлайн-режим работает полный цикл (мутации не теряются).
+- Ключевые артефакты: download/deploy-0.2.0.zip, download/github-0.2.0.zip, download/SHA256SUMS.txt, download/pantrify-sbom.json.
+- SHA256: deploy dc137550a2f10b6d936c654a80edc9c21b8e93636a50c21d353fa3ed880ac1ee; github e3c6ad11e0f399f4759bf85579db9065dc8a06aea32e20d836fbfd89c36550aa.

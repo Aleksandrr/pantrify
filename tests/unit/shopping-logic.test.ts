@@ -15,6 +15,7 @@ const products: Product[] = [
   {
     id: 3,
     name: "Chocolate",
+    description: null,
     product_group_id: 1,
     qu_id_purchase: 3,
     qu_id_stock: 3,

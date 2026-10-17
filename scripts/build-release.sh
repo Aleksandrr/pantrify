@@ -19,6 +19,8 @@ APP_SOURCE=(
   components.json
   eslint.config.mjs
   vitest.config.ts
+  VERSION
+  .env.example
 )
 
 stage() {
@@ -46,6 +48,7 @@ stage "$GITHUB_DIR"
 cp README.md LICENSE .gitignore "$GITHUB_DIR/"
 mkdir -p "$GITHUB_DIR/.github/workflows" "$GITHUB_DIR/scripts" "$GITHUB_DIR/tests"
 cp .github/workflows/ci.yml "$GITHUB_DIR/.github/workflows/"
+cp zap-rules.tsv "$GITHUB_DIR/"
 cp scripts/gen-sbom.mjs "$GITHUB_DIR/scripts/"
 cp -r tests/* "$GITHUB_DIR/tests/" 2>/dev/null || true
 (cd "$OUT_DIR" && zip -qr "github-${VERSION}.zip" "github-${VERSION}")

@@ -11,7 +11,7 @@
 | Код | Митигация в проекте |
 |-----|---------------------|
 | A01 Broken Access Control | BFF deny-by-default: без валидного конфига — 503, проксирование невозможно; cookie SameSite=Strict (CSRF-защита мутаций); метод-allowlist GET/POST/PUT/DELETE |
-| A02 Security Misconfiguration | Security-заголовки (CSP, X-Frame-Options=DENY, Referrer-Policy, X-Content-Type-Options, Permissions-Policy) в next.config; отладка только в dev; CSP без inline-скриптов (nonce через Next); корс-заголовки не выставляем (same-origin) |
+| A02 Security Misconfiguration | Security-заголовки (CSP, X-Frame-Options=DENY, Referrer-Policy, X-Content-Type-Options, Permissions-Policy, COOP) в next.config; отладка только в dev; CSP с per-request nonce + `strict-dynamic` для script-src в прод-сборке (`src/middleware.ts`, без unsafe-inline); корс-заголовки не выставляем (same-origin) |
 | A03 Supply Chain | lock-файл коммитится; `bun pm audit`/`npm audit` = 0 vulns в воротах; SBOM (CycloneDX) генерируется скриптом из lock-файла на релиз; базовый образ пинится по digest |
 | A04 Cryptographic Failures | API-ключ Grocy — AES-256-GCM в cookie, ключ шифрования в env `SESSION_SECRET` (не в коде/логах); TLS к Grocy; http допускается только для LAN-инстансов (осознанный выбор владельца, фиксируется в UI предупреждением) |
 | A05 Injection | zod-валидация всех входов; React экранирует вывод; `dangerouslySetInnerHTML` запрещён линтом; URL подключения нормализуется (без userinfo, без фрагментов) |
@@ -47,4 +47,19 @@
 
 **Payload-тесты (RULES.md 7.1)**: инъекции схемы URL (ftp/file/javascript/userinfo — tests/unit/grocy-config.test.ts), XSS-поверхность — отсутствие dangerouslySetInnerHTML + экранирование React, CSRF — SameSite=Strict + same-origin fetch, path traversal — неприменим (нет файлового API наружу), открытые редиректы — отсутствуют (редиректов нет).
 
-**Проверки не проводились / ограничение**: DAST (OWASP ZAP) и semgrep/gitleaks не запускались — инструменты недоступны в песочнице (нет docker/pip-пакетов). Компенсировано: payload-негативные юнит-тесты, ручная проверка заголовков/CSP, аудит зависимостей, типизированные границы. Отметить к запуску в CI следующей итерации (ZAP baseline в GitHub Actions).
+**Проверки не проводились / ограничение**: активный DAST (OWASP ZAP full/active) и semgrep/gitleaks в песочнице не запускались — инструментов нет (нет docker/pip-пакетов). Компенсировано: payload-негативные юнит-тесты, ручная проверка заголовков/CSP, аудит зависимостей, типизированные границы. С итерации #2 пассивный DAST закреплён в CI: OWASP ZAP baseline (docker, `zap-rules.tsv`) по собранному приложению — FAIL-правила ломают гейт, WARN собираются в артефакт `zap-baseline-report` (`.github/workflows/ci.yml`).
+
+## Самоаудит релиза 0.2.0 build 1 (2026-10-17)
+
+| Код | Категория | Статус | Детали |
+|-----|-----------|--------|--------|
+| A01 | Broken Access Control | ✅ | Без изменений 0.1.0: deny-by-default BFF, SameSite=Strict, метод-allowlist. Новых эндпоинтов нет — очередь офлайн живёт целиком на клиенте (IndexedDB), не расширяя серверную поверхность |
+| A02 | Security Misconfiguration | ✅ | Ужесточено против 0.1.0: CSP script-src теперь per-request nonce + `strict-dynamic` (prod), `unsafe-inline` для скриптов — только dev; прод-сборка проверена вживую (страница работает, console без CSP-нарушений). ZAP baseline в CI: FAIL на 10021 (nosniff), WARN-политика задокументирована в `zap-rules.tsv` |
+| A03 | Supply Chain Failures | ✅ | `npm audit --omit=dev` = 0 уязвимостей (проверено при релизе); SBOM CycloneDX (704 компонента); digest-pin базового образа; dev-only braces (см. 0.1.0) — без изменений |
+| A04 | Cryptographic Failures | ✅ | Без изменений: AES-256-GCM cookie, SESSION_SECRET в env |
+| A05 | Injection | ✅ | Новая поверхность — очередь офлайн: строки очереди валидируются zod-схемой при каждом чтении (битые — discard), executors параметризованы, ничего не интерпретируется |
+| A06 | Insecure Design | ✅ | Офлайн-очередь спроектирована fail-safe: сетевая ошибка останавливает проход синка (строки остаются), серверное отклонение не удаляет строку (attempts/lastError видны пользователю), строки переразрешаются свежим GET перед мутацией |
+| A07 | Authentication Failures | ✅/N/A | Без изменений: делегировано Grocy |
+| A08 | Software or Data Integrity Failures | ✅ | IndexedDB-очередь: zod-граница на строках при чтении и на операциях при исполнении (unknown kind → discard); SHA256 архивов релиза |
+| A09 | Logging & Alerting Failures | ✅ | Без изменений; тосты синка не содержат PII |
+| A10 | Mishandling of Exceptional Conditions | ✅ | Регрессия networkMode закрыта тестом (мутация не зависает молча при офлайне); исполнение очереди изолирует сетевые/серверные ошибки по классам |
