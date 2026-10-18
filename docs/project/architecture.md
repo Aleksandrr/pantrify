@@ -31,6 +31,22 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | PWA | `public/sw.js`, `public/manifest.webmanifest` | Precache оболочки, network-first для GET /api/grocy с офлайн-фолбэком в кэш |
 | CSP-nonce | `src/middleware.ts` | Per-request CSP `nonce + strict-dynamic` для script-src (без unsafe-inline в prod) |
 
+## Свои данные Grocy (0.4.0)
+
+Слой `src/lib/grocy/endpoints/custom.ts` + `src/modules/master-data/use-custom-data.ts`:
+
+- **Userfields** (поля): определения `/objects/userfields`; значения встроены в
+  `/objects/products` (только там — вложенные продукты их не несут) и НЕ
+  встроены в `/objects/userobjects` — для своих сущностей значения читаются
+  построчно через `/userfields/userentity-{name}/{objectId}` (проверено вживую).
+- **Userentities / userobjects** (свои сущности): generic `/objects/*` ядро;
+  имя сущности строк — `userobjects` (не `userentity_rows` — демо отдавал 400).
+- Запись userobject сохраняется двумя шагами: POST/PUT объекта, затем PUT
+  значений полей — не атомарно, ошибки показываются в диалоге.
+- Управление списками-«покупками» (создание/переименование/удаление) —
+  онлайн-без-очереди, как остальные мастер-данные (метаданные, а не поток
+  данных); позиции списков по-прежнему идут через офлайн-шов.
+
 ## Ключевые решения
 
 - **BFF вместо прямых вызовов**: API-ключ не попадает в JS-контекст (OWASP A04), нет зависимости от CORS целевого инстанса, единая точка валидации и логирования.

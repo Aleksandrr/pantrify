@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries } from "./use-stock";
 import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
+import { useProductObject } from "@/modules/master-data/use-master-data";
+import { useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import { ConsumeDialog, InventoryDialog, OpenDialog, PurchaseDialog, TransferDialog } from "./stock-dialogs";
 import { DueBadge, ValueText } from "./stock-ui";
 import { isNeverDue } from "@/lib/stock-logic";
@@ -34,6 +36,8 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
   const { data: shoppingLists } = useShoppingLists();
+  const { data: productObject } = useProductObject(productId);
+  const { data: productUserfields } = useEntityUserfields("products");
   const addToShoppingList = useAddShoppingItem();
   const [action, setAction] = useState<ActionKind | null>(null);
 
@@ -149,17 +153,36 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
         </Button>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
-        <InfoRow label={t("currentStock")} value={`${formatAmount(product.stock_amount)} ${quName(p.qu_id_stock)}`} />
-        <InfoRow label={t("location")} value={locationName(p.location_id)} />
-        <InfoRow label={t("group")} value={groupName(p.product_group_id)} />
-        <InfoRow label={t("minStock")} value={formatAmount(p.min_stock_amount)} />
-        <InfoRow label={t("quStock")} value={quName(p.qu_id_stock)} />
-        <InfoRow label={t("quPurchase")} value={quName(p.qu_id_purchase)} />
-        {p.calories !== null && <InfoRow label={t("calories")} value={formatAmount(p.calories)} />}
-        <InfoRow label={t("avgPrice")} value={product.avg_price !== null ? formatPrice(product.avg_price, currency) : "—"} />
-        <InfoRow label={t("lastPrice")} value={product.last_price !== null ? formatPrice(product.last_price, currency) : "—"} />
-      </dl>
+      <div className="flex items-start gap-4">
+        {p.picture_file_name !== null && p.picture_file_name.length > 0 && (
+          <img
+            src={`/api/grocy/files/productpictures/${encodeURIComponent(p.picture_file_name)}`}
+            alt={p.name}
+            className="size-20 shrink-0 rounded-xl border object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = "none";
+            }}
+          />
+        )}
+        <dl className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
+          <InfoRow label={t("currentStock")} value={`${formatAmount(product.stock_amount)} ${quName(p.qu_id_stock)}`} />
+          <InfoRow label={t("location")} value={locationName(p.location_id)} />
+          <InfoRow label={t("group")} value={groupName(p.product_group_id)} />
+          <InfoRow label={t("minStock")} value={formatAmount(p.min_stock_amount)} />
+          <InfoRow label={t("quStock")} value={quName(p.qu_id_stock)} />
+          <InfoRow label={t("quPurchase")} value={quName(p.qu_id_purchase)} />
+          {p.calories !== null && <InfoRow label={t("calories")} value={formatAmount(p.calories)} />}
+          <InfoRow label={t("avgPrice")} value={product.avg_price !== null ? formatPrice(product.avg_price, currency) : "—"} />
+          <InfoRow label={t("lastPrice")} value={product.last_price !== null ? formatPrice(product.last_price, currency) : "—"} />
+          {(productUserfields ?? []).map((field) => {
+            const raw = productObject?.userfields?.[field.name];
+            if (raw === undefined || raw === null) return null;
+            const value = field.type === "checkbox" ? (String(raw) === "1" ? tCommon("yes") : tCommon("no")) : String(raw);
+            if (value.length === 0) return null;
+            return <InfoRow key={field.id} label={field.caption} value={value} />;
+          })}
+        </dl>
+      </div>
 
       <section aria-label={t("stockEntries")}>
         <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">

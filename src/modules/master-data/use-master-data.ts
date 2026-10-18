@@ -7,13 +7,16 @@ import { z } from "zod";
 import {
   createObject,
   deleteObject,
+  getObject,
   getObjects,
+  setUserfieldValues,
   updateObject,
 } from "@/lib/grocy/endpoints/objects";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import {
   productBarcodeSchema,
+  productSchema,
   quantityUnitConversionSchema,
 } from "@/lib/grocy/schemas/product";
 
@@ -57,6 +60,8 @@ export interface ProductFormValues {
   minStockAmount: number;
   defaultBestBeforeDays: number;
   calories: string;
+  /** Custom field values (design.md §8.7), keyed by field name. */
+  userfieldValues: Record<string, string> | null;
 }
 
 function useMasterInvalidation() {
@@ -113,6 +118,11 @@ export function useSaveProduct(conversions: ConversionRow[]) {
         await createObject("product_barcodes", { product_id: productId, barcode: values.barcode.trim() });
       }
 
+      // Custom fields (userfields) — sent via /userfields/products/{id}.
+      if (values.userfieldValues !== null) {
+        await setUserfieldValues("products", productId, values.userfieldValues);
+      }
+
       return productId;
     },
     onSuccess: () => invalidate(),
@@ -162,5 +172,15 @@ export function useDeleteEntity(
     mutationFn: async (id: number) => deleteObject(entity, id),
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+/** Full product object (/objects/products/{id}) — carries embedded userfield
+ *  values (design.md §8.7) which the nested /stock view lacks. */
+export function useProductObject(productId: number) {
+  return useQuery({
+    queryKey: ["grocy", "objects", "products", productId],
+    queryFn: () => getObject("products", productId, productSchema),
+    staleTime: 60_000,
   });
 }

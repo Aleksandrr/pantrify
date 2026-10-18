@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { grocyRequest } from "../client";
+import {
+  type Userentity,
+  type Userfield,
+  type Userobject,
+  userentitySchema,
+  userfieldSchema,
+  userobjectSchema,
+  userentityFieldKey,
+} from "../schemas/custom";
+import { createObject, deleteObject, getObjects, updateObject } from "./objects";
+
+/**
+ * Grocy customization data (docs/project/design.md §8.7): userfield
+ * definitions, custom entities and their rows, plus per-object values.
+ * All of it works through the generic /objects core; values use
+ * /userfields/{entity}/{objectId}.
+ */
+
+/** All custom field definitions across all entities. */
+export function getUserfieldDefinitions(): Promise<Userfield[]> {
+  return getObjects("userfields", z.array(userfieldSchema));
+}
+
+export interface UserfieldInput {
+  id: number | null;
+  entity: string;
+  name: string;
+  caption: string;
+  type: string;
+  config: string;
+  showAsColumn: boolean;
+  inputRequired: boolean;
+}
+
+export async function saveUserfieldDefinition(input: UserfieldInput): Promise<void> {
+  const body: Record<string, unknown> = {
+    entity: input.entity,
+    name: input.name,
+    caption: input.caption,
+    type: input.type,
+    show_as_column_in_tables: input.showAsColumn ? 1 : 0,
+    input_required: input.inputRequired ? 1 : 0,
+  };
+  if (input.config.trim().length > 0) body.config = input.config;
+  if (input.id === null) {
+    await createObject("userfields", body);
+  } else {
+    await updateObject("userfields", input.id, body);
+  }
+}
+
+export function deleteUserfieldDefinition(id: number): Promise<undefined> {
+  return deleteObject("userfields", id);
+}
+
+/** All custom entities. */
+export function getUserentities(): Promise<Userentity[]> {
+  return getObjects("userentities", z.array(userentitySchema));
+}
+
+export interface UserentityInput {
+  id: number | null;
+  name: string;
+  caption: string;
+  description: string;
+}
+
+export async function saveUserentity(input: UserentityInput): Promise<void> {
+  const body: Record<string, unknown> = {
+    name: input.name,
+    caption: input.caption,
+    show_in_sidebar_menu: 1,
+  };
+  if (input.description.trim().length > 0) body.description = input.description;
+  if (input.id === null) {
+    await createObject("userentities", body);
+  } else {
+    await updateObject("userentities", input.id, body);
+  }
+}
+
+export function deleteUserentity(id: number): Promise<undefined> {
+  return deleteObject("userentities", id);
+}
+
+/** Rows of ALL custom entities (filter by userentity_id client-side). */
+export function getUserobjects(): Promise<Userobject[]> {
+  return getObjects("userobjects", z.array(userobjectSchema));
+}
+
+/** Values are NOT embedded in /objects/userobjects (verified live) —
+ *  one small GET per row; scale is fine for household data. Values are
+ *  coerced to strings (checkboxes arrive as "1"/"0", numbers as strings). */
+export async function getUserobjectRows(
+  userentityName: string,
+  objects: Userobject[],
+): Promise<(Userobject & { values: Record<string, string> })[]> {
+  const entityKey = userentityFieldKey(userentityName);
+  const rows = await Promise.all(
+    objects.map(async (object) => {
+      const raw = await getUserobjectValues(entityKey, object.id);
+      const values: Record<string, string> = {};
+      for (const [key, value] of Object.entries(raw)) {
+        if (value === null || value === undefined) continue;
+        values[key] = String(value);
+      }
+      return { ...object, values };
+    }),
+  );
+  return rows;
+}
+
+export function getUserobjectValues(entityKey: string, objectId: number): Promise<Record<string, unknown>> {
+  return grocyRequest(["userfields", entityKey, objectId], z.record(z.string(), z.unknown()));
+}
+
+export interface UserobjectInput {
+  id: number | null;
+  userentityId: number;
+  userentityName: string;
+  values: Record<string, string>;
+}
+
+/** Create/update a row of a custom entity plus its field values. */
+export async function saveUserobject(input: UserobjectInput): Promise<void> {
+  const entityKey = userentityFieldKey(input.userentityName);
+  let objectId = input.id;
+  if (objectId === null) {
+    const created = await createObject("userobjects", { userentity_id: input.userentityId });
+    objectId = created.created_object_id;
+  } else {
+    await updateObject("userobjects", objectId, { userentity_id: input.userentityId });
+  }
+  await grocyRequest(["userfields", entityKey, objectId], z.undefined(), {
+    method: "PUT",
+    body: input.values,
+  });
+}
+
+export function deleteUserobject(id: number): Promise<undefined> {
+  return deleteObject("userobjects", id);
+}

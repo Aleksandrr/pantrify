@@ -6,8 +6,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { getSystemInfo } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
-import { accentSwatches, accents, defaultAccent, type Accent } from "@/lib/accent";
-import { useAccentSwitch } from "@/lib/hooks/use-accent-switch";
+import { accentSwatches, accents, type Accent } from "@/lib/accent";
+import { useAccentSwitch, useActiveAccent } from "@/lib/hooks/use-accent-switch";
 import { localeLabels, locales, type Locale } from "@/i18n/config";
 import { useLocaleSwitch } from "@/i18n/use-locale-switch";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
@@ -34,10 +34,7 @@ function AccentPicker() {
   const t = useTranslations("settings");
   const { resolvedTheme } = useTheme();
   const switchAccent = useAccentSwitch();
-
-  const active: Accent = (typeof document !== "undefined"
-    ? (document.documentElement.dataset.accent as Accent | undefined)
-    : undefined) ?? defaultAccent;
+  const active = useActiveAccent();
 
   return (
     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("accent")}>
@@ -171,7 +168,7 @@ export function SettingsView() {
         <section className="space-y-1 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">{t("appInfo")}</h2>
           <p className="text-sm text-muted-foreground">{t("appDescription")}</p>
-          <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.3.0"}</p>
+          <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "dev"}</p>
         </section>
       </div>
     </div>

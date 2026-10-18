@@ -8,10 +8,13 @@ import {
   addProductToShoppingList,
   clearShoppingList,
   createShoppingListItem,
+  createShoppingList,
   deleteShoppingListItem,
+  deleteShoppingList,
   getShoppingListItems,
   getShoppingLists,
   updateShoppingListItem,
+  updateShoppingList,
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { translateGrocyError } from "@/lib/grocy/errors";
@@ -253,5 +256,47 @@ export function useAddMissingProducts() {
       else base.invalidate();
     },
     onError: base.onError,
+  });
+}
+
+/* ---- Purchase (shopping list) management: online-only like master data —
+ * a list is structural metadata, queueing its creation offline would leave
+ * items pointing at an id that may never exist. ---- */
+
+export function useCreateShoppingList() {
+  const tCommon = useTranslations("common");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { name: string }) => createShoppingList({ name: vars.name }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: grocyKeys.shoppingLists });
+    },
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useRenameShoppingList() {
+  const tCommon = useTranslations("common");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { listId: number; name: string }) =>
+      updateShoppingList(vars.listId, { name: vars.name }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: grocyKeys.shoppingLists });
+    },
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteShoppingList() {
+  const tCommon = useTranslations("common");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { listId: number }) => deleteShoppingList(vars.listId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: grocyKeys.shoppingLists });
+      void queryClient.invalidateQueries({ queryKey: grocyKeys.shoppingItems });
+    },
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });
 }

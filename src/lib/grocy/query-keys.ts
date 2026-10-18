@@ -21,6 +21,10 @@ export const grocyKeys = {
   currentUser: ["grocy", "user"] as const,
   shoppingLists: ["grocy", "objects", "shopping_lists"] as const,
   shoppingItems: ["grocy", "objects", "shopping_list"] as const,
+  userfieldDefinitions: ["grocy", "objects", "userfields"] as const,
+  userentities: ["grocy", "objects", "userentities"] as const,
+  userobjects: ["grocy", "objects", "userobjects"] as const,
+  userobjectValues: (entityKey: string) => ["grocy", "userfields", entityKey] as const,
 };
 
 /** Offline mutation queue state (IndexedDB-backed, not a Grocy query). */

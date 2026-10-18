@@ -1,6 +1,6 @@
 "use client";
 
-import { ListPlus, Minus, Plus, Search, ShoppingBasket, Trash2 } from "lucide-react";
+import { Check, ListPlus, Minus, Pencil, Plus, Search, ShoppingBasket, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -20,17 +20,23 @@ import {
   useShoppingItems,
   useShoppingLists,
 } from "./use-shopping";
-import { useCurrency } from "@/modules/stock/use-stock";
-import { useProductGroups, useProducts, useQuantityUnits, useStock } from "@/modules/stock/use-stock";
+import { useCurrency, useProductGroups, useProducts, useQuantityUnits, useStock } from "@/modules/stock/use-stock";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { EmptyListIllustration } from "@/components/illustrations/illustrations";
+import type { ShoppingList } from "@/lib/grocy/schemas/shopping";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AddItemDialog, ShoppingPurchaseDialog, InlineAddProduct } from "./shopping-dialogs";
+import {
+  CheckoutDialog,
+  DeletePurchaseDialog,
+  InlineAddProduct,
+  MultiAddDialog,
+  PurchaseNameDialog,
+  ShoppingPurchaseDialog,
+} from "./shopping-dialogs";
 import type { ShoppingRowIdentity } from "./use-shopping";
 import { cn } from "@/lib/utils";
 
@@ -243,6 +249,65 @@ function ShoppingRow({
   );
 }
 
+/** Purchase chips: one chip per shopping list («покупка = поход в магазин»). */
+function PurchaseChips({
+  lists,
+  activeId,
+  openCounts,
+  onSelect,
+  onNew,
+}: {
+  lists: ShoppingList[];
+  activeId: number | null;
+  openCounts: Map<number, number>;
+  onSelect: (listId: number) => void;
+  onNew: () => void;
+}) {
+  const t = useTranslations("shopping");
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={t("listLabel")}>
+        {lists.map((list) => {
+          const active = list.id === activeId;
+          const count = openCounts.get(list.id) ?? 0;
+          return (
+            <button
+              key={list.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onSelect(list.id)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                active
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card text-foreground hover:bg-accent",
+              )}
+            >
+              <span className="max-w-44 truncate">{list.name}</span>
+              {count > 0 && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
+                    active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <Button variant="outline" size="sm" className="shrink-0" onClick={onNew}>
+        <Plus className="size-4" aria-hidden />
+        <span className="hidden sm:inline">{t("newPurchase")}</span>
+      </Button>
+    </div>
+  );
+}
+
 export function ShoppingView() {
   const t = useTranslations("shopping");
   const tCommon = useTranslations("common");
@@ -259,6 +324,9 @@ export function ShoppingView() {
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [purchaseItem, setPurchaseItem] = useState<ShoppingItemView | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [nameDialog, setNameDialog] = useState<ShoppingList | null | undefined>(undefined);
+  const [deleteList, setDeleteList] = useState<ShoppingList | null>(null);
 
   const clearDone = useClearShoppingDone();
   const addMissing = useAddMissingProducts();
@@ -267,6 +335,21 @@ export function ShoppingView() {
     () => selectedListId ?? lists?.find((list) => list.id === selectedListId)?.id ?? lists?.[0]?.id ?? null,
     [selectedListId, lists],
   );
+
+  const activeList = useMemo(
+    () => (lists ?? []).find((list) => list.id === listId) ?? null,
+    [lists, listId],
+  );
+
+  /** Open (not yet bought) item count per purchase — the chip badge. */
+  const openCounts = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const item of items ?? []) {
+      if (item.done === true) continue;
+      map.set(item.shopping_list_id, (map.get(item.shopping_list_id) ?? 0) + 1);
+    }
+    return map;
+  }, [items]);
 
   const views = useMemo(() => {
     if (listId === null) return [];
@@ -278,6 +361,12 @@ export function ShoppingView() {
   const doneViews = useMemo(() => visible.filter((view) => view.done), [visible]);
   const grouped = useMemo(() => groupItems(openViews, groups ?? []), [openViews, groups]);
   const totals = shoppingTotals(views);
+
+  /** Purchasable done items (products only — notes cannot enter stock). */
+  const checkoutItems = useMemo(
+    () => views.filter((view) => view.done && view.productId !== null),
+    [views],
+  );
 
   /** Rough total from current stock value per unit — a planning aid, not an
    *  invoice (design.md §5). Uses /stock "value" so no extra requests fire. */
@@ -330,38 +419,77 @@ export function ShoppingView() {
   if (lists !== undefined && lists.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed py-16 text-center">
-        <p className="text-sm font-medium">{t("noLists")}</p>
+        <EmptyListIllustration className="mx-auto h-36 w-56" />
+        <p className="mt-3 text-sm font-medium">{t("noLists")}</p>
+        <Button size="sm" className="mt-4" onClick={() => setNameDialog(null)}>
+          <Plus className="size-4" aria-hidden />
+          {t("newPurchase")}
+        </Button>
       </div>
     );
   }
 
   const showEmptyState = items !== undefined && views.length === 0 && search.trim().length === 0;
 
+  const management = activeList !== null && (
+    <div className="flex gap-1">
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-8 rounded-lg text-muted-foreground hover:text-foreground"
+        aria-label={t("renamePurchase")}
+        onClick={() => setNameDialog(activeList)}
+      >
+        <Pencil className="size-4" aria-hidden />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
+        aria-label={t("deletePurchase")}
+        onClick={() => setDeleteList(activeList)}
+      >
+        <Trash2 className="size-4" aria-hidden />
+      </Button>
+    </div>
+  );
+
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-4">
-        <section aria-label={t("listLabel")} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Select
-            value={listId === null ? undefined : String(listId)}
-            onValueChange={(value) => setSelectedListId(Number(value))}
-          >
-            <SelectTrigger aria-label={t("listLabel")} className="w-full sm:w-56">
-              <SelectValue placeholder={t("listLabel")} />
-            </SelectTrigger>
-            <SelectContent>
-              {(lists ?? []).map((list) => (
-                <SelectItem key={list.id} value={String(list.id)}>
-                  {list.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex flex-1 items-center justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAddOpen(true)} disabled={listId === null}>
-              {t("addDetailed")}
+        <section aria-label={t("listLabel")} className="flex items-center gap-2">
+          <PurchaseChips
+            lists={lists ?? []}
+            activeId={listId}
+            openCounts={openCounts}
+            onSelect={setSelectedListId}
+            onNew={() => setNameDialog(null)}
+          />
+          {management}
+        </section>
+
+        {listId !== null && (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t("searchPlaceholder")}
+                className="pl-9"
+                aria-label={t("searchPlaceholder")}
+                type="search"
+              />
+            </div>
+            <Button variant="outline" size="sm" className="sm:w-auto" onClick={() => setAddOpen(true)}>
+              <ListPlus className="size-4" aria-hidden />
+              {t("addProducts")}
             </Button>
           </div>
-        </section>
+        )}
 
         {listId !== null && (
           <InlineAddProduct listId={listId} products={(products ?? []).filter((p) => p.active)} />
@@ -395,23 +523,6 @@ export function ShoppingView() {
           </div>
         ) : (
           <>
-            {search.trim().length > 0 && (
-              <section aria-label={tCommon("search")} className="relative">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t("searchPlaceholder")}
-                  className="pl-9"
-                  aria-label={t("searchPlaceholder")}
-                  type="search"
-                />
-              </section>
-            )}
-
             <div className="space-y-3">
               {grouped.map((group) => (
                 <ShoppingGroupSection
@@ -472,6 +583,14 @@ export function ShoppingView() {
             <h2 className="text-sm font-semibold">{t("actionsTitle")}</h2>
             <div className="flex flex-col gap-2">
               <Button
+                size="sm"
+                onClick={() => setCheckoutOpen(true)}
+                disabled={checkoutItems.length === 0}
+              >
+                <Check className="size-4" aria-hidden />
+                {t("checkout")}
+              </Button>
+              <Button
                 variant="outline"
                 size="sm"
                 onClick={() => listId !== null && addMissing.mutate({ listId })}
@@ -494,11 +613,19 @@ export function ShoppingView() {
         </div>
       </aside>
 
-      <div className="flex gap-2 xl:hidden">
+      <div className="flex flex-wrap gap-2 xl:hidden">
+        <Button
+          size="sm"
+          className="flex-1"
+          onClick={() => setCheckoutOpen(true)}
+          disabled={checkoutItems.length === 0}
+        >
+          <Check className="size-4" aria-hidden />
+          {t("checkout")}
+        </Button>
         <Button
           variant="outline"
           size="sm"
-          className="flex-1"
           aria-label={t("addMissing")}
           onClick={() => listId !== null && addMissing.mutate({ listId })}
           disabled={addMissing.isPending || listId === null}
@@ -508,7 +635,6 @@ export function ShoppingView() {
         <Button
           variant="outline"
           size="sm"
-          className="flex-1"
           aria-label={t("clearDone")}
           onClick={() => listId !== null && clearDone.mutate({ listId })}
           disabled={clearDone.isPending || listId === null || totals.done === 0}
@@ -518,7 +644,7 @@ export function ShoppingView() {
       </div>
 
       {addOpen && listId !== null && (
-        <AddItemDialog listId={listId} products={products ?? []} onClose={() => setAddOpen(false)} />
+        <MultiAddDialog listId={listId} products={products ?? []} onClose={() => setAddOpen(false)} />
       )}
       {purchaseItem !== null && listId !== null && (
         <ShoppingPurchaseDialog
@@ -527,6 +653,20 @@ export function ShoppingView() {
           product={products?.find((p) => p.id === purchaseItem.productId) ?? null}
           onClose={() => setPurchaseItem(null)}
         />
+      )}
+      {checkoutOpen && listId !== null && (
+        <CheckoutDialog
+          listId={listId}
+          items={checkoutItems}
+          products={products ?? []}
+          onClose={() => setCheckoutOpen(false)}
+        />
+      )}
+      {nameDialog !== undefined && (
+        <PurchaseNameDialog list={nameDialog} onClose={() => setNameDialog(undefined)} />
+      )}
+      {deleteList !== null && (
+        <DeletePurchaseDialog list={deleteList} onClose={() => setDeleteList(null)} />
       )}
     </div>
   );

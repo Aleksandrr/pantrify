@@ -10,6 +10,7 @@ export * from "./endpoints/stock";
 export * from "./endpoints/stock-barcode";
 export * from "./endpoints/stock-log";
 export * from "./endpoints/shoppinglist";
+export * from "./endpoints/custom";
 export * from "./endpoints/recipes";
 export * from "./endpoints/chores";
 export * from "./endpoints/tasks";

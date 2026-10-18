@@ -190,17 +190,13 @@ export function EmptyCatalogIllustration({ className, title }: IllustrationProps
   );
 }
 
-/** Brand mark — pantry shelves with a jar, a bottle and a box (matches app icons). */
+/** Brand mark — pantry shelves with a jar, a bottle and a box (matches app icons).
+ *  In-app variant follows the accent color: fill is currentColor, strokes are
+ *  white — wrap it in a `text-primary` parent (design.md §8.1). */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" className={cn("size-6", className)} aria-hidden>
-      <defs>
-        <linearGradient id="kladovaya-mark-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#C0724C" />
-          <stop offset="1" stopColor="#9C5231" />
-        </linearGradient>
-      </defs>
-      <rect width="512" height="512" rx="112" fill="url(#kladovaya-mark-bg)" />
+      <rect width="512" height="512" rx="112" fill="currentColor" />
       <path d="M104 232 h304" stroke="#FFFFFF" strokeWidth="20" strokeLinecap="round" opacity="0.95" />
       <path d="M104 366 h304" stroke="#FFFFFF" strokeWidth="20" strokeLinecap="round" opacity="0.7" />
       <g stroke="#FFFFFF" strokeWidth="15" fill="none" strokeLinejoin="round" strokeLinecap="round">
@@ -217,8 +213,7 @@ export function BrandMark({ className }: { className?: string }) {
         <circle cx="286" cy="326" r="34" />
         <path d="M286 292 q4 -14 18 -18" />
       </g>
-      <path d="M368 108 c34 -6 54 -28 60 -60 c-34 6 -54 28 -60 60 Z" fill="#F9E7DC" />
-      <path d="M374 102 c14 -18 30 -34 48 -44" stroke="#A6512F" strokeWidth="10" strokeLinecap="round" fill="none" />
+      <path d="M368 108 c34 -6 54 -28 60 -60 c-34 6 -54 28 -60 60 Z" fill="#FFFFFF" opacity="0.9" />
     </svg>
   );
 }

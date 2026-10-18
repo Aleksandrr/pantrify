@@ -120,10 +120,8 @@ function SidebarNav({
   onNavigate: (view: View) => void;
 }) {
   const t = useTranslations("nav");
-  const tVersion = useTranslations("settings");
   return (
-    <>
-      <nav aria-label={t("stock")} className="flex flex-1 flex-col gap-1 px-3 py-4">
+    <nav aria-label={t("stock")} className="flex flex-1 flex-col gap-1 px-3 py-4">
         {NAV_ITEMS.map(({ view, icon: Icon }) => (
           <button
             key={view}
@@ -172,12 +170,6 @@ function SidebarNav({
           {!rail && t("scanner")}
         </button>
       </nav>
-      {!rail && (
-        <p className="px-5 pb-4 text-[11px] text-muted-foreground/80">
-          {tVersion("appName")} · v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.3.0"}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -294,7 +286,7 @@ function AppShellInner() {
         )}
       >
         <div className={cn("flex items-center py-5", rail ? "justify-center px-2" : "gap-2.5 px-5")}>
-          <BrandMark className={cn("shrink-0 rounded-xl", rail ? "size-9" : "size-9")} />
+          <BrandMark className={cn("shrink-0 rounded-xl text-primary", rail ? "size-9" : "size-9")} />
           {!rail && (
             <div className="min-w-0 leading-tight">
               <p className="truncate text-sm font-bold">{t("app.name")}</p>
@@ -303,22 +295,33 @@ function AppShellInner() {
           )}
         </div>
         <SidebarNav current={view} rail={rail} onNavigate={navigate} />
+        <div
+          className={cn(
+            "border-t border-sidebar-border py-3",
+            rail ? "flex justify-center px-2" : "flex items-center justify-end px-4",
+          )}
+        >
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
+            title={undefined}
+            className={cn(
+              "flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors",
+              "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            )}
+          >
+            {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
+          </button>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
           <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="hidden size-9 lg:flex"
-              onClick={toggleSidebar}
-              aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
-            >
-              {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
-            </Button>
-            <BrandMark className="size-8 rounded-lg lg:hidden" />
+            <BrandMark className="size-8 rounded-lg text-primary lg:hidden" />
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
             <Button
               variant="ghost"

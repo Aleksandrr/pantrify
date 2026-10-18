@@ -43,7 +43,7 @@ export type EntityName =
   | "api_keys"
   | "userfields"
   | "userentities"
-  | "userentity_rows";
+  | "userobjects";
 
 export const createdObjectIdSchema = z.object({ created_object_id: z.number().int().positive() });
 
@@ -74,15 +74,17 @@ export function deleteObject(entity: EntityName, objectId: number | string): Pro
   return grocyRequest(["objects", entity, objectId], z.undefined(), { method: "DELETE" });
 }
 
-/** /userfields/{entity}/{objectId} — key/value pairs of custom fields. */
+/** /userfields/{entity}/{objectId} — key/value pairs of custom fields.
+ *  `entity` is a free string: built-in names ("products") or
+ *  "userentity-{name}" for custom entities, so no EntityName union here. */
 const userfieldsSchema = z.record(z.string(), z.unknown());
 
-export function getUserfields(entity: EntityName, objectId: number | string): Promise<Record<string, unknown>> {
+export function getUserfieldValues(entity: string, objectId: number | string): Promise<Record<string, unknown>> {
   return grocyRequest(["userfields", entity, objectId], userfieldsSchema);
 }
 
-export function setUserfields(
-  entity: EntityName,
+export function setUserfieldValues(
+  entity: string,
   objectId: number | string,
   values: Record<string, unknown>,
 ): Promise<undefined> {

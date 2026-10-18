@@ -8,7 +8,7 @@ import {
   shoppingListItemSchema,
   shoppingListSchema,
 } from "../schemas/shopping";
-import { createdObjectIdSchema } from "./objects";
+import { createdObjectIdSchema, createObject, deleteObject, updateObject } from "./objects";
 
 const printResultSchema = z.looseObject({ result: z.string().optional() });
 
@@ -90,4 +90,18 @@ export function updateShoppingListItem(itemId: number, body: ShoppingListItemUpd
 /** Remove a row from its list. */
 export function deleteShoppingListItem(itemId: number): Promise<undefined> {
   return grocyRequest(["objects", "shopping_list", itemId], z.undefined(), { method: "DELETE" });
+}
+
+/* ---- Shopping list ("purchase") management ---- */
+
+export function createShoppingList(body: { name: string; description?: string }): Promise<z.infer<typeof createdObjectIdSchema>> {
+  return createObject("shopping_lists", body);
+}
+
+export function updateShoppingList(listId: number, body: { name?: string; description?: string }): Promise<undefined> {
+  return updateObject("shopping_lists", listId, body);
+}
+
+export function deleteShoppingList(listId: number): Promise<undefined> {
+  return deleteObject("shopping_lists", listId);
 }

@@ -119,10 +119,39 @@ describe("ShoppingView (integration, MSW)", () => {
     // Empty state is shown with the illustration.
     expect(await screen.findByText("Список пуст")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Подробно" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Chocolate" }));
-    fireEvent.click(screen.getByRole("button", { name: "В список" }));
+    // Multi-add: open the dialog, tick a product, submit once.
+    fireEvent.click(screen.getByRole("button", { name: "Добавить продукты" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Chocolate" }));
+    expect(screen.getByText("Выбрано: 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Добавить$/ }));
 
     await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+  });
+
+  it("creates a new purchase (shopping list) via POST /objects/shopping_lists", async () => {
+    const createList = vi.fn();
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_lists`, () =>
+        HttpResponse.json([{ id: 1, name: "Shopping list", description: null, row_created_timestamp: "2026-10-17 00:50:06" }]),
+      ),
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_list`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/products`, () => HttpResponse.json(productsFixture)),
+      http.get(`${ORIGIN}/api/grocy/objects/product_groups`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/quantity_units`, () => HttpResponse.json([])),
+      http.post(`${ORIGIN}/api/grocy/objects/shopping_lists`, () => {
+        createList();
+        return HttpResponse.json({ created_object_id: 7 });
+      }),
+    );
+
+    renderView();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Новая покупка/ }));
+    fireEvent.change(await screen.findByLabelText("Название"), {
+      target: { value: "Поход в «Пятёрочку»" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => expect(createList).toHaveBeenCalledTimes(1));
   });
 });
