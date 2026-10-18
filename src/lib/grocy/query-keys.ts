@@ -30,6 +30,17 @@ export const grocyKeys = {
   recipeFulfillments: ["grocy", "recipes", "fulfillment"] as const,
   mealPlan: ["grocy", "objects", "meal_plan"] as const,
   mealPlanSections: ["grocy", "objects", "meal_plan_sections"] as const,
+  choresCurrent: ["grocy", "chores"] as const,
+  choreObjects: ["grocy", "objects", "chores"] as const,
+  choreLog: (choreId: number | "all") => ["grocy", "objects", "chores_log", choreId] as const,
+  tasks: ["grocy", "objects", "tasks"] as const,
+  taskCategories: ["grocy", "objects", "task_categories"] as const,
+  batteriesCurrent: ["grocy", "batteries"] as const,
+  batteryObjects: ["grocy", "objects", "batteries"] as const,
+  batteryChargeCycles: (batteryId: number | "all") =>
+    ["grocy", "objects", "battery_charge_cycles", batteryId] as const,
+  equipment: ["grocy", "objects", "equipment"] as const,
+  users: ["grocy", "users"] as const,
 };
 
 /** Offline mutation queue state (IndexedDB-backed, not a Grocy query). */

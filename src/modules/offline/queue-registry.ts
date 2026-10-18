@@ -2,14 +2,18 @@ import {
   GrocyApiError,
   addMissingProductsToShoppingList,
   addStock,
+  chargeBattery,
   clearShoppingList,
+  completeTask,
   consumeStock,
   createShoppingListItem,
   deleteShoppingListItem,
+  executeChore,
   getShoppingListItems,
   inventoryStock,
   openStock,
   transferStock,
+  undoTask,
   updateObject,
   updateShoppingListItem,
 } from "@/lib/grocy";
@@ -93,6 +97,22 @@ export async function executeQueueOp(op: QueueOp): Promise<void> {
       // Grocy consumes per the recipe's desired_servings, so scale first.
       await updateObject("recipes", op.recipeId, { desired_servings: op.servings });
       await consumeRecipe(op.recipeId);
+      return;
+    }
+    case "chore.execute": {
+      await executeChore(op.choreId, { tracked_time: op.trackedTime, skipped: op.skipped });
+      return;
+    }
+    case "battery.charge": {
+      await chargeBattery(op.batteryId, { tracked_time: op.trackedTime });
+      return;
+    }
+    case "task.complete": {
+      await completeTask(op.taskId, { done_time: op.doneTime });
+      return;
+    }
+    case "task.undo": {
+      await undoTask(op.taskId);
       return;
     }
   }

@@ -1,0 +1,401 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import {
+  chargeBattery,
+  completeTask,
+  createBattery,
+  createChore,
+  createEquipment,
+  createTask,
+  createTaskCategory,
+  deleteBattery,
+  deleteChore,
+  deleteObject,
+  deleteTask,
+  deleteTaskCategory,
+  executeChore,
+  getBatteries,
+  getBatteryChargeCycles,
+  getChoreLog,
+  getChoreObjects,
+  getChores,
+  getEquipment,
+  getTaskCategories,
+  getTaskObjects,
+  undoBatteryChargeCycle,
+  undoChoreExecution,
+  undoTask,
+  updateBattery,
+  updateChore,
+  updateEquipment,
+  updateTask,
+  updateTaskCategory,
+  getUsers,
+} from "@/lib/grocy";
+import { translateGrocyError } from "@/lib/grocy/errors";
+import { grocyKeys } from "@/lib/grocy/query-keys";
+import { useQueuedMutationRun } from "@/modules/offline/use-offline-queue";
+import { dbNow, type BatteryFormValues, type ChoreFormValues, batteryFormToBody, choreFormToBody } from "./household-logic";
+
+/**
+ * Household data + mutations (plans/005). Schedule actions (execute / charge /
+ * complete) flow through the offline queue seam; reference CRUD is online-only
+ * like master data (atomicity of composite operations, architecture.md).
+ */
+
+function useInvalidation() {
+  const queryClient = useQueryClient();
+  return () => void queryClient.invalidateQueries({ queryKey: ["grocy"] });
+}
+
+// ─── Queries ────────────────────────────────────────────────────────────────
+
+export function useChoresCurrent() {
+  return useQuery({ queryKey: grocyKeys.choresCurrent, queryFn: () => getChores(), staleTime: 30_000 });
+}
+
+export function useChoreObjects() {
+  return useQuery({ queryKey: grocyKeys.choreObjects, queryFn: () => getChoreObjects(), staleTime: 60_000 });
+}
+
+export function useUsers() {
+  return useQuery({ queryKey: grocyKeys.users, queryFn: () => getUsers(), staleTime: 300_000 });
+}
+
+export function useTasks() {
+  return useQuery({ queryKey: grocyKeys.tasks, queryFn: () => getTaskObjects(), staleTime: 30_000 });
+}
+
+export function useTaskCategories() {
+  return useQuery({ queryKey: grocyKeys.taskCategories, queryFn: () => getTaskCategories(), staleTime: 60_000 });
+}
+
+export function useBatteriesCurrent() {
+  return useQuery({ queryKey: grocyKeys.batteriesCurrent, queryFn: () => getBatteries(), staleTime: 30_000 });
+}
+
+export function useEquipment() {
+  return useQuery({ queryKey: grocyKeys.equipment, queryFn: () => getEquipment(), staleTime: 60_000 });
+}
+
+/** Recent executions of one chore — mounted only while its dialog is open. */
+export function useChoreLog(choreId: number, limit = 15) {
+  return useQuery({
+    queryKey: grocyKeys.choreLog(choreId),
+    queryFn: () => getChoreLog({ choreId, limit }),
+    staleTime: 15_000,
+  });
+}
+
+/** Recent charge cycles of one battery — mounted only while its dialog is open. */
+export function useBatteryChargeCycles(batteryId: number, limit = 15) {
+  return useQuery({
+    queryKey: grocyKeys.batteryChargeCycles(batteryId),
+    queryFn: () => getBatteryChargeCycles({ batteryId, limit }),
+    staleTime: 15_000,
+  });
+}
+
+// ─── Schedule actions (offline seam) ────────────────────────────────────────
+
+type ScheduleOutcome = { status: "queued" } | { status: "synced" };
+
+function useScheduleMutationBase() {
+  const queryClient = useQueryClient();
+  const tCommon = useTranslations("common");
+
+  const invalidate = (): void => {
+    void queryClient.invalidateQueries({ queryKey: ["grocy"] });
+  };
+
+  return {
+    invalidate,
+    onSuccessQueued(): ScheduleOutcome {
+      toast.info(tCommon("queuedOffline"));
+      return { status: "queued" };
+    },
+    onError(error: unknown): void {
+      toast.error(translateGrocyError(error, tCommon));
+    },
+  };
+}
+
+export function useExecuteChore() {
+  const base = useScheduleMutationBase();
+  const { run } = useQueuedMutationRun();
+  return useMutation({
+    mutationFn: async (input: {
+      choreId: number;
+      choreName: string;
+      trackedTime?: string;
+      skipped?: boolean;
+    }): Promise<ScheduleOutcome> => {
+      const trackedTime = input.trackedTime ?? dbNow();
+      const outcome = await run({
+        op: { kind: "chore.execute", choreId: input.choreId, trackedTime, skipped: input.skipped ?? false },
+        productName: input.choreName,
+        execute: () => executeChore(input.choreId, { tracked_time: trackedTime, skipped: input.skipped }),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
+    },
+    onSuccess: (outcome) => {
+      if (outcome.status === "queued") base.onSuccessQueued();
+      else base.invalidate();
+    },
+    onError: base.onError,
+  });
+}
+
+export function useChargeBattery() {
+  const base = useScheduleMutationBase();
+  const { run } = useQueuedMutationRun();
+  return useMutation({
+    mutationFn: async (input: {
+      batteryId: number;
+      batteryName: string;
+      trackedTime?: string;
+    }): Promise<ScheduleOutcome> => {
+      const trackedTime = input.trackedTime ?? dbNow();
+      const outcome = await run({
+        op: { kind: "battery.charge", batteryId: input.batteryId, trackedTime },
+        productName: input.batteryName,
+        execute: () => chargeBattery(input.batteryId, { tracked_time: trackedTime }),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
+    },
+    onSuccess: (outcome) => {
+      if (outcome.status === "queued") base.onSuccessQueued();
+      else base.invalidate();
+    },
+    onError: base.onError,
+  });
+}
+
+export function useCompleteTask() {
+  const base = useScheduleMutationBase();
+  const { run } = useQueuedMutationRun();
+  return useMutation({
+    mutationFn: async (input: { taskId: number; taskName: string }): Promise<ScheduleOutcome> => {
+      const doneTime = dbNow();
+      const outcome = await run({
+        op: { kind: "task.complete", taskId: input.taskId, doneTime },
+        productName: input.taskName,
+        execute: () => completeTask(input.taskId, { done_time: doneTime }),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
+    },
+    onSuccess: (outcome) => {
+      if (outcome.status === "queued") base.onSuccessQueued();
+      else base.invalidate();
+    },
+    onError: base.onError,
+  });
+}
+
+export function useUndoTask() {
+  const base = useScheduleMutationBase();
+  const { run } = useQueuedMutationRun();
+  return useMutation({
+    mutationFn: async (input: { taskId: number; taskName: string }): Promise<ScheduleOutcome> => {
+      const outcome = await run({
+        op: { kind: "task.undo", taskId: input.taskId },
+        productName: input.taskName,
+        execute: () => undoTask(input.taskId),
+      });
+      return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
+    },
+    onSuccess: (outcome) => {
+      if (outcome.status === "queued") base.onSuccessQueued();
+      else base.invalidate();
+    },
+    onError: base.onError,
+  });
+}
+
+/** Undo needs the server-side execution row id — online only by design. */
+export function useUndoChoreExecution() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (executionId: number) => undoChoreExecution(executionId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useUndoBatteryChargeCycle() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (chargeCycleId: number) => undoBatteryChargeCycle(chargeCycleId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+// ─── Reference CRUD (online-only) ───────────────────────────────────────────
+
+export function useSaveChore() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (values: ChoreFormValues): Promise<number> => {
+      const body = choreFormToBody(values);
+      if (values.id === null) {
+        const created = await createChore(body);
+        return created.created_object_id;
+      }
+      await updateChore(values.id, body);
+      return values.id;
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteChore() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (choreId: number) => deleteChore(choreId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useSaveBattery() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (values: BatteryFormValues): Promise<number> => {
+      const body = batteryFormToBody(values);
+      if (values.id === null) {
+        const created = await createBattery(body);
+        return created.created_object_id;
+      }
+      await updateBattery(values.id, body);
+      return values.id;
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteBattery() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (batteryId: number) => deleteBattery(batteryId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export interface EquipmentFormValues {
+  id: number | null;
+  name: string;
+  description: string;
+}
+
+export function useSaveEquipment() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (values: EquipmentFormValues): Promise<number> => {
+      const body: Record<string, unknown> = {
+        name: values.name,
+        description: values.description.trim().length > 0 ? values.description : null,
+      };
+      if (values.id === null) {
+        const created = await createEquipment(body);
+        return created.created_object_id;
+      }
+      await updateEquipment(values.id, body);
+      return values.id;
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteEquipment() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (equipmentId: number) => deleteObject("equipment", equipmentId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export interface TaskFormValues {
+  id: number | null;
+  name: string;
+  description: string;
+  dueDate: string;
+  categoryId: string;
+  assignedToUserId: string;
+}
+
+export function useSaveTask() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (values: TaskFormValues): Promise<number> => {
+      const body: Record<string, unknown> = {
+        name: values.name,
+        description: values.description.trim().length > 0 ? values.description : null,
+        due_date: values.dueDate.length > 0 ? values.dueDate : null,
+        category_id: values.categoryId !== "none" ? Number(values.categoryId) : null,
+        assigned_to_user_id: values.assignedToUserId !== "none" ? Number(values.assignedToUserId) : null,
+      };
+      if (values.id === null) {
+        const created = await createTask(body);
+        return created.created_object_id;
+      }
+      await updateTask(values.id, body);
+      return values.id;
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteTask() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (taskId: number) => deleteTask(taskId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useSaveTaskCategory() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (values: { id: number | null; name: string }): Promise<void> => {
+      if (values.id === null) {
+        await createTaskCategory({ name: values.name });
+      } else {
+        await updateTaskCategory(values.id, { name: values.name });
+      }
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+export function useDeleteTaskCategory() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: (categoryId: number) => deleteTaskCategory(categoryId),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}

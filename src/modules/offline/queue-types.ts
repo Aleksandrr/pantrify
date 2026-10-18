@@ -83,6 +83,27 @@ export const queueOpSchema = z.discriminatedUnion("kind", [
     /** Grocy consumes based on desired_servings — sync it before consuming when set. */
     servings: z.number().positive(),
   }),
+  z.object({
+    kind: z.literal("chore.execute"),
+    choreId: z.number().int().positive(),
+    /** When the user actually did it (captured at click time, DB format). */
+    trackedTime: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+    skipped: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("battery.charge"),
+    batteryId: z.number().int().positive(),
+    trackedTime: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+  }),
+  z.object({
+    kind: z.literal("task.complete"),
+    taskId: z.number().int().positive(),
+    doneTime: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+  }),
+  z.object({
+    kind: z.literal("task.undo"),
+    taskId: z.number().int().positive(),
+  }),
 ]);
 
 export type QueueOp = z.infer<typeof queueOpSchema>;

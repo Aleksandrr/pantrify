@@ -78,7 +78,11 @@ function queueOpLabelKey(
   | "opShoppingSetAmount"
   | "opShoppingClearDone"
   | "opShoppingAddMissing"
-  | "opRecipeConsume" {
+  | "opRecipeConsume"
+  | "opChoreExecute"
+  | "opBatteryCharge"
+  | "opTaskComplete"
+  | "opTaskUndo" {
   switch (kind) {
     case "stock.add":
       return "opStockAdd";
@@ -104,5 +108,13 @@ function queueOpLabelKey(
       return "opShoppingAddMissing";
     case "recipe.consume":
       return "opRecipeConsume";
+    case "chore.execute":
+      return "opChoreExecute";
+    case "battery.charge":
+      return "opBatteryCharge";
+    case "task.complete":
+      return "opTaskComplete";
+    case "task.undo":
+      return "opTaskUndo";
   }
 }

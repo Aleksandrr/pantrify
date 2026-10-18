@@ -1,0 +1,112 @@
+"use client";
+
+import { AlertTriangle, CalendarClock, CircleOff, Sparkles } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
+import { formatRelativeDays, formatShortDate } from "@/lib/format";
+import { daysUntil } from "@/lib/stock-logic";
+import {
+  type ScheduleStatus,
+  describePeriod,
+  formatWeeklyDays,
+} from "./household-logic";
+import type { ChoreObject } from "@/lib/grocy/schemas/household";
+
+/** daysUntil for full DB timestamps ("YYYY-MM-DD HH:MM:SS"). */
+function daysUntilDb(value: string, now: Date): number {
+  return daysUntil(value.slice(0, 10), now);
+}
+
+/** Schedule badge for chores (next execution) and batteries (next charge). */
+export function ScheduleBadge({ status, time }: { status: ScheduleStatus; time: string | null }) {
+  const t = useTranslations("household");
+  const locale = useLocale();
+
+  if (status === "noSchedule") {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <CircleOff className="size-3.5" aria-hidden />
+        {t("noSchedule")}
+      </span>
+    );
+  }
+  if (time === null) return null;
+
+  if (status === "overdue") {
+    const relative = formatRelativeDays(daysUntilDb(time, new Date()), locale);
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+        <AlertTriangle className="size-3.5" aria-hidden />
+        {t("overdueBadge")}: {relative}
+      </span>
+    );
+  }
+  if (status === "dueToday") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+        <CalendarClock className="size-3.5" aria-hidden />
+        {t("dueToday")}
+      </span>
+    );
+  }
+  if (status === "dueSoon") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+        <Sparkles className="size-3.5" aria-hidden />
+        {t("dueSoonBadge")} · {formatShortDate(time.slice(0, 10), locale)}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <CalendarClock className="size-3.5" aria-hidden />
+      {formatShortDate(time.slice(0, 10), locale)}
+    </span>
+  );
+}
+
+/** Translated human schedule line ("каждую неделю по пн, чт"). */
+export function PeriodLabel({ chore, className }: { chore: ChoreObject; className?: string }) {
+  const t = useTranslations("household");
+  const locale = useLocale();
+  const desc = describePeriod(chore);
+  switch (desc.key) {
+    case "periodManually":
+      return <span className={className}>{t("periodManually")}</span>;
+    case "periodAdaptive":
+      return <span className={className}>{t("periodAdaptive")}</span>;
+    case "periodHourly":
+      return <span className={className}>{t("periodHourly", { count: desc.count })}</span>;
+    case "periodDaily":
+      return <span className={className}>{t("periodDaily", { count: desc.count })}</span>;
+    case "periodWeekly":
+      return (
+        <span className={className}>
+          {t("periodWeekly", { count: desc.count })} {t("weeklyOn", { days: formatWeeklyDays(desc.days, locale) })}
+        </span>
+      );
+    case "periodMonthly":
+      return (
+        <span className={className}>
+          {t("periodMonthly", { count: desc.count })}, {t("monthlyOn", { count: desc.day })}
+        </span>
+      );
+    case "periodYearly":
+      return <span className={className}>{t("periodYearly", { count: desc.count })}</span>;
+  }
+}
+
+/** Small dot chip for user names (assignee / done-by). */
+export function UserChip({ name, muted = false }: { name: string; muted?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-40 items-center gap-1 truncate rounded-full border px-2 py-0.5 text-xs",
+        muted ? "text-muted-foreground" : "text-foreground",
+      )}
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}

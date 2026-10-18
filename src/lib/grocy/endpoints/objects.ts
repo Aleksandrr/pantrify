@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { grocyRequest } from "../client";
+import { equipmentSchema } from "../schemas/household";
 import {
   locationSchema,
   productBarcodeSchema,
@@ -34,7 +35,7 @@ export type EntityName =
   | "stock_log"
   | "stock_entries"
   | "chores"
-  | "chore_logs"
+  | "chores_log"
   | "batteries"
   | "battery_charge_cycles"
   | "equipment"
@@ -149,4 +150,17 @@ export function getMealPlanEntries(): Promise<z.infer<typeof mealPlanEntrySchema
 
 export function getMealPlanSections(): Promise<z.infer<typeof mealPlanSectionSchema>[]> {
   return getObjects("meal_plan_sections", z.array(mealPlanSectionSchema));
+}
+
+/** Equipment (household): manuals are served via /files/equipmentmanuals. */
+export function getEquipment(): Promise<z.infer<typeof equipmentSchema>[]> {
+  return getObjects("equipment", z.array(equipmentSchema));
+}
+
+export function createEquipment(body: Record<string, unknown>): Promise<z.infer<typeof createdObjectIdSchema>> {
+  return createObject("equipment", body);
+}
+
+export function updateEquipment(equipmentId: number, body: Record<string, unknown>): Promise<undefined> {
+  return updateObject("equipment", equipmentId, body);
 }

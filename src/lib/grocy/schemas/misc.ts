@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { boolIntSchema, dateTimeSchema, idSchema, nullableNumber, nullableString } from "./common";
 
-/** System / users / household / misc schemas (verified against demo 4.7.1). */
+/** System / users / misc schemas (verified against demo 4.7.1). */
 
 export const systemInfoSchema = z.object({
   grocy_version: z.object({
@@ -80,6 +80,8 @@ export const userPermissionsSchema = z.array(
 
 export type UserPermissions = z.infer<typeof userPermissionsSchema>;
 
+/** GET /api/tasks (undone only, enriched): category / assigned_to_user are
+ *  embedded OBJECTS (verified live), not strings. */
 export const taskSchema = z.object({
   id: idSchema,
   name: z.string(),
@@ -90,55 +92,23 @@ export const taskSchema = z.object({
   category_id: nullableNumber,
   assigned_to_user_id: nullableNumber,
   row_created_timestamp: dateTimeSchema,
-  assigned_to_user: nullableString,
-  category: nullableString,
+  assigned_to_user: z
+    .object({
+      id: idSchema,
+      username: z.string(),
+      display_name: nullableString,
+    })
+    .nullable(),
+  category: z
+    .object({
+      id: idSchema,
+      name: z.string(),
+      description: nullableString,
+    })
+    .nullable(),
 });
 
 export type Task = z.infer<typeof taskSchema>;
-
-export const choreSchema = z.object({
-  id: idSchema,
-  name: z.string(),
-  description: nullableString,
-  period_type: z.string().optional(),
-  period_days: nullableNumber,
-  period_config: z.record(z.string(), z.unknown()).optional(),
-  track_date_only: boolIntSchema.optional(),
-  rollover: boolIntSchema.optional(),
-  assignment_type: nullableString.optional(),
-  start_date: z.union([z.string(), z.null()]).optional(),
-  start_after: nullableNumber.optional(),
-  chore_steps: z.array(z.unknown()).optional(),
-  userfields: z.record(z.string(), z.unknown()).nullable(),
-  row_created_timestamp: dateTimeSchema.optional(),
-  active: boolIntSchema.optional(),
-  next_execution_assigned_to_user_id: nullableNumber.optional(),
-});
-
-export type Chore = z.infer<typeof choreSchema>;
-
-export const choreExecutionResultSchema = z.object({
-  id: idSchema.optional(),
-  chore_id: idSchema,
-  done_by: nullableNumber,
-  tracked_time: z.string().optional(),
-  row_created_timestamp: dateTimeSchema.optional(),
-  next_estimated_execution_time: z.string().optional(),
-});
-
-export type ChoreExecutionResult = z.infer<typeof choreExecutionResultSchema>;
-
-export const batterySchema = z.object({
-  id: idSchema,
-  name: z.string(),
-  description: nullableString,
-  used_in: nullableString,
-  charge_cycle_days: z.number().optional(),
-  row_created_timestamp: dateTimeSchema.optional(),
-  active: boolIntSchema.optional(),
-});
-
-export type Battery = z.infer<typeof batterySchema>;
 
 /** Minimal validation for unknown generic entities: must look like a Grocy object row. */
 export const genericEntityRowSchema = z.object({

@@ -33,7 +33,8 @@ export class GrocyApiError extends Error {
 
 export interface GrocyRequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE";
-  query?: Record<string, string | number | boolean | undefined>;
+  /** Array values are appended as repeated keys (Grocy's `query[]` filters). */
+  query?: Record<string, string | number | boolean | undefined | readonly string[]>;
   body?: unknown;
 }
 
@@ -61,7 +62,12 @@ function buildUrl(path: readonly (string | number)[], query: GrocyRequestOptions
   if (!query) return url;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.set(key, String(value));
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const entry of value) params.append(key, entry);
+    } else {
+      params.set(key, String(value));
+    }
   }
   const search = params.toString();
   return search.length > 0 ? `${url}?${search}` : url;
