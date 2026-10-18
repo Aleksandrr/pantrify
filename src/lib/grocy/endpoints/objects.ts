@@ -8,6 +8,12 @@ import {
   quantityUnitSchema,
   storeSchema,
 } from "../schemas/product";
+import {
+  mealPlanEntrySchema,
+  mealPlanSectionSchema,
+  recipePosSchema,
+  recipeSchema,
+} from "../schemas/recipes";
 import { stockLogEntrySchema } from "../schemas/stock";
 
 /**
@@ -35,7 +41,7 @@ export type EntityName =
   | "tasks"
   | "task_categories"
   | "recipes"
-  | "recipe_pos"
+  | "recipes_pos"
   | "recipe_nesting"
   | "meal_plan"
   | "meal_plan_sections"
@@ -45,7 +51,10 @@ export type EntityName =
   | "userentities"
   | "userobjects";
 
-export const createdObjectIdSchema = z.object({ created_object_id: z.number().int().positive() });
+/** Grocy serializes this as a JSON *string* (verified live: {"created_object_id":"46"}). */
+export const createdObjectIdSchema = z.object({
+  created_object_id: z.coerce.number().int().positive(),
+});
 
 export function getObjects<T>(entity: EntityName, schema: z.ZodType<T[]>): Promise<T[]> {
   return grocyRequest(["objects", entity], schema);
@@ -120,4 +129,24 @@ export function getProductBarcodes(): Promise<z.infer<typeof productBarcodeSchem
 /** Stock journal: the full stock_log table (client-side filtered/sorted). */
 export function getStockLog(): Promise<z.infer<typeof stockLogEntrySchema>[]> {
   return getObjects("stock_log", z.array(stockLogEntrySchema));
+}
+
+/** Real recipes only — /objects/recipes also returns Grocy's internal
+ *  mealplan-shadow/week/day helper rows with negative ids. */
+export function getRecipes(): Promise<z.infer<typeof recipeSchema>[]> {
+  return getObjects("recipes", z.array(recipeSchema));
+}
+
+/** Recipe ingredient rows. The entity is "recipes_pos" (trailing s) —
+ *  "recipe_pos" does not exist (verified live, 4.7.1). */
+export function getRecipePositions(): Promise<z.infer<typeof recipePosSchema>[]> {
+  return getObjects("recipes_pos", z.array(recipePosSchema));
+}
+
+export function getMealPlanEntries(): Promise<z.infer<typeof mealPlanEntrySchema>[]> {
+  return getObjects("meal_plan", z.array(mealPlanEntrySchema));
+}
+
+export function getMealPlanSections(): Promise<z.infer<typeof mealPlanSectionSchema>[]> {
+  return getObjects("meal_plan_sections", z.array(mealPlanSectionSchema));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, History, Package, PanelLeftClose, PanelLeftOpen, ScanBarcode, Settings2, ShoppingBasket } from "lucide-react";
+import { BookOpen, ChefHat, History, Package, PanelLeftClose, PanelLeftOpen, ScanBarcode, Settings2, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Suspense, lazy, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
@@ -20,6 +20,12 @@ const ProductDetail = lazy(() =>
 );
 const ShoppingView = lazy(() =>
   import("@/modules/shopping/shopping-view").then((m) => ({ default: m.ShoppingView })),
+);
+const RecipesView = lazy(() =>
+  import("@/modules/recipes/recipes-view").then((m) => ({ default: m.RecipesView })),
+);
+const RecipeDetail = lazy(() =>
+  import("@/modules/recipes/recipe-detail").then((m) => ({ default: m.RecipeDetail })),
 );
 const TransactionsView = lazy(() =>
   import("@/modules/stock/transactions-view").then((m) => ({ default: m.TransactionsView })),
@@ -42,6 +48,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
   { view: "shopping", icon: ShoppingBasket },
+  { view: "recipes", icon: ChefHat },
   { view: "history", icon: History },
   { view: "master", icon: BookOpen },
   { view: "settings", icon: Settings2 },
@@ -51,16 +58,21 @@ const NAV_ITEMS: NavItem[] = [
 const TAB_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
   { view: "shopping", icon: ShoppingBasket },
+  { view: "recipes", icon: ChefHat },
   { view: "history", icon: History },
   { view: "master", icon: BookOpen },
 ];
 
-function navKey(view: View): "stock" | "shopping" | "transactions" | "master" | "scanner" | "settings" {
+function navKey(
+  view: View,
+): "stock" | "shopping" | "recipes" | "transactions" | "master" | "scanner" | "settings" {
   switch (view) {
     case "history":
       return "transactions";
     case "product":
       return "stock";
+    case "recipe":
+      return "recipes";
     default:
       return view;
   }
@@ -181,8 +193,8 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="grid grid-cols-5 items-end px-2">
-        {TAB_ITEMS.map(({ view, icon: Icon }) => (
+      <div className="grid grid-cols-6 items-end px-1.5">
+        {TAB_ITEMS.slice(0, 2).map(({ view, icon: Icon }) => (
           <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
         ))}
         <div className="flex justify-center">
@@ -201,6 +213,9 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
             <ScanBarcode className="size-6" aria-hidden />
           </button>
         </div>
+        {TAB_ITEMS.slice(2).map(({ view, icon: Icon }) => (
+          <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
+        ))}
       </div>
     </nav>
   );
@@ -252,6 +267,7 @@ function AppShellInner() {
   const tProduct = useTranslations("product");
   const tShopping = useTranslations("shopping");
   const tTransactions = useTranslations("transactions");
+  const tRecipes = useTranslations("recipes");
   const tMaster = useTranslations("masterData");
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
@@ -267,13 +283,15 @@ function AppShellInner() {
         ? tProduct("title")
         : view === "shopping"
           ? tShopping("title")
-          : view === "history"
-            ? tTransactions("title")
-            : view === "master"
-              ? tMaster("title")
-              : view === "scanner"
-                ? tScanner("title")
-                : tSettings("title");
+          : view === "recipes" || view === "recipe"
+            ? tRecipes("title")
+            : view === "history"
+              ? tTransactions("title")
+              : view === "master"
+                ? tMaster("title")
+                : view === "scanner"
+                  ? tScanner("title")
+                  : tSettings("title");
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -345,6 +363,17 @@ function AppShellInner() {
                 <ViewFallback />
               ))}
             {view === "shopping" && <ShoppingView />}
+            {view === "recipes" && <RecipesView onOpenRecipe={(id) => navigate("recipe", id)} />}
+            {view === "recipe" &&
+              (productId !== null ? (
+                <RecipeDetail
+                  recipeId={productId}
+                  onBack={() => navigate("recipes")}
+                  onOpenProduct={(id) => navigate("product", id)}
+                />
+              ) : (
+                <ViewFallback />
+              ))}
             {view === "history" && <TransactionsView onOpenProduct={(id) => navigate("product", id)} />}
             {view === "master" && <MasterDataView />}
             {view === "scanner" && <ScannerView />}

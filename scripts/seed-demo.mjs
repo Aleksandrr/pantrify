@@ -31,6 +31,9 @@ const api = async (path, method = "GET", body) => {
   return text.length > 0 ? JSON.parse(text) : undefined;
 };
 
+/** Grocy всегда сериализует created_object_id строкой — приводим к числу. */
+const createdId = (response) => Number(response.created_object_id);
+
 const day = (offset) => {
   const date = new Date(Date.now() + offset * 24 * 60 * 60 * 1000);
   return date.toISOString().slice(0, 10);
@@ -152,8 +155,8 @@ async function ensureList(entity) {
       const key = name.toLowerCase();
       if (byName.has(key)) return byName.get(key);
       const created = await api(`objects/${entity}`, "POST", { name, ...extra });
-      byName.set(key, created.created_object_id);
-      return created.created_object_id;
+      byName.set(key, createdId(created));
+      return createdId(created);
     },
   };
 }
@@ -172,9 +175,27 @@ async function main() {
 
   // Англоязычные списки покупок — убираем вместе с их позициями
   // (демо сбрасывается периодически, поэтому чистим каждый запуск).
+  // ВАЖНО: список по умолчанию (id 1) НЕ удаляем — Grocy адресует ему
+  // add-not-fulfilled-products и авто-добавление ниже минимума после
+  // consume (см. docs/lib/grocy/gotchas.md): переименовываем и чистим позиции.
   const allLists = await api("objects/shopping_lists");
   const allItems = await api("objects/shopping_list");
+  const hasRussianDefaultName = allLists.some(
+    (list) => list.id !== 1 && list.name === "Покупки",
+  );
   for (const list of allLists) {
+    if (list.id === 1) {
+      // Если «Покупки» уже занята другим списком (стечение сбросов) — дефолтный
+      // получает уточняющее имя, чтобы не плодить дубликаты.
+      const target = hasRussianDefaultName ? "Покупки (основной)" : "Покупки";
+      if (list.name !== target) {
+        await api(`objects/shopping_lists/1`, "PUT", { name: target });
+      }
+      for (const item of allItems.filter((row) => row.shopping_list_id === 1)) {
+        await api(`objects/shopping_list/${item.id}`, "DELETE");
+      }
+      continue;
+    }
     if (/[а-яА-ЯёЁ]/.test(list.name)) continue;
     for (const item of allItems.filter((row) => row.shopping_list_id === list.id)) {
       await api(`objects/shopping_list/${item.id}`, "DELETE");
@@ -246,11 +267,11 @@ async function main() {
       calories: spec.kcal,
       due_type: 1,
     });
-    byName.set(name.toLowerCase(), created.created_object_id);
+    byName.set(name.toLowerCase(), createdId(created));
     createdProducts += 1;
     if (spec.bc !== undefined && !existingBarcodes.has(spec.bc)) {
       await api("objects/product_barcodes", "POST", {
-        product_id: created.created_object_id,
+        product_id: createdId(created),
         barcode: spec.bc,
       });
       existingBarcodes.add(spec.bc);
@@ -278,7 +299,7 @@ async function main() {
   const lists = await api("objects/shopping_lists");
   let listId = lists.find((row) => row.name === "Покупки")?.id;
   if (listId === undefined) {
-    listId = (await api("objects/shopping_lists", "POST", { name: "Покупки" })).created_object_id;
+    listId = createdId(await api("objects/shopping_lists", "POST", { name: "Покупки" }));
   }
   // Построчная идемпотентность: демо-стенд периодически сбрасывает таблицу,
   // поэтому проверяем наличие каждой позиции, а не «список не пуст».
@@ -320,7 +341,7 @@ async function main() {
   // Вторая «покупка» — демонстрация нескольких параллельных походов.
   let tripId = lists.find((row) => row.name === "Поход в Ленту")?.id;
   if (tripId === undefined) {
-    tripId = (await api("objects/shopping_lists", "POST", { name: "Поход в Ленту" })).created_object_id;
+    tripId = createdId(await api("objects/shopping_lists", "POST", { name: "Поход в Ленту" }));
   }
   const tripNames = ["Сыр «Российский»", "Молоко 3,2%", "Хлеб «Бородинский»"];
   for (const name of tripNames) {
@@ -353,7 +374,7 @@ async function main() {
       show_as_column_in_tables: 1,
       ...extra,
     });
-    return created.created_object_id;
+    return createdId(created);
   };
   await ensureUserfield("Поставщик", "supplier", "text-single-line");
   await ensureUserfield("Метка", "label", "dropdown-list", {
@@ -377,14 +398,14 @@ async function main() {
   // ---- Своя сущность «Домашний инвентарь» с записями ----
   let entityId = (await api("objects/userentities")).find((row) => row.caption === "Домашний инвентарь")?.id;
   if (entityId === undefined) {
-    entityId = (
+    entityId = createdId(
       await api("objects/userentities", "POST", {
         name: "home-inventory",
         caption: "Домашний инвентарь",
         description: "Техника и вещи на учёте: где лежат и в каком состоянии",
         show_in_sidebar_menu: 1,
-      })
-    ).created_object_id;
+      }),
+    );
   }
   const entityFields = await api("objects/userfields");
   const hasPlace = entityFields.some((row) => row.entity === "userentity-home-inventory" && row.name === "place");
@@ -425,13 +446,194 @@ async function main() {
     const place = `${row.title} — ${row.place}`;
     if (existingPlaces.has(place)) continue;
     const created = await api("objects/userobjects", "POST", { userentity_id: entityId });
-    await api(`userfields/userentity-home-inventory/${created.created_object_id}`, "PUT", {
+    await api(`userfields/userentity-home-inventory/${createdId(created)}`, "PUT", {
       place,
       state: row.state,
     });
     createdObjects += 1;
   }
   console.log(`Свои записи: создано ${createdObjects}`);
+
+  // ---- Рецепты: уборка английских и русские с ингредиентами ----
+  const allRecipes = await api("objects/recipes");
+  const allPositions = await api("objects/recipes_pos");
+  const russianRecipes = allRecipes.filter((r) => r.type === "normal" && /[а-яА-ЯёЁ]/.test(r.name));
+  const russianRecipeIds = new Set(russianRecipes.map((r) => r.id));
+  for (const recipe of allRecipes) {
+    if (recipe.type !== "normal" || russianRecipeIds.has(recipe.id)) continue;
+    for (const pos of allPositions.filter((row) => row.recipe_id === recipe.id)) {
+      await api(`objects/recipes_pos/${pos.id}`, "DELETE");
+    }
+    await api(`objects/recipes/${recipe.id}`, "DELETE");
+  }
+
+  const RECIPES = [
+    {
+      name: "Курица с гречкой",
+      servings: 4,
+      description:
+        "<p>Классика домашнего ужина.</p><ol><li>Филе нарезать кубиками, обжарить на масле 5–7 минут.</li><li>Добавить лук, готовить до мягкости.</li><li>Засыпать гречку, залить водой 1:2, посолить.</li><li>Тушить под крышкой 20 минут.</li></ol>",
+      positions: [
+        { product: "Куриное филе", amount: 0.6 },
+        { product: "Гречка 900 г", amount: 1 },
+        { product: "Лук репчатый", amount: 0.15 },
+        { product: "Масло подсолнечное 1 л", amount: 0.05 },
+      ],
+    },
+    {
+      name: "Сырники",
+      servings: 4,
+      description:
+        "<p>Подавать со сметаной и вареньем.</p><ol><li>Творог размять с яйцом и сахаром.</li><li>Добавить муку, сформировать шайбы.</li><li>Обвалять в муке, жарить по 3 минуты с каждой стороны.</li></ol>",
+      positions: [
+        { product: "Творог 5% 200 г", amount: 3 },
+        { product: "Яйца С1, 10 шт", amount: 0.5 },
+        { product: "Мука пшеничная в/с", amount: 0.15 },
+        { product: "Сахар", amount: 0.05 },
+        { product: "Масло сливочное 82,5%", amount: 0.05 },
+      ],
+    },
+    {
+      name: "Паста с сыром",
+      servings: 3,
+      description:
+        "<p>Быстрый ужин на 15 минут.</p><ol><li>Отварить спагетти до al dente.</li><li>Смешать с маслом и тёртым сыром.</li><li>Посолить, поперчить.</li></ol>",
+      positions: [
+        { product: "Макароны спагетти", amount: 0.5 },
+        { product: "Сыр «Российский»", amount: 0.1 },
+        { product: "Масло сливочное 82,5%", amount: 0.05 },
+      ],
+    },
+    {
+      name: "Рис с овощами",
+      servings: 4,
+      description:
+        "<p>Овощи можно менять по сезону.</p><ol><li>Рис отварить.</li><li>Овощи обжарить на масле 5 минут.</li><li>Смешать с рисом, прогреть 2 минуты.</li></ol>",
+      positions: [
+        { product: "Рис длиннозёрный", amount: 0.5 },
+        { product: "Помидоры", amount: 0.2 },
+        { product: "Огурцы", amount: 0.15 },
+        { product: "Лук репчатый", amount: 0.1 },
+        { product: "Масло подсолнечное 1 л", amount: 0.05 },
+      ],
+    },
+    {
+      name: "Сэндвич с сыром",
+      servings: 2,
+      description:
+        "<p>Завтрак за 5 минут: хлеб, масло, сыр и свежий огурец.</p>",
+      positions: [
+        { product: "Хлеб бородинский", amount: 1 },
+        { product: "Сыр «Российский»", amount: 0.1 },
+        { product: "Масло сливочное 82,5%", amount: 0.05 },
+        { product: "Огурцы", amount: 0.1 },
+      ],
+    },
+  ];
+
+  const recipeIdByName = new Map();
+  let createdPositions = 0;
+  // Свежий срез товаров: часть могла быть создана выше в этом же запуске.
+  const productsNow = await api("objects/products");
+  const productsNowById = new Map(productsNow.map((p) => [p.id, p]));
+  for (const spec of RECIPES) {
+    let recipe = russianRecipes.find((r) => r.name === spec.name);
+    if (recipe === undefined) {
+      const created = await api("objects/recipes", "POST", {
+        name: spec.name,
+        description: spec.description,
+        base_servings: spec.servings,
+        type: "normal",
+      });
+      recipe = { id: createdId(created) };
+    }
+    recipeIdByName.set(spec.name, recipe.id);
+    const existingPositions = allPositions.filter((row) => row.recipe_id === recipe.id);
+    if (existingPositions.length > 0) continue; // ингредиенты уже сидированы
+    for (const pos of spec.positions) {
+      const productId = byName.get(pos.product.toLowerCase());
+      if (productId === undefined) continue;
+      const productRow = productsNowById.get(productId);
+      await api("objects/recipes_pos", "POST", {
+        recipe_id: recipe.id,
+        product_id: productId,
+        amount: pos.amount,
+        qu_id: productRow?.qu_id_stock,
+      });
+      createdPositions += 1;
+    }
+  }
+  console.log(`Рецепты: ${russianRecipes.length} русских, позиций создано ${createdPositions}`);
+
+  // ---- План питания: секции и записи текущей недели ----
+  const SECTION_NAMES = ["Завтрак", "Обед", "Ужин"];
+  const sectionIds = {};
+  const ensureSection = async (name, sortNumber) => {
+    const existing = (await api("objects/meal_plan_sections")).find((row) => row.name === name);
+    if (existing !== undefined) return existing.id;
+    return createdId(await api("objects/meal_plan_sections", "POST", { name, sort_number: sortNumber }));
+  };
+  for (const [index, name] of SECTION_NAMES.entries()) {
+    sectionIds[name] = await ensureSection(name, (index + 1) * 10);
+  }
+  // Уборка: английские записи плана (рецепты/заметки/продукты без кириллицы).
+  const mealPlanAll = await api("objects/meal_plan");
+  const productsById = new Map(productsNow.map((p) => [p.id, p]));
+  for (const entry of mealPlanAll) {
+    const entryRussian =
+      (entry.recipe_id !== null && russianRecipeIds.has(entry.recipe_id)) ||
+      (entry.note !== null && /[а-яА-ЯёЁ]/.test(entry.note)) ||
+      (entry.product_id !== null &&
+        /[а-яА-ЯёЁ]/.test(productsById.get(entry.product_id)?.name ?? ""));
+    if (!entryRussian) await api(`objects/meal_plan/${entry.id}`, "DELETE");
+  }
+  const sectionsFresh = await api("objects/meal_plan_sections");
+  for (const section of sectionsFresh) {
+    if (section.id === -1 || section.name === null) continue;
+    if (/[а-яА-ЯёЁ]/.test(section.name)) continue;
+    await api(`objects/meal_plan_sections/${section.id}`, "DELETE");
+  }
+
+  // Записи недели (понедельник текущей недели + смещения).
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const weekDay = (offset) => {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const PLAN = [
+    { day: 0, section: "Завтрак", recipe: "Сэндвич с сыром", servings: 2 },
+    { day: 1, section: "Обед", recipe: "Курица с гречкой", servings: 4 },
+    { day: 2, section: "Ужин", recipe: "Паста с сыром", servings: 3, done: true },
+    { day: 3, section: "Обед", recipe: "Рис с овощами", servings: 4 },
+    { day: 4, section: "Завтрак", recipe: "Сэндвич с сыром", servings: 2 },
+    { day: 5, section: "Ужин", recipe: "Паста с сыром", servings: 3 },
+    { day: 6, section: "Обед", recipe: "Курица с гречкой", servings: 4 },
+    { day: 6, section: "Ужин", note: "Гости — купить пирожные и чай" },
+  ];
+  const mealPlanFresh = await api("objects/meal_plan");
+  let plannedEntries = 0;
+  for (const item of PLAN) {
+    const day = weekDay(item.day);
+    const recipeId = item.recipe !== undefined ? recipeIdByName.get(item.recipe) : undefined;
+    const exists = mealPlanFresh.some((entry) => {
+      if (entry.day !== day || entry.section_id !== sectionIds[item.section]) return false;
+      if (recipeId !== undefined) return entry.recipe_id === recipeId;
+      return entry.note !== null && item.note !== undefined && entry.note === item.note;
+    });
+    if (exists) continue;
+    await api("objects/meal_plan", "POST", {
+      day,
+      type: recipeId !== undefined ? "recipe" : "note",
+      ...(recipeId !== undefined
+        ? { recipe_id: recipeId, recipe_servings: item.servings ?? 1 }
+        : { note: item.note }),
+      section_id: sectionIds[item.section],
+      ...(item.done ? { done: 1 } : {}),
+    });
+    plannedEntries += 1;
+  }
+  console.log(`План питания: секции ${SECTION_NAMES.length}, записей добавлено ${plannedEntries}`);
 
   console.log("Готово. Откройте приложение — данные на русском.");
 }

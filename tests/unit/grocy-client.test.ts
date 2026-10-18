@@ -83,4 +83,19 @@ describe("grocyRequest", () => {
     expect(error).toBeInstanceOf(GrocyApiError);
     expect((error as GrocyApiError).code).toBe("network");
   });
+
+  it("coerces string created_object_id (Grocy serializes ids as JSON strings, verified live)", async () => {
+    server.use(
+      http.post(`${ORIGIN}/api/grocy/objects/recipes_pos`, () =>
+        HttpResponse.json({ created_object_id: "46" }),
+      ),
+    );
+    const created = await grocyRequest(
+      ["objects", "recipes_pos"],
+      z.object({ created_object_id: z.coerce.number().int().positive() }),
+      { method: "POST", body: { recipe_id: 1, product_id: 2, amount: 1, qu_id: 3 } },
+    );
+    expect(created.created_object_id).toBe(46);
+    expect(Number.isInteger(created.created_object_id)).toBe(true);
+  });
 });

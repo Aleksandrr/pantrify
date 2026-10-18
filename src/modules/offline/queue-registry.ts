@@ -10,8 +10,10 @@ import {
   inventoryStock,
   openStock,
   transferStock,
+  updateObject,
   updateShoppingListItem,
 } from "@/lib/grocy";
+import { consumeRecipe } from "@/lib/grocy/endpoints/recipes";
 import { resolveShoppingRow } from "@/modules/shopping/shopping-logic";
 import type { QueueOp } from "./queue-types";
 
@@ -87,6 +89,12 @@ export async function executeQueueOp(op: QueueOp): Promise<void> {
     case "shopping.addMissing":
       await addMissingProductsToShoppingList({ list_id: op.listId });
       return;
+    case "recipe.consume": {
+      // Grocy consumes per the recipe's desired_servings, so scale first.
+      await updateObject("recipes", op.recipeId, { desired_servings: op.servings });
+      await consumeRecipe(op.recipeId);
+      return;
+    }
   }
 }
 

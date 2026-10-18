@@ -24,7 +24,7 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | Клиент API | `src/lib/grocy/endpoints/*` | 87 типизированных операций над `/api/grocy/*`, zod-схемы (`src/lib/grocy/schemas/*`) |
 | Серверное состояние | TanStack Query v5 | Кэш, инвалидация; фабрика дефолтов `src/lib/query-client.ts` (мутации `networkMode: "offlineFirst"` — обязаны доходить до mutationFn при офлайне, решает очередь) |
 | App shell | `src/components/app-shell/*` | Сворачиваемый сайдбар (256px ↔ rail 56px, localStorage), таббар+шестерёнка настроек на мобайле, шапка, переключатель вьюх |
-| Вьюхи-модули | `src/modules/*` | stock, shopping, scanner, master-data, settings (вкл. секцию подключения), offline — вертикальные срезы |
+| Вьюхи-модули | `src/modules/*` | stock, shopping, recipes, scanner, master-data, settings (вкл. секцию подключения), offline — вертикальные срезы |
 | Акцентные палитры | `src/lib/accent.ts`, `globals.css`, `use-accent-switch` | 7 пресетов через `[data-accent]` на `<html>`; cookie `kladovaya-accent` читается в SSR (без FOUC); семантика success/warning/destructive не зависит от акцента |
 | Офлайн-очередь | `src/modules/offline/*` | IndexedDB-очередь мутаций, FIFO-синхронизация, оптимистичные патчи кэша, контроллер автосинхронизации |
 | i18n | `src/i18n/*` | next-intl, словари ru/en, локаль в cookie |
@@ -46,6 +46,32 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 - Управление списками-«покупками» (создание/переименование/удаление) —
   онлайн-без-очереди, как остальные мастер-данные (метаданные, а не поток
   данных); позиции списков по-прежнему идут через офлайн-шов.
+
+## Рецепты и план питания (0.5.0)
+
+Слой `src/lib/grocy/endpoints/recipes.ts` + `src/modules/recipes/*`:
+
+- **Вьюха** — вкладки «Рецепты»/«План питания»; карточка рецепта — отдельная
+  вьюха `?view=recipe&id=N` (паттерн product-detail).
+- **Каталог**: `/objects/recipes` фильтруется по `type === "normal"` (внутренние
+  mealplan-рецепты Grocy с отрицательными id отбрасываются), статус наличия —
+  серверный `/recipes/fulfillment`; сортировка: выполненные → меньше
+  недостающих → выше due_score (готовка «спасает» истекающее) → имя.
+- **Наличие по ингредиентам** — клиентский расчёт `recipes-logic.ts`
+  (зеркалит SQL-представление `recipes_pos_resolved`: масштабирование по
+  desired_servings, конверсии единиц, вкусовые позиции, missing-семантика).
+- **«Приготовить»** — через офлайн-шов: op `recipe.consume` (исполнитель
+  сначала PUT desired_servings, затем POST consume); подтверждение со
+  списком списываемого (min(остаток, нужно) — семантика Grocy).
+- **«Недостающее — в покупки»** — клиентский расчёт минус уже-в-списке,
+  далее поэлементно через офлайн-шов `shopping.add` в ВЫБРАННЫЙ список
+  (Grocy-эндпоинт add-not-fulfilled пишет только в дефолтный список 1 —
+  см. gotchas №15; слияние с существующими строками — как у executor'а).
+- **CRUD рецептов/позиций и план питания** — онлайн-без-очереди
+  (метаданные, паттерн справочников); grid неделя × приём пищи,
+  done-переключение записей.
+- **Картинки** — `/api/files/{group}/{base64(name)}?force_serve_as=picture`
+  (хелпер `grocyPictureUrl`, productpictures/recipepictures).
 
 ## Ключевые решения
 

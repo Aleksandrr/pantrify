@@ -135,5 +135,9 @@ export function applyOptimisticOp(qc: QueryClient, op: QueueOp): void {
     case "shopping.addMissing":
       // Unknown set of rows until the post-sync refetch — no patch.
       return;
+    case "recipe.consume":
+      // Per-ingredient amounts are resolved server-side — no stock patch,
+      // the post-sync invalidation refetches the truth.
+      return;
   }
 }

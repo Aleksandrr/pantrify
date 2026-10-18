@@ -77,7 +77,8 @@ function queueOpLabelKey(
   | "opShoppingRemove"
   | "opShoppingSetAmount"
   | "opShoppingClearDone"
-  | "opShoppingAddMissing" {
+  | "opShoppingAddMissing"
+  | "opRecipeConsume" {
   switch (kind) {
     case "stock.add":
       return "opStockAdd";
@@ -101,5 +102,7 @@ function queueOpLabelKey(
       return "opShoppingClearDone";
     case "shopping.addMissing":
       return "opShoppingAddMissing";
+    case "recipe.consume":
+      return "opRecipeConsume";
   }
 }

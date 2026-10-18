@@ -77,6 +77,12 @@ export const queueOpSchema = z.discriminatedUnion("kind", [
     kind: z.literal("shopping.addMissing"),
     listId: z.number().int().positive(),
   }),
+  z.object({
+    kind: z.literal("recipe.consume"),
+    recipeId: z.number().int().positive(),
+    /** Grocy consumes based on desired_servings — sync it before consuming when set. */
+    servings: z.number().positive(),
+  }),
 ]);
 
 export type QueueOp = z.infer<typeof queueOpSchema>;

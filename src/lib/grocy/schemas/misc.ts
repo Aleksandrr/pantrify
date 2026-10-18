@@ -140,20 +140,6 @@ export const batterySchema = z.object({
 
 export type Battery = z.infer<typeof batterySchema>;
 
-export const recipeSchema = z.object({
-  id: idSchema,
-  name: z.string(),
-  description: nullableString,
-  product_id: nullableNumber,
-  type: nullableString,
-  servings: z.number(),
-  not_check_shoppinglist: z.union([z.number(), z.boolean(), z.null()]).optional(),
-  row_created_timestamp: dateTimeSchema,
-  userfields: z.record(z.string(), z.unknown()).nullable(),
-});
-
-export type Recipe = z.infer<typeof recipeSchema>;
-
 /** Minimal validation for unknown generic entities: must look like a Grocy object row. */
 export const genericEntityRowSchema = z.object({
   id: z.union([idSchema, z.string()]),

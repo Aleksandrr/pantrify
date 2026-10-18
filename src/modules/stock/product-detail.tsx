@@ -12,6 +12,7 @@ import { DueBadge, ValueText } from "./stock-ui";
 import { isNeverDue } from "@/lib/stock-logic";
 import { formatAmount, formatPrice, formatShortDate } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
+import { grocyPictureUrl } from "@/lib/grocy/file-url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -156,7 +157,7 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
       <div className="flex items-start gap-4">
         {p.picture_file_name !== null && p.picture_file_name.length > 0 && (
           <img
-            src={`/api/grocy/files/productpictures/${encodeURIComponent(p.picture_file_name)}`}
+            src={grocyPictureUrl("productpictures", p.picture_file_name, 400)}
             alt={p.name}
             className="size-20 shrink-0 rounded-xl border object-cover"
             onError={(event) => {
