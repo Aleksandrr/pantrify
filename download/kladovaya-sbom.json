@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:70cce809-c2b9-4902-84e2-82351a61f9a2",
+  "serialNumber": "urn:uuid:529a794d-196f-48db-9261-8a70166fb3a1",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-17T16:44:19.614Z",
+    "timestamp": "2026-10-18T03:15:43.212Z",
     "component": {
       "type": "application",
       "name": "Pantrify",
