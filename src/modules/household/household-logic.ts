@@ -298,6 +298,7 @@ export interface ChoreFormValues {
   consumeProduct: boolean;
   productId: string;
   productAmount: number;
+  userfieldValues: Record<string, string> | null;
 }
 
 export function choreObjectToForm(chore: ChoreObject): ChoreFormValues {
@@ -316,6 +317,7 @@ export function choreObjectToForm(chore: ChoreObject): ChoreFormValues {
     consumeProduct: chore.consume_product_on_execution,
     productId: chore.product_id !== null ? String(chore.product_id) : "none",
     productAmount: chore.product_amount ?? 1,
+    userfieldValues: null,
   };
 }
 
@@ -363,6 +365,7 @@ export interface BatteryFormValues {
   usedIn: string;
   chargeIntervalDays: number;
   active: boolean;
+  userfieldValues: Record<string, string> | null;
 }
 
 export function batteryObjectToForm(battery: BatteryObject): BatteryFormValues {
@@ -373,6 +376,7 @@ export function batteryObjectToForm(battery: BatteryObject): BatteryFormValues {
     usedIn: battery.used_in ?? "",
     chargeIntervalDays: battery.charge_interval_days,
     active: battery.active,
+    userfieldValues: null,
   };
 }
 

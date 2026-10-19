@@ -21,6 +21,7 @@ import {
   updateObject,
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
+import { pictureColumnValue, syncPictureFile, type PictureChange } from "@/lib/grocy/pictures";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { useQueuedMutationRun } from "@/modules/offline/use-offline-queue";
 import type { MissingAmount } from "./recipes-logic";
@@ -163,11 +164,19 @@ export function useCreateRecipe() {
   const base = useRecipeMutationBase();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { recipe: RecipeCreate; positions: RecipePosCreate[] }) => {
-      const created = await createObject("recipes", vars.recipe);
+    mutationFn: async (vars: {
+      recipe: RecipeCreate;
+      positions: RecipePosCreate[];
+      picture?: PictureChange;
+    }) => {
+      const picture = vars.picture ?? { mode: "keep" as const };
+      const columnValue = pictureColumnValue(picture);
+      const body = columnValue !== undefined ? { ...vars.recipe, picture_file_name: columnValue } : vars.recipe;
+      const created = await createObject("recipes", body);
       for (const pos of vars.positions) {
         await createObject("recipes_pos", { ...pos, recipe_id: created.created_object_id });
       }
+      await syncPictureFile("recipepictures", picture);
       return created.created_object_id;
     },
     onSuccess: () => {
@@ -181,8 +190,13 @@ export function useCreateRecipe() {
 export function useUpdateRecipe() {
   const base = useRecipeMutationBase();
   return useMutation({
-    mutationFn: (vars: { recipeId: number; recipe: RecipeUpdate }) =>
-      updateObject("recipes", vars.recipeId, vars.recipe),
+    mutationFn: async (vars: { recipeId: number; recipe: RecipeUpdate; picture?: PictureChange }) => {
+      const picture = vars.picture ?? { mode: "keep" as const };
+      const columnValue = pictureColumnValue(picture);
+      const body = columnValue !== undefined ? { ...vars.recipe, picture_file_name: columnValue } : vars.recipe;
+      await updateObject("recipes", vars.recipeId, body);
+      await syncPictureFile("recipepictures", picture);
+    },
     onSuccess: () => base.invalidateRecipeMeta(),
     onError: base.onError,
   });

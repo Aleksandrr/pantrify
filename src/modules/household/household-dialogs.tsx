@@ -29,6 +29,8 @@ import type {
 } from "@/lib/grocy/schemas/household";
 import type { User } from "@/lib/grocy/schemas/misc";
 import { useProducts } from "@/modules/stock/use-stock";
+import { useEntityUserfieldValues, useEntityUserfields } from "@/modules/master-data/use-custom-data";
+import { UserfieldSection } from "@/modules/master-data/userfield-controls";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -133,6 +135,8 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
   const save = useSaveChore();
   const { data: products } = useProducts();
   const weekdayNames = useWeekdayNames();
+  const { data: userfields } = useEntityUserfields("chores");
+  const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("chores", chore?.userfields);
 
   const form = useForm<ChoreForm>({
     resolver: zodResolver(choreFormSchema),
@@ -174,6 +178,7 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
       consumeProduct: values.consumeProduct,
       productId: values.productId,
       productAmount: values.productAmount,
+      userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -453,6 +458,14 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
               <p className="text-xs text-muted-foreground">{t("consumeProductHint")}</p>
             </div>
 
+            <UserfieldSection
+              fields={userfields ?? []}
+              values={userfieldValues}
+              onChange={setUserfieldValue}
+              disabled={save.isPending}
+              label={t("userfieldsLabel")}
+            />
+
             <SaveRow busy={save.isPending} error={save.error} onCancel={onClose} />
           </form>
         </Form>
@@ -476,6 +489,8 @@ export function BatteryFormDialog({ battery, onClose }: { battery: BatteryObject
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const save = useSaveBattery();
+  const { data: userfields } = useEntityUserfields("batteries");
+  const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("batteries", battery?.userfields);
 
   const form = useForm<BatteryForm>({
     resolver: zodResolver(batteryFormSchema),
@@ -496,6 +511,7 @@ export function BatteryFormDialog({ battery, onClose }: { battery: BatteryObject
       usedIn: values.usedIn.trim(),
       chargeIntervalDays: values.chargeIntervalDays,
       active: values.active,
+      userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -580,6 +596,13 @@ export function BatteryFormDialog({ battery, onClose }: { battery: BatteryObject
                 </FormItem>
               )}
             />
+            <UserfieldSection
+              fields={userfields ?? []}
+              values={userfieldValues}
+              onChange={setUserfieldValue}
+              disabled={save.isPending}
+              label={t("userfieldsLabel")}
+            />
             <SaveRow busy={save.isPending} error={save.error} onCancel={onClose} />
           </form>
         </Form>
@@ -600,6 +623,8 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const save = useSaveEquipment();
+  const { data: userfields } = useEntityUserfields("equipment");
+  const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("equipment", equipment?.userfields);
 
   const form = useForm<EquipmentForm>({
     resolver: zodResolver(equipmentFormSchema),
@@ -614,6 +639,7 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
       id: equipment?.id ?? null,
       name: values.name.trim(),
       description: values.description,
+      userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -653,6 +679,13 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
                 </FormItem>
               )}
             />
+            <UserfieldSection
+              fields={userfields ?? []}
+              values={userfieldValues}
+              onChange={setUserfieldValue}
+              disabled={save.isPending}
+              label={t("userfieldsLabel")}
+            />
             <SaveRow busy={save.isPending} error={save.error} onCancel={onClose} />
           </form>
         </Form>
@@ -686,6 +719,8 @@ export function TaskFormDialog({
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const save = useSaveTask();
+  const { data: userfields } = useEntityUserfields("tasks");
+  const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("tasks", task?.userfields);
 
   const form = useForm<TaskForm>({
     resolver: zodResolver(taskFormSchema),
@@ -710,6 +745,7 @@ export function TaskFormDialog({
       dueDate: values.dueDate,
       categoryId: values.categoryId,
       assignedToUserId: values.assignedToUserId,
+      userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -810,6 +846,13 @@ export function TaskFormDialog({
                   </FormControl>
                 </FormItem>
               )}
+            />
+            <UserfieldSection
+              fields={userfields ?? []}
+              values={userfieldValues}
+              onChange={setUserfieldValue}
+              disabled={save.isPending}
+              label={t("userfieldsLabel")}
             />
             <SaveRow busy={save.isPending} error={save.error} onCancel={onClose} />
           </form>

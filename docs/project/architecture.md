@@ -115,6 +115,35 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
   через BFF-прокси (хелпер `grocyFileUrl`, без force_serve_as: PDF
   открывается инлайн).
 
+## Календарь, свои поля быта, картинки (0.8.0)
+
+`src/modules/calendar/*` + расширения household/master-data:
+
+- **Календарь** — пятая вкладка «Дома»; чистая логика
+  `calendar-logic.ts` (зеркало `CalendarService::GetEvents`, gotchas №30:
+  5 источников, sentinel 2999 и shadow-рецепты отбрасываются) и вьюха
+  `calendar-view.tsx` (месячная сетка md+ / агенда mobile, день-диалог,
+  чипы-фильтры со счётчиками месяца, iCal-экспорт и sharing-link —
+  онлайн-only с тостом). Данные — СУЩЕСТВУЮЩИЕ запросы (stock, tasks,
+  chores+objects, batteries, meal plan, recipes) — отдельного
+  /calendar-эндпоинта в API нет, агрегация клиентская.
+- **Навигация из событий** — view-router расширена `?tab=` (deep-link
+  плана питания); фокус-диалоги дел/батареек — производное состояние
+  `detail ?? focusRow` (без effect-setState), закрытие сбрасывает фокус
+  колбэком родителя.
+- **Свои поля быта** — `UserfieldSection`/`UserfieldControl` переиспользованы
+  из master-data; хук `useEntityUserfieldValues` (бэка-филл при позднем
+  прибытии определений — фикс тихого затирания значений, gotchas №32);
+  сохранение — `PUT /userfields/{chores,tasks,batteries,equipment}/{id}`
+  после записи строки (как у товаров). Read-only показ — `UserfieldFacts`
+  (батарейки: значения только из `/objects/batteries`, №31).
+- **Картинки** — `src/lib/grocy/pictures.ts` (имя
+  `RandomString()+CleanFileName`, семантика productform.js, №31) +
+  `PictureField` в обеих формах (товар, рецепт): превью, выбор файла —
+  ничего не грузится до сохранения строки; после — `putFile` и удаление
+  старого файла (ошибки удаления проглатываются). Сид загружает
+  детерминированные имена через DELETE+PUT (замена идемпотентна).
+
 ## Ключевые решения
 
 - **BFF вместо прямых вызовов**: API-ключ не попадает в JS-контекст (OWASP A04), нет зависимости от CORS целевого инстанса, единая точка валидации и логирования.

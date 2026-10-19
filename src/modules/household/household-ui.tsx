@@ -5,6 +5,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { formatRelativeDays, formatShortDate } from "@/lib/format";
 import { daysUntil } from "@/lib/stock-logic";
+import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { useEntityUserfields } from "@/modules/master-data/use-custom-data";
+import type { Userfield } from "@/lib/grocy/schemas/custom";
 import {
   type ScheduleStatus,
   type TaskDueStatus,
@@ -155,5 +158,39 @@ export function TaskDueBadge({ status, dueDate }: { status: TaskDueStatus; dueDa
       <CalendarClock className="size-3.5" aria-hidden />
       {formatShortDate(dueDate?.slice(0, 10) ?? "", locale)}
     </span>
+  );
+}
+
+/** Read-only custom field values for detail dialogs (chore / battery /
+ *  equipment): hidden when the entity has no fields or no filled values. */
+export function UserfieldFacts({
+  entityKey,
+  values,
+}: {
+  entityKey: "chores" | "batteries" | "equipment" | "tasks";
+  values: Record<string, unknown> | null | undefined;
+}) {
+  const tCommon = useTranslations("common");
+  const { data: userfields } = useEntityUserfields(entityKey);
+  const rows = (userfields ?? [])
+    .map((field: Userfield) => {
+      const raw = values?.[field.name];
+      if (field.type === "checkbox") {
+        return { field, value: raw === "1" || raw === 1 ? tCommon("yes") : "" };
+      }
+      const value = typeof raw === "string" ? formatUserfieldValue(field, raw) : "";
+      return { field, value };
+    })
+    .filter((row) => row.value.length > 0);
+  if (rows.length === 0) return null;
+  return (
+    <dl className="space-y-1 text-sm">
+      {rows.map(({ field, value }) => (
+        <div key={field.id} className="flex gap-2">
+          <dt className="shrink-0 text-muted-foreground">{field.caption}:</dt>
+          <dd className="min-w-0 font-medium">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

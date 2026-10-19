@@ -2,10 +2,10 @@
 
 import { Undo2, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
-import { ScheduleBadge } from "./household-ui";
+import { useMemo, useState } from "react";
+import { ScheduleBadge, UserfieldFacts } from "./household-ui";
 import { scheduleStatus } from "./household-logic";
-import { useBatteryChargeCycles, useBatteryDetail, useChargeBattery, useUndoBatteryChargeCycle } from "./use-household";
+import { useBatteryChargeCycles, useBatteryDetail, useBatteryObjects, useChargeBattery, useUndoBatteryChargeCycle } from "./use-household";
 import { RichText } from "./rich-text";
 import type { BatteryCurrent, BatteryObject } from "@/lib/grocy/schemas/household";
 import { formatDateTime } from "@/lib/format";
@@ -32,6 +32,11 @@ export function BatteryDetailDialog({
   const online = useOnlineStatus();
   const { data: detail, isLoading: detailLoading } = useBatteryDetail(battery.battery_id);
   const { data: cycles, isLoading: cyclesLoading } = useBatteryChargeCycles(battery.battery_id);
+  const { data: batteryObjects } = useBatteryObjects();
+  const batteryRow = useMemo(
+    () => (batteryObjects ?? []).find((row) => row.id === battery.battery_id) ?? null,
+    [batteryObjects, battery.battery_id],
+  );
   const charge = useChargeBattery();
   const undoCycle = useUndoBatteryChargeCycle();
 
@@ -77,6 +82,8 @@ export function BatteryDetailDialog({
             )}
             <RichText value={battery.battery.description} className="pt-1" />
           </div>
+
+          {batteryRow !== null && <UserfieldFacts entityKey="batteries" values={batteryRow.userfields} />}
 
           <div className="space-y-2 rounded-lg border border-dashed p-3">
             {customMode ? (

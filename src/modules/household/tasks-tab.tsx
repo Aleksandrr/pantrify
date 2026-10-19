@@ -85,7 +85,7 @@ export function TasksTab() {
     if (name.length === 0) return;
     setQuickName("");
     save.mutate(
-      { id: null, name, description: "", dueDate: "", categoryId: "none", assignedToUserId: "none" },
+      { id: null, name, description: "", dueDate: "", categoryId: "none", assignedToUserId: "none", userfieldValues: null },
       {
         onError: () => setQuickName(name),
       },

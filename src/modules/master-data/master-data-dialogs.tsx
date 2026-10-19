@@ -14,8 +14,10 @@ import {
   useSaveProduct,
   useSaveSimpleEntity,
 } from "./use-master-data";
-import { useEntityUserfields } from "./use-custom-data";
-import { UserfieldControl, userfieldInitialValue } from "./userfield-controls";
+import { useEntityUserfieldValues, useEntityUserfields } from "./use-custom-data";
+import { UserfieldSection } from "./userfield-controls";
+import { PictureField } from "./picture-field";
+import type { PictureChange } from "@/lib/grocy/pictures";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -217,14 +219,8 @@ export function ProductFormDialog({
   const tDialogs = useTranslations("dialogs");
   const save = useSaveProduct(conversions);
   const { data: userfields } = useEntityUserfields("products");
-  const [userfieldValues, setUserfieldValues] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    for (const field of userfields ?? []) {
-      const current = product?.userfields?.[field.name];
-      initial[field.name] = userfieldInitialValue(field, typeof current === "string" ? current : undefined);
-    }
-    return initial;
-  });
+  const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("products", product?.userfields);
+  const [picture, setPicture] = useState<PictureChange>({ mode: "keep" });
 
   const form = useForm<ProductForm>({
     resolver: zodResolver(productFormSchema),
@@ -250,6 +246,7 @@ export function ProductFormDialog({
   const quStock = form.watch("quIdStock");
   const quPurchase = form.watch("quIdPurchase");
   const conversionNeeded = quStock !== quPurchase;
+  const productName = form.watch("name");
 
   const quFactorLabel = useMemo(() => t("fieldQuFactor"), [t]);
 
@@ -267,6 +264,7 @@ export function ProductFormDialog({
       defaultBestBeforeDays: values.defaultBestBeforeDays,
       calories: values.calories.trim(),
       userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
+      picture,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -493,23 +491,22 @@ export function ProductFormDialog({
               />
             </div>
             {(userfields ?? []).length > 0 && (
-              <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("productUserfields")}
-                </p>
-                {(userfields ?? []).map((field) => (
-                  <div key={field.id} className="space-y-1.5">
-                    <Label htmlFor={`pf-uf-${field.name}`}>{field.caption}</Label>
-                    <UserfieldControl
-                      field={field}
-                      value={userfieldValues[field.name] ?? ""}
-                      onChange={(value) => setUserfieldValues((prev) => ({ ...prev, [field.name]: value }))}
-                      disabled={save.isPending}
-                    />
-                  </div>
-                ))}
-              </div>
+              <UserfieldSection
+                fields={userfields ?? []}
+                values={userfieldValues}
+                onChange={setUserfieldValue}
+                disabled={save.isPending}
+                label={t("productUserfields")}
+              />
             )}
+            <PictureField
+              group="productpictures"
+              currentFileName={product?.picture_file_name ?? null}
+              change={picture}
+              onPick={setPicture}
+              disabled={save.isPending}
+              alt={productName}
+            />
             {save.isError && (
               <p className="text-sm text-destructive" role="alert">
                 {save.error instanceof Error ? save.error.message : tCommon("error")}

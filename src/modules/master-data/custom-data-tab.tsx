@@ -15,12 +15,9 @@ import {
   useUserobjectRows,
 } from "./use-custom-data";
 import { useEntityUserfields } from "./use-custom-data";
-import { UserfieldControl, userfieldInitialValue, userfieldTypeLabels } from "./userfield-controls";
+import { UserfieldControl, formatUserfieldValue, userfieldInitialValue, userfieldTypeLabels } from "./userfield-controls";
 import {
   USERFIELD_TYPES,
-  parseFileValue,
-  parseLinkValue,
-  splitChecklistValue,
   userentityFieldKey,
   type Userentity,
   type Userfield,
@@ -64,24 +61,8 @@ function slugValid(value: string): boolean {
   return /^[a-z][a-z0-9-]*$/.test(value);
 }
 
-/** Compact value rendering for the record list (design.md §10): checklist
- *  shows its selection, link-with-title its title, file/image the name. */
-function formatUserfieldValue(field: Userfield, value: string): string {
-  if (value.length === 0) return "";
-  switch (field.type) {
-    case "preset-checklist":
-      return splitChecklistValue(value).join(", ");
-    case "link-with-title": {
-      const link = parseLinkValue(value);
-      return link.title.length > 0 ? link.title : link.link;
-    }
-    case "file":
-    case "image":
-      return parseFileValue(value)?.displayName ?? "";
-    default:
-      return value;
-  }
-}
+// Compact value rendering (design.md §10) lives in userfield-controls.tsx
+// (formatUserfieldValue) — shared with the household detail dialogs.
 
 function UserentityDialog({
   entity,

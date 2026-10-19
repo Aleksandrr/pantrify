@@ -12,6 +12,8 @@ import { useCreateRecipe, useSaveRecipePositions, useUpdateRecipe } from "./use-
 import { useQuantityUnits } from "@/modules/stock/use-stock";
 import { useProducts } from "@/modules/stock/use-stock";
 import { ProductPicker } from "@/modules/shopping/product-picker";
+import { PictureField } from "@/modules/master-data/picture-field";
+import type { PictureChange } from "@/lib/grocy/pictures";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -75,6 +77,7 @@ export function RecipeFormDialog({
     })),
   );
   const [positionError, setPositionError] = useState<string | null>(null);
+  const [picture, setPicture] = useState<PictureChange>({ mode: "keep" });
 
   const productById = useMemo(() => new Map((products ?? []).map((p) => [p.id, p])), [products]);
   const unitName = (unitId: number | null): string => {
@@ -122,12 +125,12 @@ export function RecipeFormDialog({
     }));
     if (recipe === null) {
       createMutation.mutate(
-        { recipe: body, positions: positionBodies },
+        { recipe: body, positions: positionBodies, picture },
         { onSuccess: onClose, onError: () => undefined },
       );
     } else {
       updateMutation.mutate(
-        { recipeId: recipe.id, recipe: body },
+        { recipeId: recipe.id, recipe: body, picture },
         {
           onSuccess: () => {
             savePositions.mutate(
@@ -195,6 +198,14 @@ export function RecipeFormDialog({
                   <FormMessage />
                 </FormItem>
               )}
+            />
+            <PictureField
+              group="recipepictures"
+              currentFileName={recipe?.picture_file_name ?? null}
+              change={picture}
+              onPick={setPicture}
+              disabled={busy}
+              alt={recipe?.name ?? t("create")}
             />
 
             <div className="space-y-2">

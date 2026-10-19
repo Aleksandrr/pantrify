@@ -277,7 +277,7 @@ function AppShellInner() {
   const tMaster = useTranslations("masterData");
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
-  const { view, productId, navigate } = useViewRouter();
+  const { view, productId, tab, navigate } = useViewRouter();
 
   // Collapsible sidebar (desktop): 256px <-> 56px icon rail (docs/project/design.md §4).
   const [rail, toggleSidebar] = useSidebarRail();
@@ -371,8 +371,16 @@ function AppShellInner() {
                 <ViewFallback />
               ))}
             {view === "shopping" && <ShoppingView />}
-            {view === "recipes" && <RecipesView onOpenRecipe={(id) => navigate("recipe", id)} />}
-            {view === "household" && <HouseholdView />}
+            {view === "recipes" && (
+              <RecipesView onOpenRecipe={(id) => navigate("recipe", id)} initialTab={tab === "mealPlan" ? "mealPlan" : "recipes"} />
+            )}
+            {view === "household" && (
+              <HouseholdView
+                onOpenProduct={(id) => navigate("product", id)}
+                onOpenRecipe={(id) => navigate("recipe", id)}
+                onOpenMealPlan={() => navigate("recipes", undefined, "mealPlan")}
+              />
+            )}
             {view === "recipe" &&
               (productId !== null ? (
                 <RecipeDetail

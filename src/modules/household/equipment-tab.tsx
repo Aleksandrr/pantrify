@@ -4,6 +4,7 @@ import { Pencil, Plus, Search, Trash2, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { EquipmentFormDialog } from "./household-dialogs";
+import { UserfieldFacts } from "./household-ui";
 import { useDeleteEquipment, useEquipment } from "./use-household";
 import { grocyFileUrl } from "@/lib/grocy/file-url";
 import type { Equipment } from "@/lib/grocy/schemas/household";
@@ -45,6 +46,7 @@ function EquipmentDetailDialog({ item, onClose, onEdit }: { item: Equipment; onC
         </DialogHeader>
         <div className="space-y-4">
           <RichText value={item.description} />
+          <UserfieldFacts entityKey="equipment" values={item.userfields} />
           {manualUrl !== null ? (
             <Button asChild variant="outline" size="sm">
               <a href={manualUrl} target="_blank" rel="noopener noreferrer">

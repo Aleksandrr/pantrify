@@ -3,7 +3,7 @@
 import { Check, SkipForward, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { PeriodLabel, ScheduleBadge } from "./household-ui";
+import { PeriodLabel, ScheduleBadge, UserfieldFacts } from "./household-ui";
 import {
   formatAverageHours,
   scheduleStatus,
@@ -123,6 +123,8 @@ export function ChoreDetailDialog({
             )}
             {object?.description !== null && object !== null && <RichText value={object.description} className="pt-1" />}
           </div>
+
+          {object !== null && <UserfieldFacts entityKey="chores" values={object.userfields} />}
 
           <div className="space-y-2 rounded-lg border border-dashed p-3">
             {customMode ? (

@@ -28,7 +28,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ListChecks, CalendarClock, AlertTriangle } from "lucide-react";
 
 /** Chores tab: urgent-first overview with one-tap tracking (plans/005). */
-export function ChoresTab() {
+export function ChoresTab({
+  focusChoreId = null,
+  onFocusHandled,
+}: {
+  /** Open this chore's detail dialog once data arrives (calendar navigation). */
+  focusChoreId?: number | null;
+  onFocusHandled?: () => void;
+}) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const locale = useLocale();
@@ -43,6 +50,16 @@ export function ChoresTab() {
   const [detail, setDetail] = useState<ChoreCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<ChoreObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  // Calendar deep link: the focused chore's dialog is DERIVED from the row
+  // list (no effect state) — it appears once data arrives and is dismissed
+  // by the same handlers that clear the explicit `detail`.
+  const focusRow =
+    focusChoreId !== null ? (chores ?? []).find((row) => row.chore_id === focusChoreId) ?? null : null;
+  const activeDetail = detail ?? focusRow;
+  const dismissFocus = (): void => {
+    if (focusRow !== null) onFocusHandled?.();
+  };
 
   const now = useMemo(() => new Date(), []);
   const objectById = useMemo(() => {
@@ -226,7 +243,20 @@ export function ChoresTab() {
         </ul>
       )}
 
-      {detail !== null && <ChoreDetailDialog chore={detail} onClose={() => setDetail(null)} onEdit={(object) => { setDetail(null); setFormTarget(object); }} />}
+      {activeDetail !== null && (
+        <ChoreDetailDialog
+          chore={activeDetail}
+          onClose={() => {
+            setDetail(null);
+            dismissFocus();
+          }}
+          onEdit={(object) => {
+            setDetail(null);
+            dismissFocus();
+            setFormTarget(object);
+          }}
+        />
+      )}
       {formTarget !== undefined && <ChoreFormDialog chore={formTarget} onClose={() => setFormTarget(undefined)} />}
       {deleteTarget !== null && (
         <DeleteConfirmDialog

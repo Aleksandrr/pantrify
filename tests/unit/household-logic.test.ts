@@ -418,6 +418,7 @@ describe("batteryObjectToForm / batteryFormToBody", () => {
       description: "",
       usedIn: "  ",
       chargeIntervalDays: 0,
+      userfieldValues: null,
       active: false,
     });
     expect(body.used_in).toBeNull();

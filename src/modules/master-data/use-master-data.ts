@@ -12,6 +12,7 @@ import {
   setUserfieldValues,
   updateObject,
 } from "@/lib/grocy/endpoints/objects";
+import { pictureColumnValue, syncPictureFile, type PictureChange } from "@/lib/grocy/pictures";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import {
@@ -62,6 +63,8 @@ export interface ProductFormValues {
   calories: string;
   /** Custom field values (design.md §8.7), keyed by field name. */
   userfieldValues: Record<string, string> | null;
+  /** Picture upload intent — the file is sent after the row is saved. */
+  picture: PictureChange;
 }
 
 function useMasterInvalidation() {
@@ -86,6 +89,8 @@ export function useSaveProduct(conversions: ConversionRow[]) {
       if (values.locationId !== "none") body.location_id = Number(values.locationId);
       if (values.productGroupId !== "none") body.product_group_id = Number(values.productGroupId);
       if (values.calories.length > 0) body.calories = Number(values.calories);
+      const picture = pictureColumnValue(values.picture);
+      if (picture !== undefined) body.picture_file_name = picture;
 
       let productId: number;
       if (values.id === null) {
@@ -122,6 +127,9 @@ export function useSaveProduct(conversions: ConversionRow[]) {
       if (values.userfieldValues !== null) {
         await setUserfieldValues("products", productId, values.userfieldValues);
       }
+
+      // Picture file AFTER the row is saved (Grocy order: row → UploadFile).
+      await syncPictureFile("productpictures", values.picture);
 
       return productId;
     },

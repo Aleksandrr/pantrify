@@ -19,7 +19,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, CalendarClock } from "lucide-react";
 
 /** Batteries tab: urgency-first overview with one-tap charging (plans/005). */
-export function BatteriesTab() {
+export function BatteriesTab({
+  focusBatteryId = null,
+  onFocusHandled,
+}: {
+  /** Open this battery's detail dialog once data arrives (calendar navigation). */
+  focusBatteryId?: number | null;
+  onFocusHandled?: () => void;
+}) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const { data: batteries, isLoading, isError, error, refetch } = useBatteriesCurrent();
@@ -30,6 +37,14 @@ export function BatteriesTab() {
   const [detail, setDetail] = useState<BatteryCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<BatteryObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  // Calendar deep link: derived from the row list (see ChoresTab).
+  const focusRow =
+    focusBatteryId !== null ? (batteries ?? []).find((row) => row.battery_id === focusBatteryId) ?? null : null;
+  const activeDetail = detail ?? focusRow;
+  const dismissFocus = (): void => {
+    if (focusRow !== null) onFocusHandled?.();
+  };
 
   const now = useMemo(() => new Date(), []);
   const needle = search.trim().toLowerCase();
@@ -183,12 +198,16 @@ export function BatteriesTab() {
         </ul>
       )}
 
-      {detail !== null && (
+      {activeDetail !== null && (
         <BatteryDetailDialog
-          battery={detail}
-          onClose={() => setDetail(null)}
+          battery={activeDetail}
+          onClose={() => {
+            setDetail(null);
+            dismissFocus();
+          }}
           onEdit={(battery) => {
             setDetail(null);
+            dismissFocus();
             setFormTarget(battery);
           }}
         />

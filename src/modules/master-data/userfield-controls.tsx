@@ -15,6 +15,7 @@ import {
   parseFileValue,
   parseLinkValue,
   splitChecklistValue,
+  userfieldInitialValue,
   userfieldOptions,
   type Userfield,
 } from "@/lib/grocy/schemas/custom";
@@ -38,12 +39,7 @@ import { cn } from "@/lib/utils";
 
 export type UserfieldValue = string;
 
-export function userfieldInitialValue(field: Userfield, current: string | undefined): string {
-  if (current !== undefined) return current;
-  if (field.type === "checkbox") return "0";
-  if (field.default_value !== null && field.default_value.length > 0) return field.default_value;
-  return "";
-}
+export { userfieldInitialValue };
 
 /** Human labels for the userfield type select (masterData message keys). */
 export const userfieldTypeLabels = {
@@ -652,4 +648,58 @@ export function UserfieldControl({
         />
       );
   }
+}
+
+/** Compact read-only rendering of a userfield value (detail dialogs): checklist
+ *  shows its selection, link-with-title its title, file/image the name. */
+export function formatUserfieldValue(field: Userfield, value: string): string {
+  if (value.length === 0) return "";
+  switch (field.type) {
+    case "preset-checklist":
+      return splitChecklistValue(value).join(", ");
+    case "link-with-title": {
+      const link = parseLinkValue(value);
+      return link.title.length > 0 ? link.title : link.link;
+    }
+    case "file":
+    case "image":
+      return parseFileValue(value)?.displayName ?? "";
+    default:
+      return value;
+  }
+}
+
+/** Framed "custom fields" block for edit forms (product/chore/battery/…):
+ *  one control per field, hidden entirely when the entity has none defined.
+ *  The controls carry their own aria-labels, so the visible caption is plain. */
+export function UserfieldSection({
+  fields,
+  values,
+  onChange,
+  disabled,
+  label,
+}: {
+  fields: Userfield[];
+  values: Record<string, string>;
+  onChange: (name: string, value: string) => void;
+  disabled?: boolean | undefined;
+  label: string;
+}) {
+  if (fields.length === 0) return null;
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      {fields.map((field) => (
+        <div key={field.id} className="space-y-1.5">
+          <p className="text-sm font-medium leading-none">{field.caption}</p>
+          <UserfieldControl
+            field={field}
+            value={values[field.name] ?? ""}
+            onChange={(value) => onChange(field.name, value)}
+            disabled={disabled}
+          />
+        </div>
+      ))}
+    </div>
+  );
 }

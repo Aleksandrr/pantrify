@@ -344,3 +344,57 @@ describe("EquipmentTab (integration, MSW)", () => {
     expect(link).toHaveAttribute("target", "_blank");
   });
 });
+
+describe("ChoresTab userfields (integration, MSW)", () => {
+  it("renders the custom fields block and saves values via /userfields/chores", async () => {
+    registerHouseholdHandlers();
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/userfields`, () =>
+        HttpResponse.json([
+          {
+            id: 9,
+            entity: "chores",
+            name: "zone",
+            caption: "Зона",
+            type: "preset-list",
+            config: "Кухня\nВанная\nГостиная",
+            default_value: null,
+            sort_number: 1,
+            input_required: 0,
+            row_created_timestamp: TS,
+            show_as_column_in_tables: 1,
+          },
+        ]),
+      ),
+      http.get(`${ORIGIN}/api/grocy/userfields/chores/1`, () => HttpResponse.json({ zone: "Кухня" })),
+    );
+    // The chore object carries its stored userfield values.
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/chores`, () =>
+        HttpResponse.json([{ ...choreObjectsFixture[0]!, userfields: { zone: "Кухня" } }]),
+      ),
+    );
+    const putUserfieldsBody = vi.fn();
+    const putChore = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(
+      http.put(`${ORIGIN}/api/grocy/userfields/chores/1`, async ({ request }) => {
+        putUserfieldsBody(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put(`${ORIGIN}/api/grocy/objects/chores/1`, putChore),
+    );
+
+    renderTab(<ChoresTab />);
+    await screen.findByText("Вынести мусор");
+
+    await userEvent.click(screen.getByRole("button", { name: /Изменить — Вынести мусор/i }));
+    // The stored zone arrives as the select's initial value.
+    const zone = await screen.findByRole("combobox", { name: "Зона" });
+    expect(zone).toHaveTextContent("Кухня");
+
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(putChore).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(putUserfieldsBody).toHaveBeenCalledTimes(1));
+    expect(putUserfieldsBody).toHaveBeenCalledWith({ zone: "Кухня" });
+  });
+});

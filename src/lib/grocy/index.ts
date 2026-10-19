@@ -19,3 +19,4 @@ export * from "./endpoints/tasks";
 export * from "./endpoints/batteries";
 export * from "./endpoints/users";
 export * from "./endpoints/files";
+export * from "./pictures";

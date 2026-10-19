@@ -20,6 +20,7 @@ import {
   getBatteries,
   getBattery,
   getBatteryChargeCycles,
+  getBatteryObjects,
   getChore,
   getChoreLog,
   getChoreObjects,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/grocy";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { grocyKeys } from "@/lib/grocy/query-keys";
+import { setUserfieldValues } from "@/lib/grocy";
 import { useQueuedMutationRun } from "@/modules/offline/use-offline-queue";
 import { dbNow, type BatteryFormValues, type ChoreFormValues, batteryFormToBody, choreFormToBody } from "./household-logic";
 
@@ -77,6 +79,11 @@ export function useTaskCategories() {
 
 export function useBatteriesCurrent() {
   return useQuery({ queryKey: grocyKeys.batteriesCurrent, queryFn: () => getBatteries(), staleTime: 30_000 });
+}
+
+/** Editable battery rows (/objects/batteries) — the only shape with userfields. */
+export function useBatteryObjects() {
+  return useQuery({ queryKey: grocyKeys.batteryObjects, queryFn: () => getBatteryObjects(), staleTime: 60_000 });
 }
 
 export function useEquipment() {
@@ -264,12 +271,17 @@ export function useSaveChore() {
   return useMutation({
     mutationFn: async (values: ChoreFormValues): Promise<number> => {
       const body = choreFormToBody(values);
+      let choreId = values.id;
       if (values.id === null) {
         const created = await createChore(body);
-        return created.created_object_id;
+        choreId = created.created_object_id;
+      } else {
+        await updateChore(values.id, body);
       }
-      await updateChore(values.id, body);
-      return values.id;
+      if (values.userfieldValues !== null && choreId !== null) {
+        await setUserfieldValues("chores", choreId, values.userfieldValues);
+      }
+      return choreId as number;
     },
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
@@ -292,12 +304,17 @@ export function useSaveBattery() {
   return useMutation({
     mutationFn: async (values: BatteryFormValues): Promise<number> => {
       const body = batteryFormToBody(values);
+      let batteryId = values.id;
       if (values.id === null) {
         const created = await createBattery(body);
-        return created.created_object_id;
+        batteryId = created.created_object_id;
+      } else {
+        await updateBattery(values.id, body);
       }
-      await updateBattery(values.id, body);
-      return values.id;
+      if (values.userfieldValues !== null && batteryId !== null) {
+        await setUserfieldValues("batteries", batteryId, values.userfieldValues);
+      }
+      return batteryId as number;
     },
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
@@ -318,6 +335,7 @@ export interface EquipmentFormValues {
   id: number | null;
   name: string;
   description: string;
+  userfieldValues: Record<string, string> | null;
 }
 
 export function useSaveEquipment() {
@@ -329,12 +347,17 @@ export function useSaveEquipment() {
         name: values.name,
         description: values.description.trim().length > 0 ? values.description : null,
       };
+      let equipmentId = values.id;
       if (values.id === null) {
         const created = await createEquipment(body);
-        return created.created_object_id;
+        equipmentId = created.created_object_id;
+      } else {
+        await updateEquipment(values.id, body);
       }
-      await updateEquipment(values.id, body);
-      return values.id;
+      if (values.userfieldValues !== null && equipmentId !== null) {
+        await setUserfieldValues("equipment", equipmentId, values.userfieldValues);
+      }
+      return equipmentId as number;
     },
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
@@ -358,6 +381,7 @@ export interface TaskFormValues {
   dueDate: string;
   categoryId: string;
   assignedToUserId: string;
+  userfieldValues: Record<string, string> | null;
 }
 
 export function useSaveTask() {
@@ -372,12 +396,17 @@ export function useSaveTask() {
         category_id: values.categoryId !== "none" ? Number(values.categoryId) : null,
         assigned_to_user_id: values.assignedToUserId !== "none" ? Number(values.assignedToUserId) : null,
       };
+      let taskId = values.id;
       if (values.id === null) {
         const created = await createTask(body);
-        return created.created_object_id;
+        taskId = created.created_object_id;
+      } else {
+        await updateTask(values.id, body);
       }
-      await updateTask(values.id, body);
-      return values.id;
+      if (values.userfieldValues !== null && taskId !== null) {
+        await setUserfieldValues("tasks", taskId, values.userfieldValues);
+      }
+      return taskId as number;
     },
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addUserfieldListValue,
@@ -21,7 +22,7 @@ import {
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { userentityFieldKey, type Userentity } from "@/lib/grocy/schemas/custom";
+import { userentityFieldKey, userfieldInitialValue, type Userentity } from "@/lib/grocy/schemas/custom";
 
 /**
  * Hooks for Grocy customization data (design.md §8.7): userfield
@@ -47,6 +48,51 @@ export function useUserfieldDefinitions() {
 export function useEntityUserfields(entityKey: string) {
   const { data, ...rest } = useUserfieldDefinitions();
   return { ...rest, data: (data ?? []).filter((field) => field.entity === entityKey) };
+}
+
+/**
+ * Editable userfield values for one entity row (product / chore / battery / …).
+ *
+ * Initial values come from the row's `userfields` object; when the field
+ * DEFINITIONS arrive after the form mounts (first-ever visit — query not
+ * cached yet), the values are back-filled by an effect. Without it the
+ * controls would render empty and a save would wipe existing values
+ * (latent data-loss bug found in the product form, fixed 0.8.0).
+ */
+export function useEntityUserfieldValues(
+  entityKey: string,
+  current: Record<string, unknown> | null | undefined,
+): [Record<string, string>, (name: string, value: string) => void] {
+  const { data: userfields } = useEntityUserfields(entityKey);
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const field of userfields ?? []) {
+      const raw = current?.[field.name];
+      initial[field.name] = userfieldInitialValue(field, typeof raw === "string" ? raw : undefined);
+    }
+    return initial;
+  });
+
+  // Back-fill once the definitions resolve (controls cannot be edited before
+  // they render, so no user input can be lost by this reset). Guarded by a
+  // non-empty list: a stale cached "no fields for this entity" snapshot must
+  // not mark the hook initialized (fresh definitions may add fields).
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (initialized.current || userfields === undefined || userfields.length === 0) return;
+    initialized.current = true;
+    const initial: Record<string, string> = {};
+    for (const field of userfields) {
+      const raw = current?.[field.name];
+      initial[field.name] = userfieldInitialValue(field, typeof raw === "string" ? raw : undefined);
+    }
+    setValues(initial);
+  }, [userfields, current]);
+
+  const setValue = useCallback((name: string, value: string) => {
+    setValues((prev) => ({ ...prev, [name]: value }));
+  }, []);
+  return [values, setValue];
 }
 
 export function useUserentities() {

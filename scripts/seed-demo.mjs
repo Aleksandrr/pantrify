@@ -10,6 +10,8 @@
  *
  * Валюта демо остаётся USD (демо не персистит /system/config) — цены числовые.
  */
+import { readFile } from "node:fs/promises";
+
 const BASE = (process.env.GROCY_BASE_URL ?? "https://demo.grocy.info").replace(/\/+$/, "");
 const KEY = process.env.GROCY_API_KEY ?? "";
 
@@ -360,11 +362,13 @@ async function main() {
   }
   console.log("Список «Поход в Ленту»: готов");
 
-  // ---- Пользовательские поля (userfields) на товары ----
+  // ---- Пользовательские поля (userfields) ----
+  // ensureUserfield(entity, …): идемпотентная докладка определения поля;
+  // caption — ключ уникальности в рамках сущности.
   const existingFields = await api("objects/userfields");
-  const fieldByCaption = new Map(existingFields.map((row) => [row.caption, row]));
-  const ensureUserfield = async (caption, name, type, extra = {}) => {
-    const existing = fieldByCaption.get(caption);
+  const fieldByCaption = new Map(existingFields.map((row) => [`${row.entity}::${row.caption}`, row]));
+  const ensureUserfield = async (entity, caption, name, type, extra = {}) => {
+    const existing = fieldByCaption.get(`${entity}::${caption}`);
     if (existing !== undefined) {
       // Миграция 0.7.0: несуществовавший тип dropdown-list → нативный preset-list.
       if (existing.type === "dropdown-list" && type === "preset-list") {
@@ -374,7 +378,7 @@ async function main() {
       return existing.id;
     }
     const created = await api("objects/userfields", "POST", {
-      entity: "products",
+      entity,
       name,
       caption,
       type,
@@ -383,11 +387,11 @@ async function main() {
     });
     return createdId(created);
   };
-  await ensureUserfield("Поставщик", "supplier", "text-single-line");
-  await ensureUserfield("Метка", "label", "preset-list", {
+  await ensureUserfield("products", "Поставщик", "supplier", "text-single-line");
+  await ensureUserfield("products", "Метка", "label", "preset-list", {
     config: "Своё\nФермерское\nАкция",
   });
-  await ensureUserfield("Где купить", "where-to-buy", "preset-checklist", {
+  await ensureUserfield("products", "Где купить", "where-to-buy", "preset-checklist", {
     config: "Лента\nПятёрочка\nМаркет\nФермерский рынок",
   });
   const suppliers = {
@@ -596,6 +600,14 @@ async function main() {
         type: "normal",
       });
       recipe = { id: createdId(created) };
+    } else if (recipe.base_servings !== spec.servings || recipe.description !== spec.description) {
+      // Ремонт дрейфа демо-стенда (публичный инстанс правят и другие): сбитые
+      // порции/описание известных рецептов возвращаются к спецификации сида.
+      await api(`objects/recipes/${recipe.id}`, "PUT", {
+        base_servings: spec.servings,
+        description: spec.description,
+      });
+      console.log(`Рецепт «${spec.name}»: порции/описание возвращены к сиду (${recipe.base_servings} → ${spec.servings})`);
     }
     recipeIdByName.set(spec.name, recipe.id);
     const existingPositions = allPositions.filter((row) => row.recipe_id === recipe.id);
@@ -873,6 +885,63 @@ async function main() {
       await api("objects/equipment", "POST", body);
     }
   }
+
+  // ---- Свои поля бытового блока (0.8.0) ----
+  // Зона у дел, типоразмер у батареек, гарантия у оборудования, контекст у задач.
+  await ensureUserfield("chores", "Зона", "zone", "preset-list", {
+    config: "Кухня\nВанная\nГостиная\nПрихожая\nСпальня",
+  });
+  await ensureUserfield("batteries", "Типоразмер", "size", "preset-list", {
+    config: "AA\nAAA\nC\nD\nКрона\nLi-ion",
+  });
+  await ensureUserfield("equipment", "Гарантия до", "warranty-until", "date");
+  await ensureUserfield("tasks", "Контекст", "context", "preset-list", {
+    config: "Дом\nРабота\nУлица\nЗвонки",
+  });
+  const householdValues = [
+    ["chores", choreIdByName, { "Вынести мусор": { zone: "Кухня" }, "Протереть пыль": { zone: "Гостиная" }, "Помыть пол": { zone: "Ванная" } }],
+    ["batteries", batteryIdByName, { "АА пульт ТВ": { size: "AA" }, "ААА беспроводная клавиатура": { size: "AAA" }, "АА кухонный термометр": { size: "AA" }, "Крона дымовый извещатель": { size: "Крона" } }],
+    ["equipment", equipmentIdByName, { "Пылесос Dyson V8": { "warranty-until": "2027-03-01" }, "Мультиварка Redmond RMC-M90": { "warranty-until": "2026-12-15" } }],
+    ["tasks", taskIdByName, { "Оплатить коммуналку до 25-го": { context: "Дом" }, "Сдать куртку в химчистку": { context: "Улица" }, "Продлить подписку на музыку": { context: "Работа" } }],
+  ];
+  for (const [entity, ids, valuesByName] of householdValues) {
+    for (const [name, values] of Object.entries(valuesByName)) {
+      const id = ids.get(name);
+      if (id === undefined) continue;
+      await api(`userfields/${entity}/${id}`, "PUT", values);
+    }
+  }
+  console.log("Свои поля быта: Зона/Типоразмер/Гарантия/Контекст (+значения)");
+
+  // ---- Картинки: товар «Молоко» и рецепт «Сырники» (0.8.0) ----
+  // Имя детерминированное → идемпотентная замена через DELETE + PUT сырыми
+  // байтами (семантика PUT /files — fopen 'xb', замена только через удаление).
+  const uploadPicture = async (group, fileName, filePath, entity, id) => {
+    const b64 = Buffer.from(fileName, "utf8").toString("base64");
+    const url = `${BASE}/api/files/${group}/${b64}`;
+    const del = await fetch(url, { method: "DELETE" });
+    void del; // 204 или 404 — оба допустимы
+    const bytes = await readFile(filePath);
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png" },
+      body: bytes,
+    });
+    if (!put.ok) {
+      throw new Error(`PUT ${fileName} → ${put.status}: ${(await put.text()).slice(0, 200)}`);
+    }
+    await api(`objects/${entity}/${id}`, "PUT", { picture_file_name: fileName });
+  };
+  const milkId = byName.get("молоко 2,5% 1 л".toLowerCase());
+  if (milkId !== undefined) {
+    await uploadPicture("productpictures", "kladovaya-demo-milk.png", new URL("./assets/kladovaya-milk.png", import.meta.url), "products", milkId);
+  }
+  const syrnikiId = recipeIdByName.get("Сырники");
+  if (syrnikiId !== undefined) {
+    await uploadPicture("recipepictures", "kladovaya-demo-syrniki.png", new URL("./assets/kladovaya-syrniki.png", import.meta.url), "recipes", syrnikiId);
+  }
+  console.log("Картинки: молоко (товар) + сырники (рецепт)");
+
   // Мини-PDF для демонстрации ссылки «Открыть инструкцию» (латиница — Helvetica).
   // Имя файла в URL — base64 (проверено вживую: плейн-имя в PUT/DELETE — 400).
   const minimalPdf = `%PDF-1.4

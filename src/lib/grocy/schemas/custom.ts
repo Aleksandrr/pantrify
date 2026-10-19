@@ -109,6 +109,15 @@ export function userfieldOptions(field: Pick<Userfield, "config">): string[] {
     .filter((line) => line.length > 0);
 }
 
+/** Initial edit-form value for a userfield: the stored value, else the
+ *  checkbox default "0", else the field's default_value (grocy semantics). */
+export function userfieldInitialValue(field: Pick<Userfield, "type" | "default_value">, current: string | undefined): string {
+  if (current !== undefined) return current;
+  if (field.type === "checkbox") return "0";
+  if (field.default_value !== null && field.default_value.length > 0) return field.default_value;
+  return "";
+}
+
 /** preset-checklist value: comma-joined selection (grocy userfieldsform.js
  *  saves `.val().join(",")` and loads `value.split(",")`). */
 export function splitChecklistValue(value: string): string[] {
