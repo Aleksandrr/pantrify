@@ -18,6 +18,9 @@ import { useEntityUserfields } from "./use-custom-data";
 import { UserfieldControl, userfieldInitialValue, userfieldTypeLabels } from "./userfield-controls";
 import {
   USERFIELD_TYPES,
+  parseFileValue,
+  parseLinkValue,
+  splitChecklistValue,
   userentityFieldKey,
   type Userentity,
   type Userfield,
@@ -59,6 +62,25 @@ interface ObjectDialogState {
 
 function slugValid(value: string): boolean {
   return /^[a-z][a-z0-9-]*$/.test(value);
+}
+
+/** Compact value rendering for the record list (design.md §10): checklist
+ *  shows its selection, link-with-title its title, file/image the name. */
+function formatUserfieldValue(field: Userfield, value: string): string {
+  if (value.length === 0) return "";
+  switch (field.type) {
+    case "preset-checklist":
+      return splitChecklistValue(value).join(", ");
+    case "link-with-title": {
+      const link = parseLinkValue(value);
+      return link.title.length > 0 ? link.title : link.link;
+    }
+    case "file":
+    case "image":
+      return parseFileValue(value)?.displayName ?? "";
+    default:
+      return value;
+  }
 }
 
 function UserentityDialog({
@@ -177,7 +199,10 @@ function UserfieldDialog({
   const [touched, setTouched] = useState(false);
 
   const entityKey = userentityFieldKey(entity.name);
-  const needsOptions = type === "dropdown-list" || type === "preset-list";
+  // Native list types (config = one option per line). "dropdown-list" keeps
+  // working for definitions created by older app releases.
+  const needsOptions =
+    type === "preset-list" || type === "preset-checklist" || type === "dropdown-list";
 
   const submit = (): void => {
     if (caption.trim().length === 0 || !slugValid(name)) {
@@ -401,9 +426,9 @@ export function CustomDataTab() {
 
   const rowTitle = (row: UserobjectRow): string => {
     const first = columns[0];
-    if (first !== undefined) {
-      const value = row.values[first.name];
-      if (value !== undefined && value.length > 0 && first.type !== "checkbox") return value;
+    if (first !== undefined && first.type !== "checkbox") {
+      const rendered = formatUserfieldValue(first, row.values[first.name] ?? "");
+      if (rendered.length > 0) return rendered;
     }
     return `${t("customRecord")} ${row.id}`;
   };
@@ -542,7 +567,14 @@ export function CustomDataTab() {
                   {(rows ?? []).map((row) => (
                     <li key={row.id} className="group flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/30">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{rowTitle(row)}</p>
+                        <button
+                          type="button"
+                          onClick={() => setObjectDialog({ entity: selected, object: row })}
+                          aria-label={`${tCommon("edit")} — ${rowTitle(row)}`}
+                          className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                          <span className="truncate">{rowTitle(row)}</span>
+                        </button>
                         {columns.length > 0 && (
                           <p className="truncate text-xs text-muted-foreground">
                             {columns
@@ -552,7 +584,8 @@ export function CustomDataTab() {
                                 if (field.type === "checkbox") {
                                   return value === "1" ? field.caption : null;
                                 }
-                                return value.length > 0 ? `${field.caption}: ${value}` : null;
+                                const rendered = formatUserfieldValue(field, value);
+                                return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;
                               })
                               .filter((part): part is string => part !== null)
                               .join(" · ") || formatShortDate(row.row_created_timestamp)}
@@ -564,7 +597,7 @@ export function CustomDataTab() {
                           size="icon"
                           variant="ghost"
                           className="size-8 rounded-lg text-muted-foreground hover:text-foreground"
-                          aria-label={tCommon("edit")}
+                          aria-label={`${tCommon("edit")} — ${rowTitle(row)}`}
                           onClick={() => setObjectDialog({ entity: selected, object: row })}
                         >
                           <Pencil className="size-4" aria-hidden />
@@ -573,7 +606,7 @@ export function CustomDataTab() {
                           size="icon"
                           variant="ghost"
                           className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
-                          aria-label={tCommon("remove")}
+                          aria-label={`${tCommon("remove")} — ${rowTitle(row)}`}
                           onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: rowTitle(row) })}
                         >
                           <Trash2 className="size-4" aria-hidden />

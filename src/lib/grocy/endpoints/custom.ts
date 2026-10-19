@@ -8,8 +8,9 @@ import {
   userfieldSchema,
   userobjectSchema,
   userentityFieldKey,
+  userfieldOptions,
 } from "../schemas/custom";
-import { createObject, deleteObject, getObjects, updateObject } from "./objects";
+import { createObject, deleteObject, getObject, getObjects, updateObject } from "./objects";
 
 /**
  * Grocy customization data (docs/project/design.md §8.7): userfield
@@ -53,6 +54,28 @@ export async function saveUserfieldDefinition(input: UserfieldInput): Promise<vo
 
 export function deleteUserfieldDefinition(id: number): Promise<undefined> {
   return deleteObject("userfields", id);
+}
+
+/**
+ * Append a value to a list-type userfield's `config` (design.md §10) — the
+ * "add on the fly" affordance. Re-reads the definition from the server first
+ * so a stale UI snapshot cannot drop concurrent config edits; PUT merges
+ * (unspecified columns keep their values, verified live), so only `config`
+ * is sent. Idempotent: an existing option is a no-op.
+ * Returns the effective option (trimmed; the existing one on case-insensitive
+ * match) so the caller can select it in the form.
+ */
+export async function addUserfieldListValue(fieldId: number, value: string): Promise<string> {
+  const option = value.trim();
+  if (option.length === 0) return "";
+  const fresh = await getObject("userfields", fieldId, userfieldSchema);
+  const options = userfieldOptions(fresh);
+  const existing = options.find((item) => item.toLocaleLowerCase() === option.toLocaleLowerCase());
+  if (existing === undefined) {
+    await updateObject("userfields", fieldId, { config: [...options, option].join("\n") });
+    return option;
+  }
+  return existing;
 }
 
 /** All custom entities. */

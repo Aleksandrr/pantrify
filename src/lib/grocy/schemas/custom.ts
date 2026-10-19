@@ -7,20 +7,51 @@ import { boolIntSchema, dateTimeSchema, idSchema, nullableNumber, nullableString
  * and userobjects (rows of custom entities).
  */
 
-/** Userfield types as stored in /objects/userfields.type. */
+/** Userfield types as stored in /objects/userfields.type — the complete
+ *  native set of Grocy 4.7.1 (UserfieldsService constants; verified against
+ *  demo.grocy.info and grocy source). Order matches the Grocy editor. */
 export const USERFIELD_TYPES = [
   "text-single-line",
   "text-multi-line",
   "number-integral",
   "number-decimal",
+  "number-currency",
   "date",
   "datetime",
   "checkbox",
-  "dropdown-list",
   "preset-list",
+  "preset-checklist",
+  "link",
+  "link-with-title",
+  "file",
+  "image",
 ] as const;
 
 export type UserfieldType = (typeof USERFIELD_TYPES)[number];
+
+/** Types whose values come from the `config` list (one per line).
+ *  "dropdown-list" is not a native Grocy type — it leaked in through the
+ *  0.5/0.6 demo seed and the API accepted it (generic /objects does not
+ *  validate `type`); it renders exactly like preset-list for compat. */
+export const USERFIELD_LIST_TYPES: readonly string[] = [
+  "preset-list",
+  "preset-checklist",
+  "dropdown-list",
+];
+
+export function isListUserfield(field: Pick<Userfield, "type">): boolean {
+  return USERFIELD_LIST_TYPES.includes(field.type);
+}
+
+export function isChecklistUserfield(field: Pick<Userfield, "type">): boolean {
+  return field.type === "preset-checklist";
+}
+
+/** Types whose value is a file reference in "userfiles" (b64_name + "_" +
+ *  b64_displayName, file bytes uploaded via PUT /files/userfiles). */
+export function isFileUserfield(field: Pick<Userfield, "type">): boolean {
+  return field.type === "file" || field.type === "image";
+}
 
 /** One row of /objects/userfields — a custom field definition.
  *  `entity` is either a built-in entity ("products", …) or "userentity-{name}". */
@@ -68,13 +99,93 @@ export function userentityFieldKey(userentityName: string): string {
   return `userentity-${userentityName}`;
 }
 
-/** Options of dropdown/preset fields: one per line in `config`. */
-export function userfieldOptions(field: Userfield): string[] {
+/** Options of preset-list/preset-checklist fields: one per line in `config`.
+ *  Grocy splits on /\r\n|\r|\n/ (userfieldsform.blade.php) — same here. */
+export function userfieldOptions(field: Pick<Userfield, "config">): string[] {
   if (field.config === null) return [];
   return field.config
-    .split("\n")
+    .split(/\r\n|\r|\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+}
+
+/** preset-checklist value: comma-joined selection (grocy userfieldsform.js
+ *  saves `.val().join(",")` and loads `value.split(",")`). */
+export function splitChecklistValue(value: string): string[] {
+  if (value.length === 0) return [];
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+export function joinChecklistValue(selected: readonly string[]): string {
+  return selected.join(",");
+}
+
+/** link-with-title value: JSON `{ title, link }` (grocy builds it from two
+ *  inputs); tolerate legacy/corrupt values by falling back to the raw link. */
+export interface UserfieldLink {
+  title: string;
+  link: string;
+}
+
+export function parseLinkValue(value: string): UserfieldLink {
+  if (value.length === 0) return { title: "", link: "" };
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed === "object" && parsed !== null) {
+      const record = parsed as Record<string, unknown>;
+      if (typeof record.title === "string" && typeof record.link === "string") {
+        return { title: record.title, link: record.link };
+      }
+    }
+  } catch {
+    // Not JSON — treat the whole value as a bare link (grocy's own fallback).
+  }
+  return { title: "", link: value };
+}
+
+export function formatLinkValue(link: UserfieldLink): string {
+  if (link.title.length === 0 && link.link.length === 0) return "";
+  return JSON.stringify({ title: link.title, link: link.link });
+}
+
+/** file/image value: b64(storedName) + "_" + b64(displayName). Base64 never
+ *  contains "_", so the split is unambiguous. */
+export interface UserfieldFileValue {
+  storedName: string;
+  displayName: string;
+}
+
+function fromBase64(value: string): string {
+  const binary = atob(value);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+export function toBase64Name(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+export function parseFileValue(value: string): UserfieldFileValue | null {
+  const parts = value.split("_");
+  const encodedName = parts[0];
+  const encodedDisplay = parts[1];
+  if (parts.length !== 2 || encodedName === undefined || encodedDisplay === undefined) return null;
+  if (encodedName.length === 0 || encodedDisplay.length === 0) return null;
+  try {
+    return { storedName: fromBase64(encodedName), displayName: fromBase64(encodedDisplay) };
+  } catch {
+    return null;
+  }
+}
+
+export function formatFileValue(file: UserfieldFileValue): string {
+  return `${toBase64Name(file.storedName)}_${toBase64Name(file.displayName)}`;
 }
 
 /** A userobject with its userfield values merged in. */

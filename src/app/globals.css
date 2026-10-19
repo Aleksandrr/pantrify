@@ -267,9 +267,17 @@
     @apply bg-background text-foreground;
     font-variant-numeric: tabular-nums;
   }
-  /* WCAG 2.2: always visible focus */
-  :focus-visible {
+  /* WCAG 2.2: always visible focus — on interactive controls. Container
+     surfaces that merely receive trapped focus (Radix DialogContent) must
+     not paint a full-window ring: the controls inside keep their rings. */
+  :focus-visible:not([data-slot="dialog-content"]) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+  /* ...and suppress the browser's default :focus-visible outline on the
+     dialog container too (it would otherwise show as a window-sized ring
+     whenever focus falls back to it, e.g. after an inline row unmounts). */
+  [data-slot="dialog-content"]:focus-visible {
+    outline: none;
   }
 }

@@ -31,7 +31,7 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | PWA | `public/sw.js`, `public/manifest.webmanifest` | Precache оболочки, network-first для GET /api/grocy с офлайн-фолбэком в кэш |
 | CSP-nonce | `src/middleware.ts` | Per-request CSP `nonce + strict-dynamic` для script-src (без unsafe-inline в prod) |
 
-## Свои данные Grocy (0.4.0)
+## Свои данные Grocy (0.4.0 → 0.7.0)
 
 Слой `src/lib/grocy/endpoints/custom.ts` + `src/modules/master-data/use-custom-data.ts`:
 
@@ -46,6 +46,19 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 - Управление списками-«покупками» (создание/переименование/удаление) —
   онлайн-без-очереди, как остальные мастер-данные (метаданные, а не поток
   данных); позиции списков по-прежнему идут через офлайн-шов.
+- **Нативные типы (0.7.0)**: полный паритет с Grocy 4.7.1 — 14 типов из
+  UserfieldsService; списковые — `preset-list`/`preset-checklist`
+  (конфиг: значение на строку, сплит `/\r\n|\r|\n/`; значение чеклиста —
+  строка через запятую), «dropdown-list» — легаси-совместимость на рендер,
+  редактор его больше не предлагает. Форматы значений: file/image —
+  `b64(storedName)_b64(displayName)` + raw-PUT в `/files/userfiles`
+  (отдача через BFF по самому значению), link-with-title — JSON
+  `{title, link}`.
+- **Инлайн-добавление значений (0.7.0)**: `addUserfieldListValue` —
+  fresh GET определения (не потерять чужие правки конфига), дедуп без
+  регистра, PUT только `config` (мерж неуказанных колонок проверен вживую);
+  UI — пункт «Добавить значение…» в селекте / чип «＋» у чеклиста,
+  строка ввода с Enter/Escape, новое значение сразу выбирается в форме.
 
 ## Рецепты и план питания (0.5.0)
 

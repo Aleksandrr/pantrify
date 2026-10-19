@@ -365,7 +365,14 @@ async function main() {
   const fieldByCaption = new Map(existingFields.map((row) => [row.caption, row]));
   const ensureUserfield = async (caption, name, type, extra = {}) => {
     const existing = fieldByCaption.get(caption);
-    if (existing !== undefined) return existing.id;
+    if (existing !== undefined) {
+      // Миграция 0.7.0: несуществовавший тип dropdown-list → нативный preset-list.
+      if (existing.type === "dropdown-list" && type === "preset-list") {
+        await api(`objects/userfields/${existing.id}`, "PUT", { type: "preset-list" });
+        console.log(`Миграция поля «${caption}»: dropdown-list → preset-list`);
+      }
+      return existing.id;
+    }
     const created = await api("objects/userfields", "POST", {
       entity: "products",
       name,
@@ -377,14 +384,17 @@ async function main() {
     return createdId(created);
   };
   await ensureUserfield("Поставщик", "supplier", "text-single-line");
-  await ensureUserfield("Метка", "label", "dropdown-list", {
+  await ensureUserfield("Метка", "label", "preset-list", {
     config: "Своё\nФермерское\nАкция",
   });
+  await ensureUserfield("Где купить", "where-to-buy", "preset-checklist", {
+    config: "Лента\nПятёрочка\nМаркет\nФермерский рынок",
+  });
   const suppliers = {
-    "Молоко 2,5% 1 л": { supplier: "Простоквашино", label: "Своё" },
-    "Сыр «Российский»": { supplier: "Сыроварня «Пармань»", label: "Фермерское" },
-    "Кефир 1% 950 мл": { supplier: "Домик в деревне", label: "" },
-    "Сметана 20% 300 г": { supplier: "Экомол", label: "Акция" },
+    "Молоко 2,5% 1 л": { supplier: "Простоквашино", label: "Своё", "where-to-buy": "Лента,Пятёрочка" },
+    "Сыр «Российский»": { supplier: "Сыроварня «Пармань»", label: "Фермерское", "where-to-buy": "Фермерский рынок" },
+    "Кефир 1% 950 мл": { supplier: "Домик в деревне", label: "", "where-to-buy": "Лента" },
+    "Сметана 20% 300 г": { supplier: "Экомол", label: "Акция", "where-to-buy": "Пятёрочка,Маркет" },
   };
   let filledFields = 0;
   for (const [name, values] of Object.entries(suppliers)) {
@@ -417,42 +427,82 @@ async function main() {
       type: "text-single-line",
       show_as_column_in_tables: 1,
     });
+  }
+  if (!entityFields.some((row) => row.entity === "userentity-home-inventory" && row.name === "state")) {
     await api("objects/userfields", "POST", {
       entity: "userentity-home-inventory",
       name: "state",
       caption: "Состояние",
-      type: "dropdown-list",
+      type: "preset-list",
       config: "Отлично\nНорма\nЗаменить",
       show_as_column_in_tables: 1,
     });
+  } else {
+    // Миграция 0.7.0 на старых стендах (в т.ч. чистка тестовых значений).
+    const state = entityFields.find(
+      (row) => row.entity === "userentity-home-inventory" && row.name === "state",
+    );
+    if (state.type === "dropdown-list") {
+      await api(`objects/userfields/${state.id}`, "PUT", { type: "preset-list" });
+      console.log("Миграция поля «Состояние»: dropdown-list → preset-list");
+    }
+    const options = String(state.config ?? "")
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (options.join("\n") !== "Отлично\nНорма\nЗаменить") {
+      await api(`objects/userfields/${state.id}`, "PUT", {
+        config: "Отлично\nНорма\nЗаменить",
+      });
+    }
+  }
+  if (!entityFields.some((row) => row.entity === "userentity-home-inventory" && row.name === "tags")) {
+    await api("objects/userfields", "POST", {
+      entity: "userentity-home-inventory",
+      name: "tags",
+      caption: "Метки",
+      type: "preset-checklist",
+      config: "Подарок\nЗастраховано\nНа гарантию\nПередать по наследству",
+      show_as_column_in_tables: 0,
+    });
   }
   const INVENTORY = [
-    { place: "Кухня, верхний ящик", state: "Норма", title: "Набор ножей" },
-    { place: "Кладовка, полка 2", state: "Заменить", title: "Пылесос Philips" },
-    { place: "Ванная, шкаф", state: "Отлично", title: "Фен Rowenta" },
+    { place: "Кухня, верхний ящик", state: "Норма", title: "Набор ножей", tags: "На гарантию" },
+    { place: "Кладовка, полка 2", state: "Заменить", title: "Пылесос Philips", tags: "" },
+    { place: "Ванная, шкаф", state: "Отлично", title: "Фен Rowenta", tags: "Подарок,Застраховано" },
   ];
   const existingObjects = (await api("objects/userobjects")).filter(
     (object) => object.userentity_id === entityId,
   );
   // Значения записей не встроены в /objects/userobjects — читаем по одной,
-  // идемпотентность по значению первого поля.
-  const existingPlaces = new Set();
+  // идемпотентность по значению первого поля; заодно докладываем tags
+  // записям, созданным до появления поля (0.7.0).
+  const existingPlaces = new Map();
   for (const object of existingObjects) {
     const values = await api(`userfields/userentity-home-inventory/${object.id}`);
-    if (values.place !== undefined) existingPlaces.add(String(values.place));
+    if (values.place !== undefined) existingPlaces.set(String(values.place), { object, values });
   }
   let createdObjects = 0;
+  let taggedObjects = 0;
   for (const row of INVENTORY) {
     const place = `${row.title} — ${row.place}`;
-    if (existingPlaces.has(place)) continue;
-    const created = await api("objects/userobjects", "POST", { userentity_id: entityId });
-    await api(`userfields/userentity-home-inventory/${createdId(created)}`, "PUT", {
-      place,
-      state: row.state,
-    });
-    createdObjects += 1;
+    const existing = existingPlaces.get(place);
+    if (existing === undefined) {
+      const created = await api("objects/userobjects", "POST", { userentity_id: entityId });
+      await api(`userfields/userentity-home-inventory/${createdId(created)}`, "PUT", {
+        place,
+        state: row.state,
+        tags: row.tags,
+      });
+      createdObjects += 1;
+    } else if (existing.values.tags === undefined || existing.values.tags === null) {
+      await api(`userfields/userentity-home-inventory/${existing.object.id}`, "PUT", {
+        tags: row.tags,
+      });
+      taggedObjects += 1;
+    }
   }
-  console.log(`Свои записи: создано ${createdObjects}`);
+  console.log(`Свои записи: создано ${createdObjects}, помечено ${taggedObjects}`);
 
   // ---- Рецепты: уборка английских и русские с ингредиентами ----
   const allRecipes = await api("objects/recipes");

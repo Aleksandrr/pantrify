@@ -244,10 +244,10 @@ export function MasterDataView() {
                   title={product.name}
                   meta={meta.join(" · ")}
                   actions={[
-                    { icon: Pencil, label: tCommon("edit"), onClick: () => setProductDialog(product) },
+                    { icon: Pencil, label: `${tCommon("edit")} — ${product.name}`, onClick: () => setProductDialog(product) },
                     {
                       icon: Trash2,
-                      label: tCommon("remove"),
+                      label: `${tCommon("remove")} — ${product.name}`,
                       onClick: () => setDeleteTarget({ entity: "products", id: product.id, name: product.name }),
                     },
                   ]}
@@ -271,10 +271,10 @@ export function MasterDataView() {
                 title={location.name}
                 meta={location.is_freezer ? t("fieldIsFreezer") : null}
                 actions={[
-                  { icon: Pencil, label: tCommon("edit"), onClick: () => setSimpleDialog({ kind: "locations", entity: location }) },
+                  { icon: Pencil, label: `${tCommon("edit")} — ${location.name}`, onClick: () => setSimpleDialog({ kind: "locations", entity: location }) },
                   {
                     icon: Trash2,
-                    label: tCommon("remove"),
+                    label: `${tCommon("remove")} — ${location.name}`,
                     onClick: () => setDeleteTarget({ entity: "locations", id: location.id, name: location.name }),
                   },
                 ]}
@@ -297,10 +297,10 @@ export function MasterDataView() {
                 title={store.name}
                 meta={null}
                 actions={[
-                  { icon: Pencil, label: tCommon("edit"), onClick: () => setSimpleDialog({ kind: "shopping_locations", entity: store }) },
+                  { icon: Pencil, label: `${tCommon("edit")} — ${store.name}`, onClick: () => setSimpleDialog({ kind: "shopping_locations", entity: store }) },
                   {
                     icon: Trash2,
-                    label: tCommon("remove"),
+                    label: `${tCommon("remove")} — ${store.name}`,
                     onClick: () => setDeleteTarget({ entity: "shopping_locations", id: store.id, name: store.name }),
                   },
                 ]}
@@ -323,10 +323,10 @@ export function MasterDataView() {
                 title={group.name}
                 meta={null}
                 actions={[
-                  { icon: Pencil, label: tCommon("edit"), onClick: () => setSimpleDialog({ kind: "product_groups", entity: group }) },
+                  { icon: Pencil, label: `${tCommon("edit")} — ${group.name}`, onClick: () => setSimpleDialog({ kind: "product_groups", entity: group }) },
                   {
                     icon: Trash2,
-                    label: tCommon("remove"),
+                    label: `${tCommon("remove")} — ${group.name}`,
                     onClick: () => setDeleteTarget({ entity: "product_groups", id: group.id, name: group.name }),
                   },
                 ]}
@@ -349,10 +349,10 @@ export function MasterDataView() {
                 title={unit.name}
                 meta={unit.name_plural !== null && unit.name_plural !== unit.name ? unit.name_plural : null}
                 actions={[
-                  { icon: Pencil, label: tCommon("edit"), onClick: () => setSimpleDialog({ kind: "quantity_units", entity: unit }) },
+                  { icon: Pencil, label: `${tCommon("edit")} — ${unit.name}`, onClick: () => setSimpleDialog({ kind: "quantity_units", entity: unit }) },
                   {
                     icon: Trash2,
-                    label: tCommon("remove"),
+                    label: `${tCommon("remove")} — ${unit.name}`,
                     onClick: () => setDeleteTarget({ entity: "quantity_units", id: unit.id, name: unit.name }),
                   },
                 ]}

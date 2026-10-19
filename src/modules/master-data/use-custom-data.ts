@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
+  addUserfieldListValue,
   deleteUserentity,
   deleteUserfieldDefinition,
   deleteUserobject,
@@ -88,6 +89,20 @@ export function useDeleteUserfieldDefinition() {
   const invalidate = useCustomInvalidation();
   return useMutation({
     mutationFn: (id: number) => deleteUserfieldDefinition(id),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+/** Inline "add value on the fly" for list userfields (design.md §10):
+ *  appends to the field's config; resolves to the effective option so the
+ *  caller selects it in the open form. */
+export function useAddUserfieldListValue() {
+  const tCommon = useTranslations("common");
+  const invalidate = useCustomInvalidation();
+  return useMutation({
+    mutationFn: (input: { fieldId: number; value: string }) =>
+      addUserfieldListValue(input.fieldId, input.value),
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });
