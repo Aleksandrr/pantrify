@@ -104,3 +104,13 @@ export function setUserSetting(settingKey: string, value: unknown): Promise<unde
 export function deleteUserSetting(settingKey: string): Promise<undefined> {
   return grocyRequest(["user", "settings", settingKey], z.undefined(), { method: "DELETE" });
 }
+
+const permissionHierarchySchema = z.array(
+  z.looseObject({ id: z.number(), name: z.string(), parent: z.number().nullable().optional() }),
+);
+
+/** GET /objects/permission_hierarchy — the permission tree (reads are not
+ *  permission-checked; used to resolve the current user's effective scope). */
+export function getPermissionHierarchy(): Promise<z.infer<typeof permissionHierarchySchema>> {
+  return grocyRequest(["objects", "permission_hierarchy"], permissionHierarchySchema);
+}

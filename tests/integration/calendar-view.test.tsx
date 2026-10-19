@@ -292,3 +292,38 @@ describe("CalendarView (integration, MSW)", () => {
     expect(captured).toMatchObject({ name: "Полить цветы", due_date: iso, category_id: null });
   });
 });
+
+describe("CalendarView view modes (iteration #11)", () => {
+  it("switches to the week view with one column per weekday", async () => {
+    registerCalendarHandlers();
+    const onOpenEvent = vi.fn();
+    renderCalendar(onOpenEvent);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Неделя" }));
+    // Monday-first long weekday headers from the fixed ISO week.
+    expect(await screen.findByText("понедельник", { exact: false })).toBeInTheDocument();
+    // The chore pill (next execution tomorrow) is present in the week grid.
+    expect(await screen.findByText("Вынести мусор")).toBeInTheDocument();
+  });
+
+  it("switches to the list view showing day sections for the month", async () => {
+    registerCalendarHandlers();
+    renderCalendar();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Список" }));
+    // Meal plan recipe event appears in the chronological agenda
+    // (section name prefix, e.g. "Ужин · Сырники").
+    expect(await screen.findByText(/Сырники/)).toBeInTheDocument();
+    expect(await screen.findByText(/Гости — купить пирожные/)).toBeInTheDocument();
+  });
+
+  it("shows the day view agenda with quick task creation for the anchor day", async () => {
+    registerCalendarHandlers();
+    renderCalendar();
+
+    await userEvent.click(await screen.findByRole("button", { name: "День" }));
+    expect(await screen.findByText("Расписание")).toBeInTheDocument();
+    // The day view includes the quick "create task" form (admin key by default).
+    expect(await screen.findByPlaceholderText("Что нужно сделать?")).toBeInTheDocument();
+  });
+});

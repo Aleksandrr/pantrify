@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Clock3, Minus, Package, Plus, Search, Wallet } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
   useAddStock,
@@ -24,6 +24,14 @@ import {
 import { formatAmount, formatPrice } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
+import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
+import {
+  ListDisplayMenu,
+  ListPagination,
+  useListPrefs,
+  usePagedItems,
+} from "@/components/list/list-prefs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -54,7 +62,12 @@ interface StockItemView {
 export function StockOverview({ onOpenProduct }: StockOverviewProps) {
   const t = useTranslations("stock");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
+  const locale = useLocale();
   const currency = useCurrency();
+  const { data: userSettings } = useUserSettings();
+  const decimals = useDecimalPlaces();
+  const dueSoonDays = Math.max(0, settingNumber(userSettings, "stock_due_soon_days", 5));
 
   const { data: stock, isLoading, isError, error, refetch } = useStock();
   const { data: volatile } = useVolatileStock();
@@ -67,6 +80,11 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
   const [groupId, setGroupId] = useState<string>("all");
   const [status, setStatus] = useState<StockFilterStatus>("all");
   const [sort, setSort] = useState<StockSort>("product");
+
+  // Display settings (iteration #11): the stock list defaults to the classic
+  // table (its pre-existing desktop look), with cards and a compact list one
+  // tap away — plus pagination with a page size, like Grocy's data tables.
+  const prefs = useListPrefs("stock", { mode: "table" });
 
   const today = useMemo(() => new Date(), []);
 
@@ -93,6 +111,7 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
         status,
       },
       today,
+      dueSoonDays,
     );
     return sortStock(filtered, sort, today).map((item) => ({
       productId: item.product_id,
@@ -101,13 +120,15 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
       amountOpened: item.amount_opened,
       belowMin: item.amount < item.product.min_stock_amount,
       qu: quName(item.product.qu_id_stock),
-      dueStatus: dueStatusOfItem(item, today),
+      dueStatus: dueStatusOfItem(item, today, dueSoonDays),
       dueDate: item.best_before_date,
       location: locationName(item.product.location_id),
       value: item.value,
       currency,
     }));
-  }, [stock, search, locationId, groupId, status, sort, today, quName, locationName, currency]);
+  }, [stock, search, locationId, groupId, status, sort, today, quName, locationName, currency, dueSoonDays]);
+
+  const paged = usePagedItems(items, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}`);
 
   const totalValue = useMemo(
     () => (stock ?? []).reduce((sum, item) => sum + (item.value ?? 0), 0),
@@ -132,7 +153,7 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
   return (
     <div className="space-y-4">
       <section aria-label={t("summaryValue")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label={t("summaryValue")} value={formatPrice(totalValue, currency)} icon={Wallet} />
+        <StatCard label={t("summaryValue")} value={formatPrice(totalValue, currency, locale, decimals.prices)} icon={Wallet} />
         <StatCard
           label={t("summaryProducts", { count: stock?.length ?? 0 })}
           value={String(stock?.length ?? 0)}
@@ -205,6 +226,14 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
               <SelectItem value="amount">{t("sortByAmount")}</SelectItem>
             </SelectContent>
           </Select>
+          <div className="col-span-2 flex justify-end lg:col-span-1">
+            <ListDisplayMenu
+              mode={prefs.mode}
+              pageSize={prefs.pageSize}
+              onModeChange={prefs.setMode}
+              onPageSizeChange={prefs.setPageSize}
+            />
+          </div>
         </div>
       </section>
 
@@ -222,33 +251,57 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
           <p className="text-sm font-medium">{stock !== undefined && stock.length > 0 ? tCommon("empty") : t("empty")}</p>
         </div>
       ) : (
-        <>
-          <div className="hidden overflow-hidden rounded-xl border lg:block">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableHead className="pl-4">{t("colProduct")}</TableHead>
-                  <TableHead className="text-right">{t("colAmount")}</TableHead>
-                  <TableHead>{t("colDue")}</TableHead>
-                  <TableHead>{t("colLocation")}</TableHead>
-                  <TableHead className="text-right">{t("colValue")}</TableHead>
-                  <TableHead className="w-24" aria-label={tCommon("done")} />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((item) => (
-                  <StockRow key={item.productId} item={item} onOpen={onOpenProduct} />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+        <div className="space-y-3">
+          {prefs.mode === "table" && (
+            <div className="overflow-x-auto rounded-xl border">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableHead className="pl-4">{t("colProduct")}</TableHead>
+                    <TableHead className="text-right">{t("colAmount")}</TableHead>
+                    <TableHead>{t("colDue")}</TableHead>
+                    <TableHead className="hidden md:table-cell">{t("colLocation")}</TableHead>
+                    <TableHead className="hidden text-right lg:table-cell">{t("colValue")}</TableHead>
+                    <TableHead className="w-24" aria-label={tCommon("done")} />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.pageItems.map((item) => (
+                    <StockRow key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-          <ul className="space-y-2 lg:hidden" aria-label={t("title")}>
-            {items.map((item) => (
-              <StockCard key={item.productId} item={item} onOpen={onOpenProduct} />
-            ))}
-          </ul>
-        </>
+          {prefs.mode === "cards" && (
+            <ul className="space-y-2" aria-label={t("title")}>
+              {paged.pageItems.map((item) => (
+                <StockCard key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+              ))}
+            </ul>
+          )}
+
+          {prefs.mode === "compact" && (
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card" aria-label={t("title")}>
+              {paged.pageItems.map((item) => (
+                <StockCompactRow key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+              ))}
+            </ul>
+          )}
+
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+          <p className="sr-only" aria-live="polite">
+            {tList("range", { from: paged.from, to: paged.to, total: paged.total })}
+          </p>
+        </div>
       )}
     </div>
   );
@@ -265,9 +318,17 @@ function useQuickActions(productId: number, name: string) {
   };
 }
 
-function StockRow({ item, onOpen }: { item: StockItemView; onOpen: (id: number) => void }) {
+interface RowFormat {
+  locale: string;
+  decimals: { amounts: number; prices: number };
+}
+
+function StockRow({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
   const t = useTranslations("stock");
+  const { can } = usePermissions();
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
+  const canConsume = can("STOCK_CONSUME");
+  const canPurchase = can("STOCK_PURCHASE");
 
   return (
     <TableRow
@@ -282,58 +343,65 @@ function StockRow({ item, onOpen }: { item: StockItemView; onOpen: (id: number) 
           </span>
         ) : item.amountOpened > 0 ? (
           <span className="text-xs text-muted-foreground">
-            {t("opened")}: {formatAmount(item.amountOpened)}
+            {t("opened")}: {formatAmount(item.amountOpened, locale, decimals.amounts)}
           </span>
         ) : null}
       </TableCell>
       <TableCell className="text-right font-semibold tabular-nums">
-        {formatAmount(item.amount)}{" "}
+        {formatAmount(item.amount, locale, decimals.amounts)}{" "}
         <span className="text-xs font-normal text-muted-foreground">{item.qu}</span>
       </TableCell>
       <TableCell>
         <DueBadge status={item.dueStatus} date={item.dueDate} />
       </TableCell>
-      <TableCell className="text-muted-foreground">{item.location}</TableCell>
-      <TableCell className="text-right">
-        <ValueText value={item.value} currency={item.currency} />
+      <TableCell className="hidden text-muted-foreground md:table-cell">{item.location}</TableCell>
+      <TableCell className="hidden text-right lg:table-cell">
+        <ValueText value={item.value} currency={item.currency} locale={locale} decimals={decimals.prices} />
       </TableCell>
       <TableCell className="pr-3">
         <div className="flex justify-end gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-          <Button
-            size="icon"
-            variant="outline"
-            className="size-8"
-            aria-label={t("quickConsume")}
-            disabled={isConsuming || item.amount <= 0}
-            onClick={(event) => {
-              event.stopPropagation();
-              consumeOne();
-            }}
-          >
-            <Minus className="size-4" aria-hidden />
-          </Button>
-          <Button
-            size="icon"
-            variant="outline"
-            className="size-8"
-            aria-label={t("quickPurchase")}
-            disabled={isAdding}
-            onClick={(event) => {
-              event.stopPropagation();
-              addOne();
-            }}
-          >
-            <Plus className="size-4" aria-hidden />
-          </Button>
+          {canConsume && (
+            <Button
+              size="icon"
+              variant="outline"
+              className="size-8"
+              aria-label={t("quickConsume")}
+              disabled={isConsuming || item.amount <= 0}
+              onClick={(event) => {
+                event.stopPropagation();
+                consumeOne();
+              }}
+            >
+              <Minus className="size-4" aria-hidden />
+            </Button>
+          )}
+          {canPurchase && (
+            <Button
+              size="icon"
+              variant="outline"
+              className="size-8"
+              aria-label={t("quickPurchase")}
+              disabled={isAdding}
+              onClick={(event) => {
+                event.stopPropagation();
+                addOne();
+              }}
+            >
+              <Plus className="size-4" aria-hidden />
+            </Button>
+          )}
         </div>
       </TableCell>
     </TableRow>
   );
 }
 
-function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number) => void }) {
+function StockCard({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
   const t = useTranslations("stock");
+  const { can } = usePermissions();
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
+  const canConsume = can("STOCK_CONSUME");
+  const canPurchase = can("STOCK_PURCHASE");
 
   return (
     <li className="rounded-xl border bg-card">
@@ -347,7 +415,7 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
           <div className="flex items-baseline justify-between gap-2">
             <span className="min-w-0 truncate font-medium">{item.name}</span>
             <span className="shrink-0 text-lg font-bold tabular-nums">
-              {formatAmount(item.amount)}
+              {formatAmount(item.amount, locale, decimals.amounts)}
               {item.qu.length > 0 && (
                 <span className="ml-1 text-xs font-normal text-muted-foreground">{item.qu}</span>
               )}
@@ -357,7 +425,7 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
             <DueBadge status={item.dueStatus} date={item.dueDate} />
             {item.value !== null && (
               <span className="text-xs tabular-nums text-muted-foreground">
-                {formatPrice(item.value, item.currency)}
+                {formatPrice(item.value, item.currency, locale, decimals.prices)}
               </span>
             )}
           </div>
@@ -367,28 +435,92 @@ function StockCard({ item, onOpen }: { item: StockItemView; onOpen: (id: number)
             </span>
           )}
         </button>
-        <div className="flex flex-col justify-center gap-1 border-l p-2">
+        {(canConsume || canPurchase) && (
+          <div className="flex flex-col justify-center gap-1 border-l p-2">
+            {canConsume && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-10 rounded-lg"
+                aria-label={t("quickConsume")}
+                disabled={isConsuming || item.amount <= 0}
+                onClick={consumeOne}
+              >
+                <Minus className="size-5" aria-hidden />
+              </Button>
+            )}
+            {canPurchase && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-10 rounded-lg text-primary"
+                aria-label={t("quickPurchase")}
+                disabled={isAdding}
+                onClick={addOne}
+              >
+                <Plus className="size-5" aria-hidden />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Compact mode: one dense line per product. */
+function StockCompactRow({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
+  const t = useTranslations("stock");
+  const { can } = usePermissions();
+  const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
+  const canConsume = can("STOCK_CONSUME");
+  const canPurchase = can("STOCK_PURCHASE");
+
+  return (
+    <li className="group flex items-center gap-3 px-3 py-1.5 transition-colors hover:bg-muted/30">
+      <button
+        type="button"
+        onClick={() => onOpen(item.productId)}
+        className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        aria-label={item.name}
+      >
+        {item.name}
+        {item.belowMin && (
+          <span className="ml-2 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+            {t("belowMin")}
+          </span>
+        )}
+      </button>
+      <DueBadge status={item.dueStatus} date={item.dueDate} />
+      <span className="shrink-0 text-sm font-semibold tabular-nums">
+        {formatAmount(item.amount, locale, decimals.amounts)}
+        {item.qu.length > 0 && <span className="ml-1 text-[11px] font-normal text-muted-foreground">{item.qu}</span>}
+      </span>
+      <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
+        {canConsume && (
           <Button
             size="icon"
             variant="ghost"
-            className="size-10 rounded-lg"
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
             aria-label={t("quickConsume")}
             disabled={isConsuming || item.amount <= 0}
             onClick={consumeOne}
           >
-            <Minus className="size-5" aria-hidden />
+            <Minus className="size-3.5" aria-hidden />
           </Button>
+        )}
+        {canPurchase && (
           <Button
             size="icon"
             variant="ghost"
-            className="size-10 rounded-lg text-primary"
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
             aria-label={t("quickPurchase")}
             disabled={isAdding}
             onClick={addOne}
           >
-            <Plus className="size-5" aria-hidden />
+            <Plus className="size-3.5" aria-hidden />
           </Button>
-        </div>
+        )}
       </div>
     </li>
   );

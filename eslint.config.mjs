@@ -38,7 +38,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-console": ["warn", { allow: ["warn", "error", "info"] }],
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "mini-services/**", "docs/**", "download/**", "upload/**", "scripts/**", "public/**", "tests/**"]
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "mini-services/**", "docs/**", "download/**", "upload/**", "scripts/**", "public/**", "tests/**", ".grocy-src/**"]
 }];
 
 export default eslintConfig;

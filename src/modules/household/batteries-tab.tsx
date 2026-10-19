@@ -10,6 +10,10 @@ import { useBatteriesCurrent, useChargeBattery, useDeleteBattery } from "./use-h
 import { batteryCounts, scheduleStatus, sortBatteries } from "./household-logic";
 import type { BatteryCurrent, BatteryObject } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
+import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView } from "@/components/list/list-views";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -17,8 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, CalendarClock } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-/** Batteries tab: urgency-first overview with one-tap charging (plans/005). */
+/** Batteries tab: urgency-first overview with one-tap charging (plans/005);
+ *  three display layouts + pagination since iteration #11. */
 export function BatteriesTab({
   focusBatteryId = null,
   onFocusHandled,
@@ -32,11 +38,18 @@ export function BatteriesTab({
   const { data: batteries, isLoading, isError, error, refetch } = useBatteriesCurrent();
   const charge = useChargeBattery();
   const remove = useDeleteBattery();
+  const { can } = usePermissions();
+  const { data: userSettings } = useUserSettings();
+  const dueSoonDays = Math.max(0, settingNumber(userSettings, "batteries_due_soon_days", 5));
 
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<BatteryCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<BatteryObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const prefs = useListPrefs("batteries");
+  const canCharge = can("BATTERIES_TRACK_CHARGE_CYCLE");
+  const canEdit = can("MASTER_DATA_EDIT");
 
   // Calendar deep link: derived from the row list (see ChoresTab).
   const focusRow =
@@ -49,9 +62,11 @@ export function BatteriesTab({
   const now = useMemo(() => new Date(), []);
   const needle = search.trim().toLowerCase();
   const visible = useMemo(() => {
-    const rows = sortBatteries(batteries ?? [], now);
+    const rows = sortBatteries(batteries ?? [], now, dueSoonDays);
     return needle.length === 0 ? rows : rows.filter((row) => row.battery.name.toLowerCase().includes(needle));
-  }, [batteries, needle, now]);
+  }, [batteries, needle, now, dueSoonDays]);
+
+  const paged = usePagedItems(visible, prefs.pageSize, search);
 
   const counts = batteryCounts(batteries ?? [], now);
 
@@ -118,10 +133,18 @@ export function BatteriesTab({
             type="search"
           />
         </div>
-        <Button size="sm" onClick={() => setFormTarget(null)}>
-          <Plus className="size-4" aria-hidden />
-          {t("addBattery")}
-        </Button>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
+        />
+        {canEdit && (
+          <Button size="sm" onClick={() => setFormTarget(null)}>
+            <Plus className="size-4" aria-hidden />
+            {t("addBattery")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -137,14 +160,62 @@ export function BatteriesTab({
           </p>
         </div>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {visible.map((row) => {
-            const status = scheduleStatus(row.next_estimated_charge_time, now);
-            return (
-              <li
-                key={row.battery_id}
-                className="group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/30"
-              >
+        <div className="space-y-3">
+          <ListView
+            mode={prefs.mode}
+            items={paged.pageItems}
+            keyOf={(row) => row.battery_id}
+            ariaLabel={t("title")}
+            columns={[
+              {
+                header: t("colName"),
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => setDetail(row)}
+                    className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  >
+                    {row.battery.name}
+                  </button>
+                ),
+              },
+              {
+                header: t("colNext"),
+                cell: (row) => (
+                  <ScheduleBadge
+                    status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
+                    time={row.next_estimated_charge_time}
+                  />
+                ),
+              },
+              {
+                header: t("usedIn"),
+                cell: (row) =>
+                  row.battery.used_in !== null && row.battery.used_in.length > 0 ? (
+                    <span className="text-muted-foreground">{row.battery.used_in}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  ),
+                hiddenOnMobile: true,
+              },
+              {
+                header: "",
+                className: "w-24",
+                cell: (row) => (
+                  <BatteryActions
+                    row={row}
+                    onCharge={onCharge}
+                    onEdit={() => setFormTarget(row.battery)}
+                    onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
+                    canCharge={canCharge}
+                    canEdit={canEdit}
+                    compact
+                  />
+                ),
+              },
+            ]}
+            renderCard={(row) => (
+              <>
                 <div className="min-w-0 flex-1">
                   <button
                     type="button"
@@ -155,47 +226,59 @@ export function BatteriesTab({
                     <span className="sr-only"> · {t("detailsBattery")}</span>
                   </button>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    <ScheduleBadge status={status} time={row.next_estimated_charge_time} />
+                    <ScheduleBadge
+                      status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
+                      time={row.next_estimated_charge_time}
+                    />
                     {row.battery.used_in !== null && row.battery.used_in.length > 0 && (
                       <span className="hidden truncate sm:inline">· {row.battery.used_in}</span>
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-1"
-                    onClick={() => onCharge(row)}
-                    disabled={charge.isPending}
-                    aria-label={`${t("chargeNow")} — ${row.battery.name}`}
-                  >
-                    <Zap className="size-4" aria-hidden />
-                    <span className="hidden sm:inline">{t("chargeNow")}</span>
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setFormTarget(row.battery)}
-                    aria-label={`${tCommon("edit")} — ${row.battery.name}`}
-                  >
-                    <Pencil className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
-                    aria-label={`${tCommon("remove")} — ${row.battery.name}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                <BatteryActions
+                  row={row}
+                  onCharge={onCharge}
+                  onEdit={() => setFormTarget(row.battery)}
+                  onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
+                  canCharge={canCharge}
+                  canEdit={canEdit}
+                />
+              </>
+            )}
+            renderCompact={(row) => (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setDetail(row)}
+                  className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  {row.battery.name}
+                </button>
+                <ScheduleBadge
+                  status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
+                  time={row.next_estimated_charge_time}
+                />
+                <BatteryActions
+                  row={row}
+                  onCharge={onCharge}
+                  onEdit={() => setFormTarget(row.battery)}
+                  onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
+                  canCharge={canCharge}
+                  canEdit={canEdit}
+                  compact
+                />
+              </>
+            )}
+          />
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+        </div>
       )}
 
       {activeDetail !== null && (
@@ -222,6 +305,76 @@ export function BatteriesTab({
           }}
           onClose={() => setDeleteTarget(null)}
         />
+      )}
+    </div>
+  );
+}
+
+/** Charge / edit / delete actions for one battery row (permission-gated). */
+function BatteryActions({
+  row,
+  onCharge,
+  onEdit,
+  onDelete,
+  canCharge,
+  canEdit,
+  compact = false,
+}: {
+  row: BatteryCurrent;
+  onCharge: (row: BatteryCurrent) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  canCharge: boolean;
+  canEdit: boolean;
+  compact?: boolean;
+}) {
+  const t = useTranslations("household");
+  const tCommon = useTranslations("common");
+  const charge = useChargeBattery();
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {canCharge && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="gap-1"
+          onClick={() => onCharge(row)}
+          disabled={charge.isPending}
+          aria-label={`${t("chargeNow")} — ${row.battery.name}`}
+        >
+          <Zap className="size-4" aria-hidden />
+          <span className="hidden sm:inline">{t("chargeNow")}</span>
+        </Button>
+      )}
+      {canEdit && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn(
+            "text-muted-foreground hover:text-foreground",
+            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          )}
+          onClick={onEdit}
+          aria-label={`${tCommon("edit")} — ${row.battery.name}`}
+        >
+          <Pencil className="size-4" aria-hidden />
+        </Button>
+      )}
+      {canEdit && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn(
+            "text-muted-foreground hover:text-destructive",
+            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          )}
+          onClick={onDelete}
+          aria-label={`${tCommon("remove")} — ${row.battery.name}`}
+        >
+          <Trash2 className="size-4" aria-hidden />
+        </Button>
       )}
     </div>
   );

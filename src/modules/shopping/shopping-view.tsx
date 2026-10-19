@@ -25,6 +25,7 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { EmptyListIllustration } from "@/components/illustrations/illustrations";
 import type { ShoppingList } from "@/lib/grocy/schemas/shopping";
+import { usePermissions } from "@/modules/user/use-permissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -109,6 +110,9 @@ function ShoppingRow({
   const setDone = useSetShoppingItemDone();
   const remove = useRemoveShoppingItem();
   const setAmount = useSetShoppingItemAmount();
+  const { can } = usePermissions();
+  const canEditItems = can("SHOPPINGLIST_ITEMS_ADD");
+  const canRemoveItems = can("SHOPPINGLIST_ITEMS_DELETE");
   const [amountDraft, setAmountDraft] = useState<number | null>(null);
 
   const row: ShoppingRowIdentity = {
@@ -140,7 +144,7 @@ function ShoppingRow({
           role="checkbox"
           aria-checked={view.done}
           aria-label={view.done ? t("markUndone") : t("markDone")}
-          disabled={setDone.isPending}
+          disabled={setDone.isPending || !canEditItems}
           onClick={() => setDone.mutate({ row, done: !view.done })}
           className={cn(
             "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all",
@@ -178,7 +182,7 @@ function ShoppingRow({
               variant="ghost"
               className="size-7 rounded-md text-muted-foreground hover:text-foreground"
               aria-label={t("decreaseAmount")}
-              disabled={setAmount.isPending}
+              disabled={setAmount.isPending || !canEditItems}
               onClick={() => commitAmount(Math.max(0, view.amount - 1))}
             >
               <Minus className="size-3.5" aria-hidden />
@@ -233,16 +237,18 @@ function ShoppingRow({
               <ShoppingBasket className="size-4.5" aria-hidden />
             </Button>
           )}
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
-            aria-label={t("remove")}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate({ row })}
-          >
-            <Trash2 className="size-4.5" aria-hidden />
-          </Button>
+          {canRemoveItems && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
+              aria-label={t("remove")}
+              disabled={remove.isPending}
+              onClick={() => remove.mutate({ row })}
+            >
+              <Trash2 className="size-4.5" aria-hidden />
+            </Button>
+          )}
         </div>
       </div>
     </li>
@@ -330,6 +336,9 @@ export function ShoppingView() {
 
   const clearDone = useClearShoppingDone();
   const addMissing = useAddMissingProducts();
+  const { can } = usePermissions();
+  const canAddItems = can("SHOPPINGLIST_ITEMS_ADD");
+  const canDeleteItems = can("SHOPPINGLIST_ITEMS_DELETE");
 
   const listId = useMemo(
     () => selectedListId ?? lists?.find((list) => list.id === selectedListId)?.id ?? lists?.[0]?.id ?? null,
@@ -484,14 +493,16 @@ export function ShoppingView() {
                 type="search"
               />
             </div>
-            <Button variant="outline" size="sm" className="sm:w-auto" onClick={() => setAddOpen(true)}>
-              <ListPlus className="size-4" aria-hidden />
-              {t("addProducts")}
-            </Button>
+            {canAddItems && (
+              <Button variant="outline" size="sm" className="sm:w-auto" onClick={() => setAddOpen(true)}>
+                <ListPlus className="size-4" aria-hidden />
+                {t("addProducts")}
+              </Button>
+            )}
           </div>
         )}
 
-        {listId !== null && (
+        {listId !== null && canAddItems && (
           <InlineAddProduct listId={listId} products={(products ?? []).filter((p) => p.active)} />
         )}
 
@@ -590,24 +601,28 @@ export function ShoppingView() {
                 <Check className="size-4" aria-hidden />
                 {t("checkout")}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => listId !== null && addMissing.mutate({ listId })}
-                disabled={addMissing.isPending || listId === null}
-              >
-                <ListPlus className="size-4" aria-hidden />
-                {t("addMissing")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => listId !== null && clearDone.mutate({ listId })}
-                disabled={clearDone.isPending || listId === null || totals.done === 0}
-              >
-                <Trash2 className="size-4" aria-hidden />
-                {t("clearDone")}
-              </Button>
+              {canAddItems && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => listId !== null && addMissing.mutate({ listId })}
+                  disabled={addMissing.isPending || listId === null}
+                >
+                  <ListPlus className="size-4" aria-hidden />
+                  {t("addMissing")}
+                </Button>
+              )}
+              {canDeleteItems && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => listId !== null && clearDone.mutate({ listId })}
+                  disabled={clearDone.isPending || listId === null || totals.done === 0}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  {t("clearDone")}
+                </Button>
+              )}
             </div>
           </section>
         </div>
@@ -623,15 +638,17 @@ export function ShoppingView() {
           <Check className="size-4" aria-hidden />
           {t("checkout")}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={t("addMissing")}
-          onClick={() => listId !== null && addMissing.mutate({ listId })}
-          disabled={addMissing.isPending || listId === null}
-        >
-          <ListPlus className="size-4" aria-hidden />
-        </Button>
+        {canAddItems && (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={t("addMissing")}
+            onClick={() => listId !== null && addMissing.mutate({ listId })}
+            disabled={addMissing.isPending || listId === null}
+          >
+            <ListPlus className="size-4" aria-hidden />
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"

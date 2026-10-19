@@ -18,6 +18,10 @@ import {
 import type { ChoreCurrent, ChoreObject } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatDateTime } from "@/lib/format";
+import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView, type ListColumn } from "@/components/list/list-views";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,9 +29,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { ListChecks, CalendarClock, AlertTriangle } from "lucide-react";
 
-/** Chores tab: urgent-first overview with one-tap tracking (plans/005). */
+/** Chores tab: urgent-first overview with one-tap tracking (plans/005);
+ *  three display layouts + pagination since iteration #11. */
 export function ChoresTab({
   focusChoreId = null,
   onFocusHandled,
@@ -43,6 +49,9 @@ export function ChoresTab({
   const { data: choreObjects } = useChoreObjects();
   const execute = useExecuteChore();
   const remove = useDeleteChore();
+  const { can } = usePermissions();
+  const { data: userSettings } = useUserSettings();
+  const dueSoonDays = Math.max(0, settingNumber(userSettings, "chores_due_soon_days", 5));
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ChoreFilter>("all");
@@ -50,6 +59,8 @@ export function ChoresTab({
   const [detail, setDetail] = useState<ChoreCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<ChoreObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const prefs = useListPrefs("chores");
 
   // Calendar deep link: the focused chore's dialog is DERIVED from the row
   // list (no effect state) — it appears once data arrives and is dismissed
@@ -70,11 +81,13 @@ export function ChoresTab({
 
   const needle = search.trim().toLowerCase();
   const visible = useMemo(() => {
-    const filtered = filterChores(chores ?? [], filter, now);
+    const filtered = filterChores(chores ?? [], filter, now, dueSoonDays);
     const searched =
       needle.length === 0 ? filtered : filtered.filter((row) => row.chore_name.toLowerCase().includes(needle));
-    return sortChores(searched, sort, now);
-  }, [chores, filter, needle, sort, now]);
+    return sortChores(searched, sort, now, dueSoonDays);
+  }, [chores, filter, needle, sort, now, dueSoonDays]);
+
+  const paged = usePagedItems(visible, prefs.pageSize, `${search}|${filter}|${sort}`);
 
   const counts = choreCounts(chores ?? [], now);
 
@@ -95,6 +108,68 @@ export function ChoresTab({
   const onExecute = (row: ChoreCurrent): void => {
     void execute.mutateAsync({ choreId: row.chore_id, choreName: row.chore_name });
   };
+
+  const canTrack = can("CHORE_TRACK_EXECUTION");
+  const canEdit = can("MASTER_DATA_EDIT");
+
+  const columns: ListColumn<ChoreCurrent>[] = [
+    {
+      header: t("colName"),
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => setDetail(row)}
+          className="flex items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="max-w-56 truncate">{row.chore_name}</span>
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      ),
+    },
+    {
+      header: t("scheduleLabel"),
+      cell: (row) => {
+        const object = objectById.get(row.chore_id) ?? null;
+        return object !== null ? <PeriodLabel chore={object} /> : <span className="text-muted-foreground">—</span>;
+      },
+      hiddenOnMobile: true,
+    },
+    {
+      header: t("colNext"),
+      cell: (row) => (
+        <ScheduleBadge status={scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays)} time={row.next_estimated_execution_time} />
+      ),
+    },
+    {
+      header: t("assigneeLabel"),
+      cell: (row) =>
+        row.next_execution_assigned_user !== null ? (
+          <UserChip name={row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+      hiddenOnMobile: true,
+    },
+    {
+      header: "",
+      className: "w-24",
+      cell: (row) => {
+        const object = objectById.get(row.chore_id) ?? null;
+        return (
+          <ChoreActions
+            row={row}
+            object={object}
+            onExecute={onExecute}
+            onEdit={() => setFormTarget(object)}
+            onDelete={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
+            canTrack={canTrack}
+            canEdit={canEdit}
+            compact
+          />
+        );
+      },
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -158,10 +233,18 @@ export function ChoresTab({
             <SelectItem value="byName">{t("sortByName")}</SelectItem>
           </SelectContent>
         </Select>
-        <Button size="sm" onClick={() => setFormTarget(null)}>
-          <Plus className="size-4" aria-hidden />
-          {t("addChore")}
-        </Button>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
+        />
+        {canEdit && (
+          <Button size="sm" onClick={() => setFormTarget(null)}>
+            <Plus className="size-4" aria-hidden />
+            {t("addChore")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -175,75 +258,95 @@ export function ChoresTab({
           <p className="text-sm font-medium">{chores === undefined || chores.length === 0 ? t("emptyChores") : tCommon("empty")}</p>
         </div>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {visible.map((row) => {
-            const object = objectById.get(row.chore_id) ?? null;
-            const status = scheduleStatus(row.next_estimated_execution_time, now);
-            return (
-              <li key={row.chore_id} className="group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/30">
-                <div className="min-w-0 flex-1">
+        <div className="space-y-3">
+          <ListView
+            mode={prefs.mode}
+            items={paged.pageItems}
+            columns={columns}
+            keyOf={(row) => row.chore_id}
+            ariaLabel={t("title")}
+            renderCard={(row) => {
+              const object = objectById.get(row.chore_id) ?? null;
+              const status = scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays);
+              return (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setDetail(row)}
+                      className="flex w-full items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="truncate">{row.chore_name}</span>
+                      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      {object !== null && <PeriodLabel chore={object} />}
+                      <ScheduleBadge status={status} time={row.next_estimated_execution_time} />
+                      {row.is_rescheduled && object?.rescheduled_date !== null && object !== null && (
+                        <RescheduledBadge date={object.rescheduled_date} />
+                      )}
+                      {row.last_tracked_time !== null && (
+                        <span className="hidden sm:inline">
+                          · {t("lastTracked", { when: formatDateTime(row.last_tracked_time, locale) })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {row.next_execution_assigned_user !== null && (
+                    <div className="hidden lg:block">
+                      <UserChip name={row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username} />
+                    </div>
+                  )}
+                  <ChoreActions
+                    row={row}
+                    object={object}
+                    onExecute={onExecute}
+                    onEdit={() => setFormTarget(object)}
+                    onDelete={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
+                    canTrack={canTrack}
+                    canEdit={canEdit}
+                  />
+                </>
+              );
+            }}
+            renderCompact={(row) => {
+              const object = objectById.get(row.chore_id) ?? null;
+              return (
+                <>
                   <button
                     type="button"
                     onClick={() => setDetail(row)}
-                    className="flex w-full items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   >
-                    <span className="truncate">{row.chore_name}</span>
-                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  </button>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    {object !== null && <PeriodLabel chore={object} />}
-                    <ScheduleBadge status={status} time={row.next_estimated_execution_time} />
+                    {row.chore_name}
                     {row.is_rescheduled && object?.rescheduled_date !== null && object !== null && (
-                      <RescheduledBadge date={object.rescheduled_date} />
+                      <span className="ml-2 text-xs text-muted-foreground">{t("rescheduledBadge")}</span>
                     )}
-                    {row.last_tracked_time !== null && (
-                      <span className="hidden sm:inline">
-                        · {t("lastTracked", { when: formatDateTime(row.last_tracked_time, locale) })}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {row.next_execution_assigned_user !== null && (
-                  <div className="hidden lg:block">
-                    <UserChip name={row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username} />
-                  </div>
-                )}
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-1"
-                    onClick={() => onExecute(row)}
-                    disabled={execute.isPending}
-                    aria-label={`${t("markDone")} — ${row.chore_name}`}
-                  >
-                    <Check className="size-4" aria-hidden />
-                    <span className="hidden sm:inline">{t("markDone")}</span>
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setFormTarget(object)}
-                    disabled={object === null}
-                    aria-label={`${tCommon("edit")} — ${row.chore_name}`}
-                  >
-                    <Pencil className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
-                    aria-label={`${tCommon("remove")} — ${row.chore_name}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  </button>
+                  <ScheduleBadge status={scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays)} time={row.next_estimated_execution_time} />
+                  <ChoreActions
+                    row={row}
+                    object={object}
+                    onExecute={onExecute}
+                    onEdit={() => setFormTarget(object)}
+                    onDelete={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
+                    canTrack={canTrack}
+                    canEdit={canEdit}
+                    compact
+                  />
+                </>
+              );
+            }}
+          />
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+        </div>
       )}
 
       {activeDetail !== null && (
@@ -270,6 +373,78 @@ export function ChoresTab({
           }}
           onClose={() => setDeleteTarget(null)}
         />
+      )}
+    </div>
+  );
+}
+
+function ChoreActions({
+  row,
+  object,
+  onExecute,
+  onEdit,
+  onDelete,
+  canTrack,
+  canEdit,
+  compact = false,
+}: {
+  row: ChoreCurrent;
+  object: ChoreObject | null;
+  onExecute: (row: ChoreCurrent) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  canTrack: boolean;
+  canEdit: boolean;
+  compact?: boolean;
+}) {
+  const t = useTranslations("household");
+  const tCommon = useTranslations("common");
+  const execute = useExecuteChore();
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {canTrack && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="gap-1"
+          onClick={() => onExecute(row)}
+          disabled={execute.isPending}
+          aria-label={`${t("markDone")} — ${row.chore_name}`}
+        >
+          <Check className="size-4" aria-hidden />
+          <span className="hidden sm:inline">{t("markDone")}</span>
+        </Button>
+      )}
+      {canEdit && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn(
+            "text-muted-foreground hover:text-foreground",
+            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          )}
+          onClick={onEdit}
+          disabled={object === null}
+          aria-label={`${tCommon("edit")} — ${row.chore_name}`}
+        >
+          <Pencil className="size-4" aria-hidden />
+        </Button>
+      )}
+      {canEdit && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn(
+            "text-muted-foreground hover:text-destructive",
+            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          )}
+          onClick={onDelete}
+          aria-label={`${tCommon("remove")} — ${row.chore_name}`}
+        >
+          <Trash2 className="size-4" aria-hidden />
+        </Button>
       )}
     </div>
   );

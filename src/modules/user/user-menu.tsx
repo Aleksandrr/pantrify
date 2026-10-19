@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor, MoonStar, Settings2, Sun } from "lucide-react";
+import { History, Monitor, MoonStar, Settings2, Sun } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
@@ -19,17 +19,20 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Account menu (iteration #10): avatar + login at the top-left of the sidebar
- * ("like normal systems"). Theme switching lives here — settings moved out of
- * the nav. The menu stays usable offline: the identity degrades to a generic
- * avatar, theme and settings remain local features.
+ * Account menu (iteration #11): the avatar lives in the header, top-right —
+ * "like normal systems". Theme switching, the operations journal and the
+ * settings entry all live here; the sidebar keeps only navigation. The menu
+ * stays usable offline: the identity degrades to a generic avatar, theme,
+ * journal and settings remain local features.
  */
 export function UserMenuButton({
   compact = false,
   onNavigateSettings,
+  onNavigateJournal,
 }: {
   compact?: boolean;
   onNavigateSettings: () => void;
+  onNavigateJournal: () => void;
 }) {
   const tNav = useTranslations("nav");
   const tSettings = useTranslations("settings");
@@ -50,10 +53,10 @@ export function UserMenuButton({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "group flex w-full items-center rounded-lg text-left transition-colors",
+          "group flex items-center rounded-full text-left transition-colors",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          compact ? "justify-center p-1.5 hover:bg-sidebar-accent/60" : "gap-2.5 px-2 py-1.5 hover:bg-sidebar-accent/60",
-          "data-[state=open]:bg-sidebar-accent/60",
+          compact ? "p-1 hover:bg-accent" : "gap-2.5 px-2 py-1.5 hover:bg-accent",
+          "data-[state=open]:bg-accent",
         )}
         aria-label={tSettings("accountMenu")}
       >
@@ -67,8 +70,8 @@ export function UserMenuButton({
           </span>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        {!compact && name !== null && (
+      <DropdownMenuContent align="end" className="w-56">
+        {name !== null && (
           <>
             <DropdownMenuLabel className="truncate text-xs font-semibold text-foreground normal-case">
               {name}
@@ -95,6 +98,10 @@ export function UserMenuButton({
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onNavigateJournal}>
+          <History className="size-4" aria-hidden />
+          {tNav("transactions")}
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onNavigateSettings}>
           <Settings2 className="size-4" aria-hidden />
           {tNav("settings")}

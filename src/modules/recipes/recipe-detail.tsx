@@ -20,8 +20,10 @@ import { AddMissingDialog, CookDialog } from "./recipe-dialogs";
 import { RecipeFormDialog, ServingsStepper } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { grocyPictureUrl } from "@/lib/grocy/file-url";
-import { useCurrency, useProducts, useQuantityUnits, useStock } from "@/modules/stock/use-stock";
+import { useCurrency, useProductGroups, useProducts, useQuantityUnits, useStock } from "@/modules/stock/use-stock";
 import { useShoppingItems, useShoppingLists } from "@/modules/shopping/use-shopping";
+import { settingBoolean, useUserSettings } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
 import { useProductConversions } from "@/modules/master-data/use-master-data";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -42,6 +44,8 @@ export function RecipeDetail({
   const t = useTranslations("recipes");
   const tCommon = useTranslations("common");
   const currency = useCurrency();
+  const { can } = usePermissions();
+  const canEditRecipe = can("RECIPES");
 
   const { data: recipes, isLoading: recipesLoading } = useRecipes();
   const { data: positions, isLoading: positionsLoading } = useRecipePositions();
@@ -52,6 +56,9 @@ export function RecipeDetail({
   const { data: conversions } = useProductConversions();
   const { data: lists } = useShoppingLists();
   const { data: listItems } = useShoppingItems();
+  const { data: productGroups } = useProductGroups();
+  const { data: userSettings } = useUserSettings();
+  const groupIngredients = settingBoolean(userSettings, "recipe_ingredients_group_by_product_group", false);
 
   const deleteMutation = useDeleteRecipe();
   const updateMutation = useUpdateRecipe();
@@ -159,38 +166,50 @@ export function RecipeDetail({
             </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="ghost" size="icon" className="size-9" onClick={() => setDialog("edit")} aria-label={t("edit")}>
-            <Pencil className="size-4" aria-hidden />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 text-muted-foreground hover:text-destructive"
-            onClick={() => setDialog("delete")}
-            aria-label={t("delete")}
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </Button>
-        </div>
+        {canEditRecipe && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="icon" className="size-9" onClick={() => setDialog("edit")} aria-label={t("edit")}>
+              <Pencil className="size-4" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 text-muted-foreground hover:text-destructive"
+              onClick={() => setDialog("delete")}
+              aria-label={t("delete")}
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
         <ChefHat className="size-5 text-primary" aria-hidden />
-        <ServingsStepper
-          value={Math.max(1, Math.round(recipe.desired_servings))}
-          onChange={(value) => updateMutation.mutate({ recipeId: recipe.id, recipe: { desired_servings: value } })}
-          label={t("desiredServings")}
-        />
+        {canEditRecipe ? (
+          <ServingsStepper
+            value={Math.max(1, Math.round(recipe.desired_servings))}
+            onChange={(value) => updateMutation.mutate({ recipeId: recipe.id, recipe: { desired_servings: value } })}
+            label={t("desiredServings")}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t("desiredServings")}: {Math.max(1, Math.round(recipe.desired_servings))}
+          </p>
+        )}
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setDialog("addMissing")}>
-            <ShoppingCart className="mr-1.5 size-4" aria-hidden />
-            {t("addMissing")}
-          </Button>
-          <Button onClick={() => setDialog("cook")}>
-            <ChefHat className="mr-1.5 size-4" aria-hidden />
-            {t("cook")}
-          </Button>
+          {can("SHOPPINGLIST_ITEMS_ADD") && (
+            <Button variant="outline" onClick={() => setDialog("addMissing")}>
+              <ShoppingCart className="mr-1.5 size-4" aria-hidden />
+              {t("addMissing")}
+            </Button>
+          )}
+          {can("STOCK_CONSUME") && (
+            <Button onClick={() => setDialog("cook")}>
+              <ChefHat className="mr-1.5 size-4" aria-hidden />
+              {t("cook")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -206,39 +225,13 @@ export function RecipeDetail({
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={row.pos.id}>
-                <TableCell className="max-w-64">
-                  <button
-                    type="button"
-                    className="text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    onClick={() => onOpenProduct(row.product.id)}
-                  >
-                    {row.product.name}
-                  </button>
-                  {row.pos.note !== null && row.pos.note.length > 0 && (
-                    <p className="truncate text-xs text-muted-foreground">{row.pos.note}</p>
-                  )}
-                  {row.pos.only_check_single_unit_in_stock && (
-                    <p className="text-xs text-muted-foreground">{t("tasteCheck")}</p>
-                  )}
-                  {row.pos.not_check_stock_fulfillment && !row.pos.only_check_single_unit_in_stock && (
-                    <p className="text-xs text-muted-foreground">{t("checkDisabled")}</p>
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatAmount(row.needed)} {unitName(row.pos.qu_id)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "text-right tabular-nums",
-                    !row.fulfilled && "font-medium text-warning",
-                  )}
-                >
-                  {row.stockInPosQu === null
-                    ? t("stockUnknown")
-                    : `${formatAmount(row.stockInPosQu)} ${unitName(row.pos.qu_id)}`}
-                </TableCell>
-              </TableRow>
+              <IngredientRow
+                key={row.pos.id}
+                row={row}
+                onOpenProduct={onOpenProduct}
+                unitName={unitName}
+                groupHeader={groupIngredients ? groupOfRow(row, productGroups ?? []) : null}
+              />
             ))}
             {rows.length === 0 && (
               <TableRow>
@@ -307,5 +300,74 @@ export function RecipeDetail({
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Group name for an ingredient row (Grocy: recipe_ingredients_group_by_product_group). */
+function groupOfRow(
+  row: import("./recipes-logic").IngredientRow,
+  groups: ReadonlyArray<{ id: number; name: string }>,
+): string | null {
+  const groupId = row.product.product_group_id;
+  if (groupId === null || groupId === 0) return null;
+  return groups.find((group) => group.id === groupId)?.name ?? null;
+}
+
+/** One ingredient table row, optionally preceded by a group header row. */
+function IngredientRow({
+  row,
+  onOpenProduct,
+  unitName,
+  groupHeader,
+}: {
+  row: import("./recipes-logic").IngredientRow;
+  onOpenProduct: (productId: number) => void;
+  unitName: (unitId: number) => string;
+  groupHeader: string | null;
+}) {
+  const t = useTranslations("recipes");
+  return (
+    <>
+      {groupHeader !== null && (
+        <TableRow className="bg-muted/40 hover:bg-muted/40">
+          <TableCell colSpan={3} className="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {groupHeader}
+          </TableCell>
+        </TableRow>
+      )}
+      <TableRow>
+        <TableCell className="max-w-64">
+          <button
+            type="button"
+            className="text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            onClick={() => onOpenProduct(row.product.id)}
+          >
+            {row.product.name}
+          </button>
+          {row.pos.note !== null && row.pos.note.length > 0 && (
+            <p className="truncate text-xs text-muted-foreground">{row.pos.note}</p>
+          )}
+          {row.pos.only_check_single_unit_in_stock && (
+            <p className="text-xs text-muted-foreground">{t("tasteCheck")}</p>
+          )}
+          {row.pos.not_check_stock_fulfillment && !row.pos.only_check_single_unit_in_stock && (
+            <p className="text-xs text-muted-foreground">{t("checkDisabled")}</p>
+          )}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">
+          {formatAmount(row.needed)} {unitName(row.pos.qu_id)}
+        </TableCell>
+        <TableCell
+          className={cn(
+            "text-right tabular-nums",
+            !row.fulfilled && "font-medium text-warning",
+          )}
+        >
+          {row.stockInPosQu === null
+            ? t("stockUnknown")
+            : `${formatAmount(row.stockInPosQu)} ${unitName(row.pos.qu_id)}`}
+        </TableCell>
+      </TableRow>
+    </>
   );
 }

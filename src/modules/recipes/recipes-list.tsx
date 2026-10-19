@@ -1,13 +1,17 @@
 "use client";
 
 import { CheckCircle2, ChefHat, ChevronRight, Clock3, Plus, Search, ShoppingCart } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { joinRecipeFulfillment } from "./recipes-logic";
 import { useRecipeFulfillments, useRecipes } from "./use-recipes";
 import { RecipeFormDialog } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { useCurrency } from "@/modules/stock/use-stock";
+import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView, type ListColumn } from "@/components/list/list-views";
 import { EmptyCatalogIllustration } from "@/components/illustrations/illustrations";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,13 +19,20 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-/** Recipe catalog: fulfillment-sorted list with search. */
+/** Recipe catalog: fulfillment-sorted list with search; three display
+ *  layouts + pagination since iteration #11. */
 export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number) => void }) {
   const t = useTranslations("recipes");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const currency = useCurrency();
+  const decimals = useDecimalPlaces();
+  const { can } = usePermissions();
   const [query, setQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+
+  const prefs = useListPrefs("recipes");
+  const canCreate = can("RECIPES");
 
   const { data: recipes, isLoading, isError, error, refetch } = useRecipes();
   const { data: fulfillments } = useRecipeFulfillments();
@@ -32,6 +43,8 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
     if (needle.length === 0) return joined;
     return joined.filter((item) => item.recipe.name.toLowerCase().includes(needle));
   }, [recipes, fulfillments, query]);
+
+  const paged = usePagedItems(items, prefs.pageSize, query);
 
   if (isError) {
     return (
@@ -61,10 +74,18 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
             aria-label={t("searchPlaceholder")}
           />
         </div>
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus className="mr-1.5 size-4" aria-hidden />
-          {t("create")}
-        </Button>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
+        />
+        {canCreate && (
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus className="mr-1.5 size-4" aria-hidden />
+            {t("create")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -79,18 +100,55 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
           <p className="text-sm font-medium">{query.length > 0 ? tCommon("empty") : t("recipesEmpty")}</p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map(({ recipe, fulfillment }) => (
-            <RecipeCard
-              key={recipe.id}
-              name={recipe.name}
-              servings={recipe.desired_servings}
-              fulfillment={fulfillment}
-              currency={currency}
-              onOpen={() => onOpenRecipe(recipe.id)}
+        <div className="space-y-3">
+          {prefs.mode === "cards" ? (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {paged.pageItems.map(({ recipe, fulfillment }) => (
+                <RecipeCard
+                  key={recipe.id}
+                  name={recipe.name}
+                  servings={recipe.desired_servings}
+                  fulfillment={fulfillment}
+                  currency={currency}
+                  locale={locale}
+                  decimals={decimals}
+                  onOpen={() => onOpenRecipe(recipe.id)}
+                />
+              ))}
+            </ul>
+          ) : (
+            <ListView
+              mode={prefs.mode}
+              items={paged.pageItems}
+              keyOf={({ recipe }) => recipe.id}
+              ariaLabel={t("title")}
+              columns={recipeColumns({ t, locale, currency, decimals, onOpenRecipe })}
+              renderCard={({ recipe, fulfillment }) => (
+                <RecipeRowInline
+                  name={recipe.name}
+                  fulfillment={fulfillment}
+                  onOpen={() => onOpenRecipe(recipe.id)}
+                />
+              )}
+              renderCompact={({ recipe, fulfillment }) => (
+                <RecipeRowInline
+                  name={recipe.name}
+                  fulfillment={fulfillment}
+                  onOpen={() => onOpenRecipe(recipe.id)}
+                  compact
+                />
+              )}
             />
-          ))}
-        </ul>
+          )}
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+        </div>
       )}
 
       {formOpen && <RecipeFormDialog recipe={null} onClose={() => setFormOpen(false)} />}
@@ -103,12 +161,16 @@ function RecipeCard({
   servings,
   fulfillment,
   currency,
+  locale,
+  decimals,
   onOpen,
 }: {
   name: string;
   servings: number;
   fulfillment: import("@/lib/grocy/schemas/recipes").RecipeFulfillment | undefined;
   currency: string;
+  locale: string;
+  decimals: { amounts: number; prices: number };
   onOpen: () => void;
 }) {
   const t = useTranslations("recipes");
@@ -141,11 +203,11 @@ function RecipeCard({
           {fulfillment !== undefined && fulfillment.calories > 0 && (
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Clock3 className="size-3.5" aria-hidden />
-              {formatAmount(fulfillment.calories)} {t("calories")}
+              {formatAmount(fulfillment.calories, locale, decimals.amounts)} {t("calories")}
             </span>
           )}
           {fulfillment !== undefined && fulfillment.costs > 0 && (
-            <span className="tabular-nums">{formatPrice(fulfillment.costs, currency)}</span>
+            <span className="tabular-nums">{formatPrice(fulfillment.costs, currency, locale, decimals.prices)}</span>
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -177,5 +239,118 @@ function RecipeCard({
         </div>
       </button>
     </li>
+  );
+}
+
+type RecipeFulfillment = import("@/lib/grocy/schemas/recipes").RecipeFulfillment;
+
+/** Fulfillment badge shared by the table / compact / inline rows. */
+function RecipeStatus({ fulfillment }: { fulfillment: RecipeFulfillment | undefined }) {
+  const t = useTranslations("recipes");
+  const fulfilled = fulfillment?.need_fulfilled ?? false;
+  const withList = fulfillment?.need_fulfilled_with_shopping_list ?? false;
+  const missing = fulfillment?.missing_products_count ?? 0;
+  if (fulfilled) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
+        <CheckCircle2 className="size-3.5" aria-hidden />
+        {t("canCook")}
+      </span>
+    );
+  }
+  if (withList) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+        <ShoppingCart className="size-3.5" aria-hidden />
+        {t("canCookWithList")}
+      </span>
+    );
+  }
+  if (missing > 0) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+        {t("missingCount", { count: missing })}
+      </span>
+    );
+  }
+  return <span className="text-muted-foreground">—</span>;
+}
+
+/** Table columns for the recipes list. */
+function recipeColumns({
+  t,
+  locale,
+  currency,
+  decimals,
+  onOpenRecipe,
+}: {
+  t: ReturnType<typeof useTranslations>;
+  locale: string;
+  currency: string;
+  decimals: { amounts: number; prices: number };
+  onOpenRecipe: (recipeId: number) => void;
+}): ListColumn<{ recipe: import("@/lib/grocy/schemas/recipes").Recipe; fulfillment: RecipeFulfillment | undefined }>[] {
+  return [
+    {
+      header: t("name"),
+      cell: ({ recipe }) => (
+        <button
+          type="button"
+          onClick={() => onOpenRecipe(recipe.id)}
+          className="flex max-w-72 items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="truncate">{recipe.name}</span>
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      ),
+    },
+    {
+      header: t("servingsCount"),
+      cell: ({ recipe }) => <span className="tabular-nums text-muted-foreground">{recipe.desired_servings}</span>,
+    },
+    {
+      header: t("costs"),
+      cell: ({ fulfillment }) =>
+        fulfillment !== undefined && fulfillment.costs > 0 ? (
+          <span className="tabular-nums">{formatPrice(fulfillment.costs, currency, locale, decimals.prices)}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+      hiddenOnMobile: true,
+    },
+    {
+      header: t("statusCol"),
+      cell: ({ fulfillment }) => <RecipeStatus fulfillment={fulfillment} />,
+    },
+  ];
+}
+
+/** Dense row for the table-like list variants. */
+function RecipeRowInline({
+  name,
+  fulfillment,
+  onOpen,
+  compact = false,
+}: {
+  name: string;
+  fulfillment: RecipeFulfillment | undefined;
+  onOpen: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          "min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          !compact && "flex items-center gap-1",
+        )}
+      >
+        <span className="truncate">{name}</span>
+        {!compact && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+      </button>
+      <RecipeStatus fulfillment={fulfillment} />
+    </>
   );
 }

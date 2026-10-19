@@ -14,7 +14,11 @@ import { registerDefaultHandlers } from "../msw-server";
 const ORIGIN = "http://localhost:3000";
 const TS = "2026-10-18 12:00:00";
 
-function renderUserMenu(onNavigateSettings: () => void = () => undefined, compact = false) {
+function renderUserMenu(
+  onNavigateSettings: () => void = () => undefined,
+  onNavigateJournal: () => void = () => undefined,
+  compact = false,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -22,7 +26,11 @@ function renderUserMenu(onNavigateSettings: () => void = () => undefined, compac
     <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
         <QueryClientProvider client={queryClient}>
-          <UserMenuButton compact={compact} onNavigateSettings={onNavigateSettings} />
+          <UserMenuButton
+            compact={compact}
+            onNavigateSettings={onNavigateSettings}
+            onNavigateJournal={onNavigateJournal}
+          />
         </QueryClientProvider>
       </ThemeProvider>
     </NextIntlClientProvider>,
@@ -83,5 +91,16 @@ describe("UserMenuButton (integration, MSW)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Аккаунт" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Настройки" }));
     expect(onNavigateSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("navigates to the operations journal from the dropdown", async () => {
+    registerDefaultHandlers(ORIGIN);
+    server.use(http.get(`${ORIGIN}/api/grocy/user`, () => HttpResponse.json([])));
+    const onNavigateJournal = vi.fn();
+    renderUserMenu(undefined, onNavigateJournal);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Аккаунт" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Журнал" }));
+    expect(onNavigateJournal).toHaveBeenCalledTimes(1);
   });
 });

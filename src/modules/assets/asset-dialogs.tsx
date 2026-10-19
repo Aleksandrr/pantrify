@@ -13,7 +13,8 @@ import {
   useEntityUserfields,
 } from "@/modules/master-data/use-custom-data";
 import { UserfieldControl, userfieldTypeLabels } from "@/modules/master-data/userfield-controls";
-import { AssetIcon } from "./asset-icon";
+import { IconPicker } from "./icon-picker";
+import { autoSlug } from "@/lib/slug";
 import {
   USERFIELD_TYPES,
   userentityFieldKey,
@@ -32,14 +33,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 
 /**
- * Asset dialogs (moved from master data, iteration #10): the entity editor
- * (caption / icon / sidebar visibility), the field editor and the record
- * editor. Forms stay dialogs — details are full pages (asset-view).
+ * Asset dialogs (moved from master data, iteration #10; iteration #11 — no
+ * technical fields): the entity editor (caption / icon picker / sidebar
+ * visibility), the field editor and the record editor. The technical names
+ * (latin slugs) are auto-generated from the captions via transliteration —
+ * the user never types an identifier. Forms stay dialogs — details are full
+ * pages (asset-view).
  */
-
-function slugValid(value: string): boolean {
-  return /^[a-z][a-z0-9-]*$/.test(value);
-}
 
 export function UserentityDialog({
   entity,
@@ -51,25 +51,26 @@ export function UserentityDialog({
   const t = useTranslations("assets");
   const tCommon = useTranslations("common");
   const save = useSaveUserentity();
-  const [name, setName] = useState(entity?.name ?? "");
   const [caption, setCaption] = useState(entity?.caption ?? "");
   const [description, setDescription] = useState(entity?.description ?? "");
   const [iconCssClass, setIconCssClass] = useState(entity?.icon_css_class ?? "");
   const [showInSidebar, setShowInSidebar] = useState<boolean>(entity?.show_in_sidebar_menu ?? true);
   const [touched, setTouched] = useState(false);
 
-  const nameInvalid = touched && !slugValid(name);
+  const captionInvalid = touched && caption.trim().length === 0;
 
   const submit = (): void => {
-    if (!slugValid(name) || caption.trim().length === 0) {
+    const trimmed = caption.trim();
+    if (trimmed.length === 0) {
       setTouched(true);
       return;
     }
     save.mutate(
       {
         id: entity?.id ?? null,
-        name: name.trim(),
-        caption: caption.trim(),
+        // Technical name: transliterated caption for new sections, immutable after that.
+        name: entity?.name ?? autoSlug(trimmed, "razdel"),
+        caption: trimmed,
         description: description.trim(),
         showInSidebar,
         iconCssClass: iconCssClass.trim().length > 0 ? iconCssClass.trim() : null,
@@ -93,40 +94,22 @@ export function UserentityDialog({
               id="userentity-name"
               value={caption}
               onChange={(event) => setCaption(event.target.value)}
+              onBlur={() => setTouched(true)}
               autoFocus
             />
+            {captionInvalid && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("entityCaptionRequired")}
+              </p>
+            )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="userentity-tech">{t("entityName")}</Label>
-              <Input
-                id="userentity-tech"
-                value={name}
-                onChange={(event) => setName(event.target.value.toLowerCase())}
-                onBlur={() => setTouched(true)}
-                className="font-mono text-sm"
-                disabled={entity !== null}
-              />
-              {nameInvalid && (
-                <p className="text-sm text-destructive" role="alert">
-                  {t("invalidEntityName")}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="userentity-icon">{t("entityIcon")}</Label>
-              <div className="relative">
-                <AssetIcon cssClass={iconCssClass.length > 0 ? iconCssClass : null} className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="userentity-icon"
-                  value={iconCssClass}
-                  onChange={(event) => setIconCssClass(event.target.value)}
-                  placeholder="fa-solid fa-book"
-                  className="pl-9 font-mono text-sm"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">{t("entityIconHint")}</p>
-            </div>
+          <div className="space-y-2">
+            <Label>{t("entityIcon")}</Label>
+            <IconPicker
+              value={iconCssClass.length > 0 ? iconCssClass : null}
+              onChange={(next) => setIconCssClass(next ?? "")}
+              disabled={save.isPending}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="userentity-desc">{t("entityDescription")}</Label>
@@ -174,7 +157,6 @@ export function UserfieldDialog({
   const tCommon = useTranslations("common");
   const save = useSaveUserfieldDefinition();
   const [caption, setCaption] = useState(field?.caption ?? "");
-  const [name, setName] = useState(field?.name ?? "");
   const [type, setType] = useState<string>(field?.type ?? "text-single-line");
   const [config, setConfig] = useState(field?.config ?? "");
   const [showAsColumn, setShowAsColumn] = useState(field?.show_as_column_in_tables === true);
@@ -188,7 +170,8 @@ export function UserfieldDialog({
     type === "preset-list" || type === "preset-checklist" || type === "dropdown-list";
 
   const submit = (): void => {
-    if (caption.trim().length === 0 || !slugValid(name)) {
+    const trimmed = caption.trim();
+    if (trimmed.length === 0) {
       setTouched(true);
       return;
     }
@@ -196,8 +179,9 @@ export function UserfieldDialog({
       {
         id: field?.id ?? null,
         entity: entityKey,
-        name: name.trim(),
-        caption: caption.trim(),
+        // Technical name: transliterated caption for new fields, immutable after that.
+        name: field?.name ?? autoSlug(trimmed, "pole"),
+        caption: trimmed,
         type,
         config: needsOptions ? config : "",
         showAsColumn,
@@ -222,26 +206,16 @@ export function UserfieldDialog({
               id="userfield-caption"
               value={caption}
               onChange={(event) => setCaption(event.target.value)}
+              onBlur={() => setTouched(true)}
               autoFocus
             />
+            {touched && caption.trim().length === 0 && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("entityCaptionRequired")}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="userfield-name">{t("fieldName")}</Label>
-              <Input
-                id="userfield-name"
-                value={name}
-                onChange={(event) => setName(event.target.value.toLowerCase())}
-                onBlur={() => setTouched(true)}
-                className="font-mono text-sm"
-                disabled={field !== null}
-              />
-              {touched && !slugValid(name) && (
-                <p className="text-sm text-destructive" role="alert">
-                  {t("invalidEntityName")}
-                </p>
-              )}
-            </div>
             <div className="space-y-2">
               <Label htmlFor="userfield-type">{t("fieldType")}</Label>
               <Select value={type} onValueChange={setType} disabled={field !== null}>
@@ -256,6 +230,19 @@ export function UserfieldDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="userfield-required" className="sr-only">
+                {t("fieldRequired")}
+              </Label>
+              <label className="flex h-9.5 items-center gap-2 text-sm">
+                <Checkbox
+                  id="userfield-required"
+                  checked={inputRequired}
+                  onCheckedChange={(checked) => setInputRequired(checked === true)}
+                />
+                {t("fieldRequired")}
+              </label>
             </div>
           </div>
           {needsOptions && (
@@ -272,10 +259,6 @@ export function UserfieldDialog({
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={showAsColumn} onCheckedChange={(checked) => setShowAsColumn(checked === true)} />
             {t("fieldColumn")}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={inputRequired} onCheckedChange={(checked) => setInputRequired(checked === true)} />
-            {t("fieldRequired")}
           </label>
           {save.isError && (
             <p className="text-sm text-destructive" role="alert">

@@ -1,10 +1,22 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Camera, CheckCircle2, Languages, Link2, MoonStar, UserRound } from "lucide-react";
+import {
+  Boxes,
+  CalendarDays,
+  Camera,
+  ChefHat,
+  CheckCircle2,
+  House,
+  Languages,
+  Link2,
+  Package,
+  Palette,
+  UserRound,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { getSystemInfo } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { accentSwatches, accents, type Accent } from "@/lib/accent";
@@ -13,12 +25,34 @@ import { localeLabels, locales, type Locale } from "@/i18n/config";
 import { useLocaleSwitch } from "@/i18n/use-locale-switch";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
 import { PendingOperations } from "@/modules/offline/pending-operations";
+import { useShoppingLists } from "@/modules/shopping/use-shopping";
+import {
+  settingBoolean,
+  settingNumber,
+  settingString,
+  useSaveUserSetting,
+  useUserSettings,
+} from "./use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
 import { ConnectionSection } from "./connection-section";
 import { UserAvatar } from "@/modules/user/user-avatar";
 import { avatarFileName, useCurrentUser, useSaveAvatar, userDisplayName } from "@/modules/user/use-current-user";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+
+/**
+ * Settings (iteration #11): thematic tabs like the original Grocy settings
+ * pages — the per-user UI/UX settings from Grocy's own stock / chores /
+ * batteries / tasks / shopping list / recipes settings screens live here and
+ * are written straight to the user's Grocy profile (PUT /user/settings/{key}),
+ * so they apply in the official app too. System-level settings (users, API
+ * keys) are deliberately out of scope.
+ */
 
 const accentLabelKeys = {
   terracotta: "accentTerracotta",
@@ -78,14 +112,33 @@ function AccentPicker() {
 }
 
 /** Profile card (iteration #10): avatar upload/remove — Grocy's userpictures
- *  group behind PUT /users; row update first, file bytes after. */
+ *  group behind PUT /users; row update first, file bytes after. Visible only
+ *  with USERS_EDIT_SELF (Grocy's own gate for editing your profile). */
 function ProfileSection() {
   const t = useTranslations("settings");
+  const { can } = usePermissions();
   const { data: user } = useCurrentUser();
   const saveAvatar = useSaveAvatar();
   const fileInput = useRef<HTMLInputElement>(null);
 
   if (user === null || user === undefined) return null;
+  if (!can("USERS_EDIT_SELF")) {
+    return (
+      <section className="space-y-3 rounded-xl border bg-card p-4">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <UserRound className="size-4 text-muted-foreground" aria-hidden />
+          {t("profile")}
+        </h2>
+        <div className="flex items-center gap-4">
+          <UserAvatar user={user} size="lg" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{userDisplayName(user)}</p>
+            <p className="text-xs text-muted-foreground">{t("profileNoEdit")}</p>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   const onPickFile = (file: File | undefined): void => {
     if (file === undefined) return;
@@ -96,7 +149,7 @@ function ProfileSection() {
   };
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 lg:col-span-2">
+    <section className="space-y-3 rounded-xl border bg-card p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <UserRound className="size-4 text-muted-foreground" aria-hidden />
         {t("profile")}
@@ -145,106 +198,367 @@ function ProfileSection() {
   );
 }
 
+/** One Grocy-backed numeric setting (PUT /user/settings/{key}). */
+function NumberSetting({
+  label,
+  settingKey,
+  min,
+  max,
+  fallback,
+  step = 1,
+}: {
+  label: string;
+  settingKey: string;
+  min: number;
+  max: number;
+  fallback: number;
+  step?: number;
+}) {
+  const t = useTranslations("settings");
+  const { data: settings, isLoading } = useUserSettings();
+  const save = useSaveUserSetting();
+  const value = settingNumber(settings, settingKey, fallback);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = (): void => {
+    if (draft === null) return;
+    const parsed = Number(draft);
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.min(max, Math.max(min, parsed));
+      if (clamped !== value) save.mutate({ key: settingKey, value: clamped });
+    }
+    setDraft(null);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b pb-3 last:border-b-0 last:pb-0">
+      <Label htmlFor={`setting-${settingKey}`} className="text-sm font-normal">
+        {label}
+      </Label>
+      <Input
+        id={`setting-${settingKey}`}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step={step}
+        disabled={isLoading || save.isPending}
+        value={draft ?? String(value)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+        className="h-9 w-24 text-right tabular-nums"
+      />
+      {save.isPending && save.variables?.key === settingKey && (
+        <span className="sr-only" role="status">
+          {t("saving")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** One Grocy-backed boolean setting. */
+function SwitchSetting({
+  label,
+  settingKey,
+  fallback,
+}: {
+  label: string;
+  settingKey: string;
+  fallback: boolean;
+}) {
+  const { data: settings, isLoading } = useUserSettings();
+  const save = useSaveUserSetting();
+  const value = settingBoolean(settings, settingKey, fallback);
+  const busy = save.isPending && save.variables?.key === settingKey;
+
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-x-4 border-b pb-3 text-sm last:border-b-0 last:pb-0">
+      <span className="min-w-0 font-normal">{label}</span>
+      <Checkbox
+        checked={value}
+        disabled={isLoading || busy}
+        onCheckedChange={(checked) => save.mutate({ key: settingKey, value: checked === true })}
+        aria-label={label}
+      />
+    </label>
+  );
+}
+
+/** One Grocy-backed color setting (calendar event colors). */
+function ColorSetting({
+  label,
+  settingKey,
+  fallback,
+}: {
+  label: string;
+  settingKey: string;
+  fallback: string;
+}) {
+  const { data: settings, isLoading } = useUserSettings();
+  const save = useSaveUserSetting();
+  const value = settingString(settings, settingKey, fallback);
+
+  return (
+    <label className="flex items-center justify-between gap-x-4 border-b pb-3 text-sm last:border-b-0 last:pb-0">
+      <span className="flex min-w-0 items-center gap-2 font-normal">
+        <span className="size-3.5 shrink-0 rounded-full border" style={{ backgroundColor: value }} aria-hidden />
+        {label}
+      </span>
+      <span className="relative inline-flex">
+        <input
+          type="color"
+          value={value}
+          disabled={isLoading || save.isPending}
+          onChange={(event) => save.mutate({ key: settingKey, value: event.target.value })}
+          aria-label={label}
+          className="size-9 cursor-pointer rounded-lg border bg-background p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        />
+      </span>
+    </label>
+  );
+}
+
+/** The auto-add shopping list selector (Grocy's shopping list settings). */
+function ShoppingListSetting() {
+  const t = useTranslations("settings");
+  const { data: settings } = useUserSettings();
+  const save = useSaveUserSetting();
+  const { data: lists } = useShoppingLists();
+  const value = settingNumber(settings, "shopping_list_auto_add_below_min_stock_amount_list_id", 1);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b pb-3 last:border-b-0 last:pb-0">
+      <Label htmlFor="setting-shopping-list" className="text-sm font-normal">
+        {t("shoppingAutoAddList")}
+      </Label>
+      <Select
+        value={String(value)}
+        onValueChange={(next) => save.mutate({ key: "shopping_list_auto_add_below_min_stock_amount_list_id", value: Number(next) })}
+      >
+        <SelectTrigger id="setting-shopping-list" className="h-9 w-44" aria-label={t("shoppingAutoAddList")}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(lists ?? []).map((list) => (
+            <SelectItem key={list.id} value={String(list.id)}>
+              {list.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** Hint shown above the Grocy-backed setting groups. */
+function GrocySettingsHint({ connected }: { connected: boolean }) {
+  const t = useTranslations("settings");
+  if (!connected) {
+    return (
+      <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        {t("grocySettingsOffline")}
+      </p>
+    );
+  }
+  return <p className="text-xs text-muted-foreground">{t("grocySettingsHint")}</p>;
+}
+
 export function SettingsView() {
   const t = useTranslations("settings");
   const { theme, setTheme } = useTheme();
   const switchLocale = useLocaleSwitch();
   const { data: connection } = useConnectionStatus();
+  const connected = connection?.connected === true;
   const { data: systemInfo } = useQuery({
     queryKey: grocyKeys.systemInfo,
     queryFn: getSystemInfo,
-    enabled: connection?.connected === true,
+    enabled: connected,
     staleTime: 5 * 60_000,
   });
 
   const currentLocale = useLocale();
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ProfileSection />
+    <div className="mx-auto max-w-3xl">
+      <Tabs defaultValue="general">
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsTrigger value="general">{t("tabGeneral")}</TabsTrigger>
+          <TabsTrigger value="stock">{t("tabStock")}</TabsTrigger>
+          <TabsTrigger value="household">{t("tabHousehold")}</TabsTrigger>
+          <TabsTrigger value="recipes">{t("tabRecipes")}</TabsTrigger>
+          <TabsTrigger value="calendar">{t("tabCalendar")}</TabsTrigger>
+          <TabsTrigger value="profile">{t("tabProfile")}</TabsTrigger>
+          <TabsTrigger value="connection">{t("tabConnection")}</TabsTrigger>
+        </TabsList>
 
-        <section className="space-y-3 rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <MoonStar className="size-4 text-muted-foreground" aria-hidden />
-            {t("theme")}
-          </h2>
-          <Select value={theme ?? "system"} onValueChange={setTheme}>
-            <SelectTrigger aria-label={t("theme")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="system">{t("themeSystem")}</SelectItem>
-              <SelectItem value="light">{t("themeLight")}</SelectItem>
-              <SelectItem value="dark">
-                <span className="inline-flex items-center gap-2">{t("themeDark")}</span>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="space-y-2 pt-1">
-            <p className="text-sm font-medium">{t("accent")}</p>
-            <AccentPicker />
-          </div>
-        </section>
-
-        <section className="space-y-2 rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Languages className="size-4 text-muted-foreground" aria-hidden />
-            {t("language")}
-          </h2>
-          <Select
-            value={currentLocale}
-            onValueChange={(value) => switchLocale(value as Locale)}
-          >
-            <SelectTrigger aria-label={t("language")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {locales.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {localeLabels[code]}
+        {/* ── Общие: локальные внешний вид и язык ─────────────────────────── */}
+        <TabsContent value="general" className="mt-4 space-y-4">
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Palette className="size-4 text-muted-foreground" aria-hidden />
+              {t("theme")}
+            </h2>
+            <Select value={theme ?? "system"} onValueChange={setTheme}>
+              <SelectTrigger aria-label={t("theme")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="system">{t("themeSystem")}</SelectItem>
+                <SelectItem value="light">{t("themeLight")}</SelectItem>
+                <SelectItem value="dark">
+                  <span className="inline-flex items-center gap-2">{t("themeDark")}</span>
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </section>
-
-        <ConnectionSection />
-
-        <section className="space-y-2 rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Link2 className="size-4 text-muted-foreground" aria-hidden />
-            {t("instance")}
-          </h2>
-          <dl className="space-y-2 text-sm">
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted-foreground">URL</dt>
-              <dd className="truncate font-mono text-xs">{connection?.baseUrl ?? "—"}</dd>
+              </SelectContent>
+            </Select>
+            <div className="space-y-2 pt-1">
+              <p className="text-sm font-medium">{t("accent")}</p>
+              <AccentPicker />
             </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted-foreground">{t("apiVersion")}</dt>
-              <dd className="tabular-nums">{systemInfo?.grocy_version.Version ?? "—"}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted-foreground">{t("offlineReady")}</dt>
-              <dd>
-                <span className="inline-flex items-center gap-1 text-success">
-                  <CheckCircle2 className="size-4" aria-hidden />
-                  PWA
-                </span>
-              </dd>
-            </div>
-          </dl>
-        </section>
+          </section>
 
-        <PendingOperations />
+          <section className="space-y-2 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Languages className="size-4 text-muted-foreground" aria-hidden />
+              {t("language")}
+            </h2>
+            <Select value={currentLocale} onValueChange={(value) => switchLocale(value as Locale)}>
+              <SelectTrigger aria-label={t("language")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {locales.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {localeLabels[code]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </section>
+        </TabsContent>
 
-        <section className="space-y-1 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">{t("appInfo")}</h2>
-          <p className="text-sm text-muted-foreground">{t("appDescription")}</p>
-          <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "dev"}</p>
-        </section>
-      </div>
+        {/* ── Склад: настройки Grocy для склада ───────────────────────────── */}
+        <TabsContent value="stock" className="mt-4 space-y-4">
+          <GrocySettingsHint connected={connected} />
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Package className="size-4 text-muted-foreground" aria-hidden />
+              {t("sectionStock")}
+            </h2>
+            <NumberSetting label={t("stockDueSoonDays")} settingKey="stock_due_soon_days" min={0} max={365} fallback={5} />
+            <NumberSetting label={t("stockDefaultPurchaseAmount")} settingKey="stock_default_purchase_amount" min={0} max={1000} fallback={0} />
+            <NumberSetting label={t("stockDefaultConsumeAmount")} settingKey="stock_default_consume_amount" min={0} max={1000} fallback={1} />
+            <NumberSetting label={t("decimalPlacesAmounts")} settingKey="stock_decimal_places_amounts" min={0} max={9} fallback={3} />
+            <NumberSetting label={t("decimalPlacesPricesInput")} settingKey="stock_decimal_places_prices_input" min={0} max={9} fallback={2} />
+            <NumberSetting label={t("decimalPlacesPricesDisplay")} settingKey="stock_decimal_places_prices_display" min={0} max={9} fallback={2} />
+          </section>
+        </TabsContent>
+
+        {/* ── Дом и покупки ──────────────────────────────────────────────── */}
+        <TabsContent value="household" className="mt-4 space-y-4">
+          <GrocySettingsHint connected={connected} />
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <House className="size-4 text-muted-foreground" aria-hidden />
+              {t("sectionHousehold")}
+            </h2>
+            <NumberSetting label={t("choresDueSoonDays")} settingKey="chores_due_soon_days" min={0} max={365} fallback={5} />
+            <NumberSetting label={t("batteriesDueSoonDays")} settingKey="batteries_due_soon_days" min={0} max={365} fallback={5} />
+            <NumberSetting label={t("tasksDueSoonDays")} settingKey="tasks_due_soon_days" min={0} max={365} fallback={5} />
+          </section>
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Boxes className="size-4 text-muted-foreground" aria-hidden />
+              {t("sectionShopping")}
+            </h2>
+            <SwitchSetting
+              label={t("shoppingAutoAddBelowMin")}
+              settingKey="shopping_list_auto_add_below_min_stock_amount"
+              fallback={false}
+            />
+            <ShoppingListSetting />
+          </section>
+        </TabsContent>
+
+        {/* ── Рецепты ─────────────────────────────────────────────────────── */}
+        <TabsContent value="recipes" className="mt-4 space-y-4">
+          <GrocySettingsHint connected={connected} />
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <ChefHat className="size-4 text-muted-foreground" aria-hidden />
+              {t("sectionRecipes")}
+            </h2>
+            <SwitchSetting
+              label={t("recipeGroupByProductGroup")}
+              settingKey="recipe_ingredients_group_by_product_group"
+              fallback={false}
+            />
+          </section>
+        </TabsContent>
+
+        {/* ── Календарь: цвета событий ───────────────────────────────────── */}
+        <TabsContent value="calendar" className="mt-4 space-y-4">
+          <GrocySettingsHint connected={connected} />
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+              {t("sectionCalendar")}
+            </h2>
+            <ColorSetting label={t("calendarColorProducts")} settingKey="calendar_color_products" fallback="#007bff" />
+            <ColorSetting label={t("calendarColorTasks")} settingKey="calendar_color_tasks" fallback="#28a745" />
+            <ColorSetting label={t("calendarColorChores")} settingKey="calendar_color_chores" fallback="#ffc107" />
+            <ColorSetting label={t("calendarColorBatteries")} settingKey="calendar_color_batteries" fallback="#17a2b8" />
+            <ColorSetting label={t("calendarColorMealPlan")} settingKey="calendar_color_meal_plan" fallback="#6c757d" />
+          </section>
+        </TabsContent>
+
+        {/* ── Профиль ─────────────────────────────────────────────────────── */}
+        <TabsContent value="profile" className="mt-4">
+          <ProfileSection />
+        </TabsContent>
+
+        {/* ── Подключение ─────────────────────────────────────────────────── */}
+        <TabsContent value="connection" className="mt-4 space-y-4">
+          <ConnectionSection />
+
+          <section className="space-y-2 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Link2 className="size-4 text-muted-foreground" aria-hidden />
+              {t("instance")}
+            </h2>
+            <dl className="space-y-2 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">URL</dt>
+                <dd className="truncate font-mono text-xs">{connection?.baseUrl ?? "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">{t("apiVersion")}</dt>
+                <dd className="tabular-nums">{systemInfo?.grocy_version.Version ?? "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">{t("offlineReady")}</dt>
+                <dd>
+                  <span className="inline-flex items-center gap-1 text-success">
+                    <CheckCircle2 className="size-4" aria-hidden />
+                    PWA
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <PendingOperations />
+
+          <section className="space-y-1 rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-semibold">{t("appInfo")}</h2>
+            <p className="text-sm text-muted-foreground">{t("appDescription")}</p>
+            <p className="text-xs text-muted-foreground">v{process.env.NEXT_PUBLIC_APP_VERSION ?? "dev"}</p>
+          </section>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

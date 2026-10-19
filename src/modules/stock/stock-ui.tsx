@@ -85,10 +85,21 @@ export function StatCard({
   );
 }
 
-export function ValueText({ value, currency }: { value: number | null; currency: string }) {
-  const locale = useLocale();
+export function ValueText({
+  value,
+  currency,
+  locale,
+  decimals = 2,
+}: {
+  value: number | null;
+  currency: string;
+  locale?: string;
+  decimals?: number;
+}) {
+  const activeLocale = useLocale();
+  const resolvedLocale = locale ?? activeLocale;
   if (value === null) return <span className="text-muted-foreground">—</span>;
-  return <span className="tabular-nums">{formatPrice(value, currency, locale)}</span>;
+  return <span className="tabular-nums">{formatPrice(value, currency, resolvedLocale, decimals)}</span>;
 }
 
 /** Transaction type badge for the journal. */

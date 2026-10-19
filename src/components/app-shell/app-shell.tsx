@@ -4,7 +4,6 @@ import {
   BookOpen,
   CalendarDays,
   ChefHat,
-  History,
   House,
   Menu,
   Package,
@@ -25,6 +24,7 @@ import { BrandMark } from "@/components/illustrations/illustrations";
 import { QueueSyncController } from "@/modules/offline/queue-sync-controller";
 import { useOfflineQueue } from "@/modules/offline/use-offline-queue";
 import { UserMenuButton } from "@/modules/user/user-menu";
+import { usePermissions, useCanHousehold } from "@/modules/user/use-permissions";
 import { useUserentities } from "@/modules/master-data/use-custom-data";
 import { UserentityDialog } from "@/modules/assets/asset-dialogs";
 import { AssetIcon } from "@/modules/assets/asset-icon";
@@ -70,28 +70,32 @@ const SettingsView = lazy(() =>
 interface NavItem {
   view: View;
   icon: typeof Package;
+  permission?: import("@/lib/grocy/permissions").PermissionName;
+  household?: boolean;
 }
 
-/** Desktop sidebar (iteration #10): calendar is its own view; settings moved
- *  to the account menu (top-left avatar); custom assets (userentities with
- *  show_in_sidebar_menu) get their own group — Grocy's own sidebar pattern. */
+/** Desktop sidebar (iteration #11): calendar is its own view; the account
+ *  avatar moved to the header (top-right) — the sidebar top is the brand
+ *  again; the operations journal lives in the account menu; custom assets
+ *  (userentities with show_in_sidebar_menu) keep their own group — Grocy's
+ *  own sidebar pattern. Items outside the user's permission scope are
+ *  hidden (Grocy's own sidebar does the same via permission-XXX classes). */
 const NAV_ITEMS: NavItem[] = [
-  { view: "stock", icon: Package },
-  { view: "shopping", icon: ShoppingBasket },
-  { view: "recipes", icon: ChefHat },
-  { view: "household", icon: House },
-  { view: "calendar", icon: CalendarDays },
-  { view: "history", icon: History },
-  { view: "master", icon: BookOpen },
+  { view: "stock", icon: Package, permission: "STOCK" },
+  { view: "shopping", icon: ShoppingBasket, permission: "SHOPPINGLIST" },
+  { view: "recipes", icon: ChefHat, permission: "RECIPES" },
+  { view: "household", icon: House, household: true },
+  { view: "calendar", icon: CalendarDays, permission: "CALENDAR" },
+  { view: "master", icon: BookOpen, permission: "MASTER_DATA_EDIT" },
 ];
 
 /** Mobile bottom bar: 5 core views + center scanner + «Ещё» overflow sheet. */
 const TAB_ITEMS: NavItem[] = [
-  { view: "stock", icon: Package },
-  { view: "shopping", icon: ShoppingBasket },
-  { view: "recipes", icon: ChefHat },
-  { view: "household", icon: House },
-  { view: "calendar", icon: CalendarDays },
+  { view: "stock", icon: Package, permission: "STOCK" },
+  { view: "shopping", icon: ShoppingBasket, permission: "SHOPPINGLIST" },
+  { view: "recipes", icon: ChefHat, permission: "RECIPES" },
+  { view: "household", icon: House, household: true },
+  { view: "calendar", icon: CalendarDays, permission: "CALENDAR" },
 ];
 
 function navKey(
@@ -169,10 +173,18 @@ function SidebarNav({
   currentEntityName: string | null;
 }) {
   const t = useTranslations("nav");
+  const { can } = usePermissions();
+  const canHousehold = useCanHousehold();
   const sidebarEntities = entities.filter((entity) => entity.show_in_sidebar_menu === true);
+  const navItems = NAV_ITEMS.filter(
+    (item) => (item.permission === undefined || can(item.permission)) && (!item.household || canHousehold),
+  );
   return (
-    <nav aria-label={t("stock")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
-        {NAV_ITEMS.map(({ view, icon: Icon }) => (
+    <nav
+      aria-label={t("stock")}
+      className={cn("flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto py-4", rail ? "px-1" : "px-3")}
+    >
+        {navItems.map(({ view, icon: Icon }) => (
           <button
             key={view}
             type="button"
@@ -203,7 +215,7 @@ function SidebarNav({
           </button>
         ))}
 
-        {sidebarEntities.length > 0 && (
+        {sidebarEntities.length > 0 && can("MASTER_DATA_EDIT") && (
           <>
             <div className={cn("mt-3 flex items-center justify-between gap-2", rail ? "justify-center px-0" : "px-3")}>
               <p className={cn("text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70", rail && "sr-only")}>
@@ -281,7 +293,12 @@ function BottomNav({
   onOpenMore: () => void;
 }) {
   const t = useTranslations("nav");
-  const moreActive = current === "history" || current === "master" || current === "assets" || current === "settings";
+  const { can } = usePermissions();
+  const canHousehold = useCanHousehold();
+  const moreActive = current === "master" || current === "assets" || current === "settings";
+  const tabs = TAB_ITEMS.filter(
+    (item) => (item.permission === undefined || can(item.permission)) && (!item.household || canHousehold),
+  );
   return (
     <nav
       aria-label={t("stock")}
@@ -289,7 +306,7 @@ function BottomNav({
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="grid grid-cols-7 items-end px-1.5">
-        {TAB_ITEMS.slice(0, 2).map(({ view, icon: Icon }) => (
+        {tabs.slice(0, 2).map(({ view, icon: Icon }) => (
           <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
         ))}
         <div className="flex justify-center">
@@ -308,7 +325,7 @@ function BottomNav({
             <ScanBarcode className="size-6" aria-hidden />
           </button>
         </div>
-        {TAB_ITEMS.slice(2).map(({ view, icon: Icon }) => (
+        {tabs.slice(2).map(({ view, icon: Icon }) => (
           <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
         ))}
         <button
@@ -360,8 +377,9 @@ function BottomTab({
   );
 }
 
-/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): journal, master
- *  data, custom assets and creating a new asset type. */
+/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): master data,
+ *  custom assets and creating a new asset type. The journal lives in the
+ *  account menu (header avatar), like on desktop. */
 function MoreSheet({
   open,
   onClose,
@@ -378,6 +396,7 @@ function MoreSheet({
   onNewEntity: () => void;
 }) {
   const t = useTranslations("nav");
+  const { can } = usePermissions();
   const sidebarEntities = entities.filter((entity) => entity.show_in_sidebar_menu === true);
   const go = (view: View, entityName?: string): void => {
     onClose();
@@ -390,66 +409,69 @@ function MoreSheet({
         className="top-auto bottom-0 left-1/2 translate-x-[-50%] translate-y-0 rounded-b-none rounded-t-2xl border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] duration-200 sm:max-w-md"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted" aria-hidden />
-        <ul className="space-y-0.5">
-          {[
-            { view: "history" as View, label: t("transactions"), icon: History },
-            { view: "master" as View, label: t("master"), icon: BookOpen },
-          ].map(({ view, label, icon: Icon }) => (
-            <li key={view}>
-              <button
-                type="button"
-                onClick={() => go(view)}
-                aria-current={current === view ? "page" : undefined}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4.5" aria-hidden />
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-          {t("assets")}
-        </p>
-        <ul className="mt-1 space-y-0.5">
-          {sidebarEntities.map((entity) => {
-            const active = current === "assets";
-            return (
-              <li key={entity.id}>
+        {can("MASTER_DATA_EDIT") && (
+          <ul className="space-y-0.5">
+            {[{ view: "master" as View, label: t("master"), icon: BookOpen }].map(({ view, label, icon: Icon }) => (
+              <li key={view}>
                 <button
                   type="button"
-                  onClick={() => go("assets", entity.name)}
+                  onClick={() => go(view)}
+                  aria-current={current === view ? "page" : undefined}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                   )}
                 >
-                  <AssetIcon cssClass={entity.icon_css_class} className="size-4.5" />
-                  <span className="truncate">{entity.caption}</span>
+                  <Icon className="size-4.5" aria-hidden />
+                  {label}
                 </button>
               </li>
-            );
-          })}
-          <li>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onNewEntity();
-              }}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <span className="flex size-4.5 items-center justify-center rounded-full border border-dashed border-primary/60">
-                <Plus className="size-3" aria-hidden />
-              </span>
-              {t("newEntity")}
-            </button>
-          </li>
-        </ul>
+            ))}
+          </ul>
+        )}
+
+        {can("MASTER_DATA_EDIT") && sidebarEntities.length > 0 && (
+          <>
+            <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+              {t("assets")}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {sidebarEntities.map((entity) => {
+                const active = current === "assets";
+                return (
+                  <li key={entity.id}>
+                    <button
+                      type="button"
+                      onClick={() => go("assets", entity.name)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      )}
+                    >
+                      <AssetIcon cssClass={entity.icon_css_class} className="size-4.5" />
+                      <span className="truncate">{entity.caption}</span>
+                    </button>
+                  </li>
+                );
+              })}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNewEntity();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <span className="flex size-4.5 items-center justify-center rounded-full border border-dashed border-primary/60">
+                    <Plus className="size-3" aria-hidden />
+                  </span>
+                  {t("newEntity")}
+                </button>
+              </li>
+            </ul>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -526,14 +548,21 @@ function AppShellInner() {
       <QueueSyncController />
       <aside
         className={cn(
-          "sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
+          "sticky top-0 hidden h-screen shrink-0 flex-col overflow-x-hidden border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
           rail ? "w-14" : "w-64",
         )}
       >
-        {/* Account block (top-left, «like normal systems»): avatar + login,
-            dropdown with theme switching and settings. */}
-        <div className={cn("px-3 pt-4", rail ? "flex justify-center" : "px-4")}>
-          <UserMenuButton compact={rail} onNavigateSettings={() => navigate("settings")} />
+        {/* Brand — back at the top-left (iteration #11); the account avatar
+            moved to the header, top-right. Rail padding stays within w-14
+            (no horizontal scrollbar). */}
+        <div className={cn("flex items-center py-5", rail ? "justify-center px-1" : "gap-2.5 px-5")}>
+          <BrandMark className="size-9 shrink-0 rounded-xl text-primary" />
+          {!rail && (
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold">{t("app.name")}</p>
+              <p className="truncate text-xs text-muted-foreground">{t("app.tagline")}</p>
+            </div>
+          )}
         </div>
 
         <SidebarNav
@@ -547,14 +576,10 @@ function AppShellInner() {
 
         <div
           className={cn(
-            "flex items-center gap-2 border-t border-sidebar-border py-3",
-            rail ? "flex-col justify-center px-2" : "px-4",
+            "flex items-center border-t border-sidebar-border py-3",
+            rail ? "justify-center px-1" : "justify-end px-4",
           )}
         >
-          <BrandMark className="size-7 shrink-0 rounded-lg text-primary" />
-          {!rail && (
-            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground">{t("app.name")}</p>
-          )}
           <button
             type="button"
             onClick={toggleSidebar}
@@ -575,11 +600,16 @@ function AppShellInner() {
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
           <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
-            {/* Mobile: the account block lives in the header (top-left). */}
-            <div className="lg:hidden">
-              <UserMenuButton compact onNavigateSettings={() => navigate("settings")} />
-            </div>
+            {/* Mobile: the brand lives in the header (top-left). */}
+            <BrandMark className="size-8 shrink-0 rounded-lg text-primary lg:hidden" />
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
+            {/* Account — avatar top-right «like normal systems»: theme,
+                journal and settings live in its menu. */}
+            <UserMenuButton
+              compact
+              onNavigateSettings={() => navigate("settings")}
+              onNavigateJournal={() => navigate("history")}
+            />
           </div>
         </header>
 

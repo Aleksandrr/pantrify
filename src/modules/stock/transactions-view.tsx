@@ -1,12 +1,16 @@
 "use client";
 
 import { AlertTriangle, Search, Undo2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useProducts, useStockLog, useUndoTransaction } from "./use-stock";
 import { TransactionTypeBadge } from "./stock-ui";
 import { formatDateTime, formatSignedAmount } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
+import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView, type ListColumn } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -31,12 +35,18 @@ interface TransactionsViewProps {
 export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   const t = useTranslations("transactions");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const { data: log, isLoading, isError, error, refetch } = useStockLog();
   const { data: products } = useProducts();
   const undo = useUndoTransaction();
+  const decimals = useDecimalPlaces();
+  const { can } = usePermissions();
+  const canUndo = can("STOCK_EDIT");
 
   const [search, setSearch] = useState("");
   const [type, setType] = useState<string>("all");
+
+  const prefs = useListPrefs("journal");
 
   const productName = useMemo(() => {
     const map = new Map<number, string>();
@@ -52,9 +62,68 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
         if (type !== "all" && entry.transaction_type !== type) return false;
         if (query.length > 0 && !productName(entry.product_id).toLowerCase().includes(query)) return false;
         return true;
-      })
-      .slice(0, 200);
+      });
   }, [log, type, search, productName]);
+
+  const paged = usePagedItems(entries, prefs.pageSize, `${search}|${type}`);
+
+  const columns: ListColumn<(typeof entries)[number]>[] = [
+    {
+      header: t("colProduct"),
+      cell: (entry) => (
+        <button
+          type="button"
+          className="max-w-56 truncate text-left text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          onClick={() => onOpenProduct(entry.product_id)}
+        >
+          {productName(entry.product_id)}
+        </button>
+      ),
+    },
+    {
+      header: t("colAmount"),
+      className: "text-right",
+      cell: (entry) => (
+        <span className="text-sm font-semibold tabular-nums">
+          {formatSignedAmount(
+            entry.transaction_type === "consume" ? -entry.amount : entry.amount,
+            locale,
+            decimals.amounts,
+          )}
+        </span>
+      ),
+    },
+    {
+      header: t("colType"),
+      cell: (entry) => <TransactionTypeBadge type={entry.transaction_type} />,
+    },
+    {
+      header: t("colTime"),
+      cell: (entry) => (
+        <time dateTime={entry.row_created_timestamp.replace(" ", "T")} className="text-xs tabular-nums text-muted-foreground">
+          {formatDateTime(entry.row_created_timestamp, locale)}
+        </time>
+      ),
+      hiddenOnMobile: true,
+    },
+    {
+      header: "",
+      className: "w-20",
+      cell: (entry) =>
+        canUndo && !entry.undone && entry.transaction_id !== null ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="shrink-0"
+            disabled={undo.isPending}
+            onClick={() => undo.mutate(entry.transaction_id ?? "")}
+          >
+            <Undo2 className="mr-1 size-4" aria-hidden />
+            <span className="hidden sm:inline">{tCommon("undo")}</span>
+          </Button>
+        ) : null,
+    },
+  ];
 
   if (isError) {
     return (
@@ -99,6 +168,12 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
             ))}
           </SelectContent>
         </Select>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
+        />
       </section>
 
       {isLoading ? (
@@ -113,53 +188,127 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
           <p className="text-sm font-medium">{t("empty")}</p>
         </div>
       ) : (
-        <ul className="space-y-1.5" aria-label={t("title")}>
-          {entries.map((entry) => (
-            <li
-              key={entry.id}
-              className={cn(
-                "flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5",
-                entry.undone && "opacity-50",
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <button
-                    type="button"
-                    className="truncate text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                    onClick={() => onOpenProduct(entry.product_id)}
-                  >
-                    {productName(entry.product_id)}
-                  </button>
-                  <span className="text-sm font-semibold tabular-nums">
-                    {formatSignedAmount(entry.transaction_type === "consume" ? -entry.amount : entry.amount)}
-                  </span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                  <TransactionTypeBadge type={entry.transaction_type} />
-                  <time dateTime={entry.row_created_timestamp.replace(" ", "T")}>
-                    {formatDateTime(entry.row_created_timestamp)}
-                  </time>
-                  {entry.spoiled && <AlertTriangle className="size-3.5 text-destructive" aria-label={t("typeConsume")} role="img" />}
-                </div>
-              </div>
-              {!entry.undone && entry.transaction_id !== null && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="shrink-0"
-                  disabled={undo.isPending}
-                  onClick={() => undo.mutate(entry.transaction_id ?? "")}
-                >
-                  <Undo2 className="mr-1 size-4" aria-hidden />
-                  <span className="hidden sm:inline">{tCommon("undo")}</span>
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          <ListView
+            mode={prefs.mode === "cards" ? "cards" : prefs.mode}
+            items={paged.pageItems}
+            columns={columns}
+            keyOf={(entry) => entry.id}
+            ariaLabel={t("title")}
+            renderCard={(entry) => (
+              <JournalRowContent
+                entry={entry}
+                productName={productName}
+                locale={locale}
+                decimals={decimals.amounts}
+                canUndo={canUndo}
+                isPending={undo.isPending}
+                onUndo={() => undo.mutate(entry.transaction_id ?? "")}
+                onOpenProduct={onOpenProduct}
+              />
+            )}
+            renderCompact={(entry) => (
+              <JournalRowContent
+                entry={entry}
+                productName={productName}
+                locale={locale}
+                decimals={decimals.amounts}
+                canUndo={canUndo}
+                isPending={undo.isPending}
+                onUndo={() => undo.mutate(entry.transaction_id ?? "")}
+                onOpenProduct={onOpenProduct}
+                compact
+              />
+            )}
+          />
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+        </div>
       )}
     </div>
   );
 }
 
+function JournalRowContent({
+  entry,
+  productName,
+  locale,
+  decimals,
+  canUndo,
+  isPending,
+  onUndo,
+  onOpenProduct,
+  compact = false,
+}: {
+  entry: {
+    id: number;
+    product_id: number;
+    amount: number;
+    transaction_type: string;
+    transaction_id: string | null;
+    row_created_timestamp: string;
+    spoiled: boolean;
+    undone: boolean;
+  };
+  productName: (id: number) => string;
+  locale: string;
+  decimals: number;
+  canUndo: boolean;
+  isPending: boolean;
+  onUndo: () => void;
+  onOpenProduct: (productId: number) => void;
+  compact?: boolean;
+}) {
+  const tCommon = useTranslations("common");
+  return (
+    <>
+      <div className={cn("min-w-0 flex-1", entry.undone && "opacity-50")}>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <button
+            type="button"
+            className={cn(
+              "truncate text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+              compact ? "" : "sm:text-sm",
+            )}
+            onClick={() => onOpenProduct(entry.product_id)}
+          >
+            {productName(entry.product_id)}
+          </button>
+          <span className="text-sm font-semibold tabular-nums">
+            {formatSignedAmount(
+              entry.transaction_type === "consume" ? -entry.amount : entry.amount,
+              locale,
+              decimals,
+            )}
+          </span>
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <TransactionTypeBadge type={entry.transaction_type} />
+          <time dateTime={entry.row_created_timestamp.replace(" ", "T")}>
+            {formatDateTime(entry.row_created_timestamp, locale)}
+          </time>
+          {entry.spoiled && <AlertTriangle className="size-3.5 text-destructive" aria-hidden />}
+        </div>
+      </div>
+      {canUndo && !entry.undone && entry.transaction_id !== null && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="shrink-0"
+          disabled={isPending}
+          onClick={onUndo}
+          aria-label="undo"
+        >
+          <Undo2 className="mr-1 size-4" aria-hidden />
+          <span className="hidden sm:inline">{tCommon("undo")}</span>
+        </Button>
+      )}
+    </>
+  );
+}

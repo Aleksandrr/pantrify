@@ -32,8 +32,8 @@ export function computeDueStatus(
   return "ok";
 }
 
-export function dueStatusOfItem(item: CurrentStockItem, today: Date): DueStatus {
-  return computeDueStatus(item.best_before_date, item.due_type, today);
+export function dueStatusOfItem(item: CurrentStockItem, today: Date, dueSoonDays: number = DEFAULT_DUE_SOON_DAYS): DueStatus {
+  return computeDueStatus(item.best_before_date, item.due_type, today, dueSoonDays);
 }
 
 export type StockFilterStatus = "all" | "ok" | "due_soon" | "overdue" | "below_min" | "opened";
@@ -51,6 +51,7 @@ export function filterStock(
   items: CurrentStockItem[],
   filter: StockFilter,
   today: Date,
+  dueSoonDays: number = DEFAULT_DUE_SOON_DAYS,
 ): CurrentStockItem[] {
   const search = filter.search.trim().toLowerCase();
   return items.filter((item) => {
@@ -59,11 +60,11 @@ export function filterStock(
     if (filter.groupId !== null && item.product.product_group_id !== filter.groupId) return false;
     switch (filter.status) {
       case "ok":
-        return dueStatusOfItem(item, today) === "ok";
+        return dueStatusOfItem(item, today, dueSoonDays) === "ok";
       case "due_soon":
-        return dueStatusOfItem(item, today) === "due_soon";
+        return dueStatusOfItem(item, today, dueSoonDays) === "due_soon";
       case "overdue":
-        return dueStatusOfItem(item, today) === "overdue";
+        return dueStatusOfItem(item, today, dueSoonDays) === "overdue";
       case "below_min":
         return item.amount < item.product.min_stock_amount;
       case "opened":

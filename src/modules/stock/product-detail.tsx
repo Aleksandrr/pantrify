@@ -8,6 +8,7 @@ import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-sho
 import { useProductObject } from "@/modules/master-data/use-master-data";
 import { useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import { ConsumeDialog, InventoryDialog, OpenDialog, PurchaseDialog, TransferDialog } from "./stock-dialogs";
+import { usePermissions } from "@/modules/user/use-permissions";
 import { DueBadge, ValueText } from "./stock-ui";
 import { isNeverDue } from "@/lib/stock-logic";
 import { formatAmount, formatPrice, formatShortDate } from "@/lib/format";
@@ -29,6 +30,7 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const t = useTranslations("product");
   const tStock = useTranslations("stock");
   const tD = useTranslations("dialogs");
+  const { can } = usePermissions();
   const tCommon = useTranslations("common");
   const currency = useCurrency();
   const { data: product, isLoading, isError, error, refetch } = useStockProduct(productId);
@@ -124,34 +126,46 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
       )}
 
       <div className="flex flex-wrap gap-2" role="toolbar" aria-label={tCommon("done")}>
-        <Button onClick={() => setAction("purchase")}>
-          <Plus className="mr-1.5 size-4" aria-hidden />
-          {tD("purchaseTitle")}
-        </Button>
-        <Button variant="outline" onClick={() => setAction("consume")}>
-          <Minus className="mr-1.5 size-4" aria-hidden />
-          {tD("consumeTitle")}
-        </Button>
-        <Button variant="outline" onClick={() => setAction("inventory")}>
-          <ClipboardList className="mr-1.5 size-4" aria-hidden />
-          {tD("inventoryTitle")}
-        </Button>
-        <Button variant="outline" onClick={() => setAction("transfer")}>
-          <ArrowLeftRight className="mr-1.5 size-4" aria-hidden />
-          {tD("transferTitle")}
-        </Button>
-        <Button variant="outline" onClick={() => setAction("open")} disabled={!canOpen}>
-          <PackageOpen className="mr-1.5 size-4" aria-hidden />
-          {tD("openTitle")}
-        </Button>
-        <Button
-          variant="outline"
-          onClick={addToList}
-          disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0}
-        >
-          <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
-          {t("addToList")}
-        </Button>
+        {can("STOCK_PURCHASE") && (
+          <Button onClick={() => setAction("purchase")}>
+            <Plus className="mr-1.5 size-4" aria-hidden />
+            {tD("purchaseTitle")}
+          </Button>
+        )}
+        {can("STOCK_CONSUME") && (
+          <Button variant="outline" onClick={() => setAction("consume")}>
+            <Minus className="mr-1.5 size-4" aria-hidden />
+            {tD("consumeTitle")}
+          </Button>
+        )}
+        {can("STOCK_INVENTORY") && (
+          <Button variant="outline" onClick={() => setAction("inventory")}>
+            <ClipboardList className="mr-1.5 size-4" aria-hidden />
+            {tD("inventoryTitle")}
+          </Button>
+        )}
+        {can("STOCK_TRANSFER") && (
+          <Button variant="outline" onClick={() => setAction("transfer")}>
+            <ArrowLeftRight className="mr-1.5 size-4" aria-hidden />
+            {tD("transferTitle")}
+          </Button>
+        )}
+        {can("STOCK_OPEN") && (
+          <Button variant="outline" onClick={() => setAction("open")} disabled={!canOpen}>
+            <PackageOpen className="mr-1.5 size-4" aria-hidden />
+            {tD("openTitle")}
+          </Button>
+        )}
+        {can("SHOPPINGLIST_ITEMS_ADD") && (
+          <Button
+            variant="outline"
+            onClick={addToList}
+            disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0}
+          >
+            <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
+            {t("addToList")}
+          </Button>
+        )}
       </div>
 
       <div className="flex items-start gap-4">

@@ -12,7 +12,11 @@ import {
   useUserobjectRows,
 } from "@/modules/master-data/use-custom-data";
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView, type ListColumn } from "@/components/list/list-views";
 import { formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   parseFileValue,
   parseLinkValue,
@@ -136,6 +140,8 @@ function RecordDetail({
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const remove = useDeleteUserobject();
+  const { can } = usePermissions();
+  const canEdit = can("MASTER_DATA_EDIT");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const columns = useMemo(() => fields.filter((field) => field.show_as_column_in_tables === true), [fields]);
   const title = recordTitle(columns, row, (id) => t("recordFallbackTitle", { id }));
@@ -155,19 +161,23 @@ function RecordDetail({
           </p>
         </div>
         <div className="flex gap-1.5">
-          <Button variant="outline" size="sm" onClick={onEdit}>
-            <Pencil className="size-4" aria-hidden />
-            {tCommon("edit")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="size-4" aria-hidden />
-            {tCommon("remove")}
-          </Button>
+          {canEdit && (
+            <Button variant="outline" size="sm" onClick={onEdit}>
+              <Pencil className="size-4" aria-hidden />
+              {tCommon("edit")}
+            </Button>
+          )}
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-4" aria-hidden />
+              {tCommon("remove")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -218,6 +228,8 @@ export function AssetView({
   const t = useTranslations("assets");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const { can } = usePermissions();
+  const canEdit = can("MASTER_DATA_EDIT");
 
   const { data: entities, isLoading: entitiesLoading, isError, error, refetch } = useUserentities();
   const entity = useMemo(
@@ -233,6 +245,25 @@ export function AssetView({
   const [fieldDialog, setFieldDialog] = useState<{ entity: Userentity; field: Userfield | null } | null>(null);
   const [objectDialog, setObjectDialog] = useState<{ entity: Userentity; object: UserobjectRow | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
+
+  const prefs = useListPrefs("assets");
+
+  // Filtered + paged records (hooks must run before the early returns below).
+  const needle = search.trim().toLowerCase();
+  const visibleRows = useMemo(
+    () =>
+      (rows ?? []).filter((row) => {
+        if (needle.length === 0) return true;
+        const haystack = fields
+          ?.map((field) => formatUserfieldValue(field, row.values[field.name] ?? ""))
+          .filter((value) => value.length > 0)
+          .join(" ")
+          .toLowerCase();
+        return haystack?.includes(needle) === true;
+      }),
+    [rows, fields, needle],
+  );
+  const pagedRows = usePagedItems(visibleRows, prefs.pageSize, search);
 
   const columns = useMemo(
     () => (fields ?? []).filter((field) => field.show_as_column_in_tables === true).slice(0, 4),
@@ -322,16 +353,6 @@ export function AssetView({
   }
 
   // ── records list ──────────────────────────────────────────────────────────
-  const needle = search.trim().toLowerCase();
-  const visibleRows = (rows ?? []).filter((row) => {
-    if (needle.length === 0) return true;
-    const haystack = fields
-      ?.map((field) => formatUserfieldValue(field, row.values[field.name] ?? ""))
-      .filter((value) => value.length > 0)
-      .join(" ")
-      .toLowerCase();
-    return haystack?.includes(needle) === true;
-  });
 
   return (
     <div className="space-y-4">
@@ -348,36 +369,40 @@ export function AssetView({
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" onClick={() => setObjectDialog({ entity, object: null })}>
-            <Plus className="size-4" aria-hidden />
-            {t("newRecord")}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={t("entityMenu")}
-              className="flex size-8 items-center justify-center rounded-lg border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <MoreHorizontal className="size-4" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onSelect={() => setEntityDialog(entity)}>
-                <Pencil className="size-4" aria-hidden />
-                {t("entityEdit")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setFieldDialog({ entity, field: null })}>
-                <Settings2 className="size-4" aria-hidden />
-                {t("newField")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onSelect={() => setDeleteTarget({ kind: "entity", id: entity.id, name: entity.caption })}
+          {canEdit && (
+            <Button size="sm" onClick={() => setObjectDialog({ entity, object: null })}>
+              <Plus className="size-4" aria-hidden />
+              {t("newRecord")}
+            </Button>
+          )}
+          {canEdit && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={t("entityMenu")}
+                className="flex size-8 items-center justify-center rounded-lg border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <Trash2 className="size-4" aria-hidden />
-                {t("entityDelete")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <MoreHorizontal className="size-4" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={() => setEntityDialog(entity)}>
+                  <Pencil className="size-4" aria-hidden />
+                  {t("entityEdit")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setFieldDialog({ entity, field: null })}>
+                  <Settings2 className="size-4" aria-hidden />
+                  {t("newField")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={() => setDeleteTarget({ kind: "entity", id: entity.id, name: entity.caption })}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  {t("entityDelete")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
@@ -385,7 +410,7 @@ export function AssetView({
         <p className="max-w-2xl text-sm text-muted-foreground">{entity.description}</p>
       )}
 
-      {(fields ?? []).length > 0 && (
+      {(fields ?? []).length > 0 && canEdit && (
         <div className="flex flex-wrap items-center gap-1.5">
           {(fields ?? []).map((field) => (
             <button
@@ -410,18 +435,26 @@ export function AssetView({
         </div>
       )}
 
-      <div className="relative max-w-md">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("searchRecords")}
-          className="pl-9"
-          aria-label={t("searchRecords")}
-          type="search"
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative max-w-md min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("searchRecords")}
+            className="pl-9"
+            aria-label={t("searchRecords")}
+            type="search"
+          />
+        </div>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
         />
       </div>
 
@@ -434,7 +467,7 @@ export function AssetView({
       ) : visibleRows.length === 0 ? (
         <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
           <p className="text-sm font-medium">{(rows ?? []).length === 0 ? t("recordsEmpty") : t("recordsNotFound")}</p>
-          {(rows ?? []).length === 0 && (
+          {(rows ?? []).length === 0 && canEdit && (
             <Button size="sm" variant="outline" onClick={() => setObjectDialog({ entity, object: null })}>
               <Plus className="size-4" aria-hidden />
               {t("newRecord")}
@@ -442,61 +475,50 @@ export function AssetView({
           )}
         </div>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {visibleRows.map((row) => {
-            const title = recordTitle(columns, row, fallbackTitle);
-            return (
-              <li key={row.id} className="group flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/30">
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpenRecord(row.id)}
-                    aria-label={title}
-                    className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <span className="truncate">{title}</span>
-                  </button>
-                  {columns.length > 0 && (
-                    <p className="truncate text-xs text-muted-foreground">
-                      {columns
-                        .slice(1)
-                        .map((field) => {
-                          const value = row.values[field.name] ?? "";
-                          if (field.type === "checkbox") {
-                            return value === "1" ? field.caption : null;
-                          }
-                          const rendered = formatUserfieldValue(field, value);
-                          return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;
-                        })
-                        .filter((part): part is string => part !== null)
-                        .join(" · ") || formatDateTime(row.row_created_timestamp, locale)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-foreground"
-                    aria-label={`${tCommon("edit")} — ${title}`}
-                    onClick={() => setObjectDialog({ entity, object: row })}
-                  >
-                    <Pencil className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
-                    aria-label={`${tCommon("remove")} — ${title}`}
-                    onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title })}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-3">
+          <ListView
+            mode={prefs.mode}
+            items={pagedRows.pageItems}
+            keyOf={(row) => row.id}
+            ariaLabel={entity.caption}
+            columns={assetColumns({ entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget })}
+            renderCard={(row) => (
+              <AssetRowContent
+                entity={entity}
+                row={row}
+                columns={columns}
+                locale={locale}
+                fallbackTitle={fallbackTitle}
+                canEdit={canEdit}
+                onOpenRecord={onOpenRecord}
+                setObjectDialog={setObjectDialog}
+                setDeleteTarget={setDeleteTarget}
+              />
+            )}
+            renderCompact={(row) => (
+              <AssetRowContent
+                entity={entity}
+                row={row}
+                columns={columns}
+                locale={locale}
+                fallbackTitle={fallbackTitle}
+                canEdit={canEdit}
+                onOpenRecord={onOpenRecord}
+                setObjectDialog={setObjectDialog}
+                setDeleteTarget={setDeleteTarget}
+                compact
+              />
+            )}
+          />
+          <ListPagination
+            page={pagedRows.page}
+            pageCount={pagedRows.pageCount}
+            total={pagedRows.total}
+            from={pagedRows.from}
+            to={pagedRows.to}
+            onPage={pagedRows.setPage}
+          />
+        </div>
       )}
 
       {entityDialog !== undefined && (
@@ -518,5 +540,233 @@ export function AssetView({
       )}
       {deleteTarget !== null && <AssetDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />}
     </div>
+  );
+}
+
+/** Table columns for a userentity's records: the title plus its
+ *  "show as column" userfields — mirroring Grocy's userobjects table. */
+function assetColumns({
+  entity,
+  columns,
+  fallbackTitle,
+  canEdit,
+  onOpenRecord,
+  setObjectDialog,
+  setDeleteTarget,
+}: {
+  entity: Userentity;
+  columns: Userfield[];
+  fallbackTitle: (id: number) => string;
+  canEdit: boolean;
+  onOpenRecord: (recordId: number) => void;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+}): ListColumn<UserobjectRow>[] {
+  return [
+    {
+      header: "",
+      cell: (row) => {
+        const title = recordTitle(columns, row, fallbackTitle);
+        return (
+          <button
+            type="button"
+            onClick={() => onOpenRecord(row.id)}
+            aria-label={title}
+            className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            {title}
+          </button>
+        );
+      },
+    },
+    ...columns.slice(1, 4).map(
+      (field): ListColumn<UserobjectRow> => ({
+        header: field.caption,
+        cell: (row) => {
+          const value = row.values[field.name] ?? "";
+          if (field.type === "checkbox") {
+            return <span className="text-muted-foreground">{value === "1" ? "✓" : "—"}</span>;
+          }
+          const rendered = formatUserfieldValue(field, value);
+          return rendered.length > 0 ? (
+            <span className="block max-w-48 truncate text-sm">{rendered}</span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          );
+        },
+        hiddenOnMobile: true,
+      }),
+    ),
+    {
+      header: "",
+      className: "w-20",
+      cell: (row) => (
+        <AssetRowActions
+          entity={entity}
+          row={row}
+          title={recordTitle(columns, row, fallbackTitle)}
+          columns={columns}
+          fallbackTitle={fallbackTitle}
+          canEdit={canEdit}
+          setObjectDialog={setObjectDialog}
+          setDeleteTarget={setDeleteTarget}
+          compact
+        />
+      ),
+    },
+  ];
+}
+
+/** Edit / delete actions for one record row (permission-gated). */
+function AssetRowActions({
+  entity,
+  row,
+  title,
+  canEdit,
+  setObjectDialog,
+  setDeleteTarget,
+  compact = false,
+}: {
+  entity: Userentity;
+  row: UserobjectRow;
+  title: string;
+  columns: Userfield[];
+  fallbackTitle: (id: number) => string;
+  canEdit: boolean;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  compact?: boolean;
+}) {
+  const tCommon = useTranslations("common");
+  if (!canEdit) return null;
+  return (
+    <span className={compact ? "flex justify-end gap-0.5" : "flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100"}>
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-foreground",
+          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+        )}
+        aria-label={`${tCommon("edit")} — ${title}`}
+        onClick={() => setObjectDialog({ entity, object: row })}
+      >
+        <Pencil className="size-4" aria-hidden />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-destructive",
+          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+        )}
+        aria-label={`${tCommon("remove")} — ${title}`}
+        onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title })}
+      >
+        <Trash2 className="size-4" aria-hidden />
+      </Button>
+    </span>
+  );
+}
+
+/** Row content for the cards / compact modes of a userentity's records. */
+function AssetRowContent({
+  entity,
+  row,
+  columns,
+  locale,
+  fallbackTitle,
+  canEdit,
+  onOpenRecord,
+  setObjectDialog,
+  setDeleteTarget,
+  compact = false,
+}: {
+  entity: Userentity;
+  row: UserobjectRow;
+  columns: Userfield[];
+  locale: string;
+  fallbackTitle: (id: number) => string;
+  canEdit: boolean;
+  onOpenRecord: (recordId: number) => void;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  compact?: boolean;
+}) {
+  const title = recordTitle(columns, row, fallbackTitle);
+  if (compact) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => onOpenRecord(row.id)}
+          aria-label={title}
+          className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {title}
+        </button>
+        {columns.length > 1 &&
+          (() => {
+            const field = columns[1];
+            if (field === undefined) return null;
+            return (
+              <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline">
+                {formatUserfieldValue(field, row.values[field.name] ?? "")}
+              </span>
+            );
+          })()}
+        <AssetRowActions
+          entity={entity}
+          row={row}
+          title={title}
+          columns={columns}
+          fallbackTitle={fallbackTitle}
+          canEdit={canEdit}
+          setObjectDialog={setObjectDialog}
+          setDeleteTarget={setDeleteTarget}
+          compact
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onOpenRecord(row.id)}
+          aria-label={title}
+          className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="truncate">{title}</span>
+        </button>
+        {columns.length > 0 && (
+          <p className="truncate text-xs text-muted-foreground">
+            {columns
+              .slice(1)
+              .map((field) => {
+                const value = row.values[field.name] ?? "";
+                if (field.type === "checkbox") {
+                  return value === "1" ? field.caption : null;
+                }
+                const rendered = formatUserfieldValue(field, value);
+                return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;
+              })
+              .filter((part): part is string => part !== null)
+              .join(" · ") || formatDateTime(row.row_created_timestamp, locale)}
+          </p>
+        )}
+      </div>
+      <AssetRowActions
+        entity={entity}
+        row={row}
+        title={title}
+        columns={columns}
+        fallbackTitle={fallbackTitle}
+        canEdit={canEdit}
+        setObjectDialog={setObjectDialog}
+        setDeleteTarget={setDeleteTarget}
+      />
+    </>
   );
 }

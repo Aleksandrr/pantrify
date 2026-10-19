@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
 import { AssetView } from "@/modules/assets/asset-view";
+import { UserentityDialog } from "@/modules/assets/asset-dialogs";
 import { server } from "../msw-server";
 import { registerDefaultHandlers } from "../msw-server";
 
@@ -164,5 +165,49 @@ describe("AssetView (integration, MSW)", () => {
 
     expect(await screen.findByText("Раздел не найден — возможно, он был удалён")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "На главную" })).toBeInTheDocument();
+  });
+});
+
+describe("UserentityDialog icon picker + auto-slug (iteration #11, MSW)", () => {
+  it("picks an icon visually and saves a transliterated technical name", async () => {
+    registerAssetHandlers();
+    const created: { url: string; body: Record<string, unknown> }[] = [];
+    server.use(
+      http.post(`${ORIGIN}/api/grocy/objects/userentities`, async ({ request }) => {
+        created.push({
+          url: new URL(request.url).pathname,
+          body: (await request.json()) as Record<string, unknown>,
+        });
+        return HttpResponse.json({ created_object_id: "7" });
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
+        <QueryClientProvider client={queryClient}>
+          <UserentityDialog entity={null} onClose={() => undefined} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Only the caption is asked of the user — no CSS classes, no latin codes.
+    const captionInput = await screen.findByLabelText("Название");
+    await userEvent.type(captionInput, "Домашняя аптечка");
+    expect(screen.queryByLabelText(/CSS/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/латиницей/i)).not.toBeInTheDocument();
+
+    // The icon picker: trigger opens a visual grid, clicking an icon selects it.
+    await userEvent.click(screen.getByRole("button", { name: /Обычный/ }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Ключи" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => {
+      expect(created).toHaveLength(1);
+    });
+    expect(created[0]?.body.name).toBe("domashnyaya-aptechka");
+    expect(created[0]?.body.icon_css_class).toBe("fa-solid fa-key");
   });
 });

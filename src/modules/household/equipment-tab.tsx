@@ -9,6 +9,9 @@ import { useDeleteEquipment, useEquipment } from "./use-household";
 import { grocyFileUrl } from "@/lib/grocy/file-url";
 import type { Equipment } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
+import { usePermissions } from "@/modules/user/use-permissions";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { ListView, type ListColumn } from "@/components/list/list-views";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RichText } from "./rich-text";
+import { cn } from "@/lib/utils";
 
 /** One-line preview: strip HTML tags from the description. */
 function descriptionPreview(value: string | null): string {
@@ -67,17 +71,23 @@ function EquipmentDetailDialog({ item, onClose, onEdit }: { item: Equipment; onC
   );
 }
 
-/** Equipment tab: reference cards with descriptions and manuals (plans/005). */
+/** Equipment tab: reference cards with descriptions and manuals (plans/005);
+ *  three display layouts + pagination since iteration #11. Equipment CRUD
+ *  needs the EQUIPMENT permission (Grocy's generic entity gate). */
 export function EquipmentTab() {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const { data: equipment, isLoading, isError, error, refetch } = useEquipment();
   const remove = useDeleteEquipment();
+  const { can } = usePermissions();
 
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<Equipment | null>(null);
   const [formTarget, setFormTarget] = useState<Equipment | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const prefs = useListPrefs("equipment");
+  const canEdit = can("EQUIPMENT");
 
   const needle = search.trim().toLowerCase();
   const visible = useMemo(() => {
@@ -88,6 +98,53 @@ export function EquipmentTab() {
       return haystack.includes(needle);
     });
   }, [equipment, needle]);
+
+  const paged = usePagedItems(visible, prefs.pageSize, search);
+
+  const columns: ListColumn<Equipment>[] = [
+    {
+      header: t("colName"),
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => setDetail(row)}
+          className="flex max-w-64 items-center gap-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate">{row.name}</span>
+        </button>
+      ),
+    },
+    {
+      header: t("colDescription"),
+      cell: (row) => {
+        const preview = descriptionPreview(row.description);
+        return preview.length > 0 ? (
+          <span className="block max-w-96 truncate text-xs text-muted-foreground">{preview}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        );
+      },
+      hiddenOnMobile: true,
+    },
+    {
+      header: t("manualLabel"),
+      cell: (row) =>
+        row.instruction_manual_file_name !== null && row.instruction_manual_file_name.length > 0 ? (
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+            {t("manualLabel")}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+      hiddenOnMobile: true,
+    },
+    {
+      header: "",
+      className: "w-20",
+      cell: (row) => <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} compact />,
+    },
+  ];
 
   if (isError) {
     return (
@@ -120,10 +177,18 @@ export function EquipmentTab() {
             type="search"
           />
         </div>
-        <Button size="sm" onClick={() => setFormTarget(null)}>
-          <Plus className="size-4" aria-hidden />
-          {t("addEquipment")}
-        </Button>
+        <ListDisplayMenu
+          mode={prefs.mode}
+          pageSize={prefs.pageSize}
+          onModeChange={prefs.setMode}
+          onPageSizeChange={prefs.setPageSize}
+        />
+        {canEdit && (
+          <Button size="sm" onClick={() => setFormTarget(null)}>
+            <Plus className="size-4" aria-hidden />
+            {t("addEquipment")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -139,52 +204,60 @@ export function EquipmentTab() {
           </p>
         </div>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {visible.map((row) => {
-            const preview = descriptionPreview(row.description);
-            const hasManual = row.instruction_manual_file_name !== null && row.instruction_manual_file_name.length > 0;
-            return (
-              <li key={row.id} className="group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/30">
-                <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => setDetail(row)}
-                    className="flex w-full items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <span className="truncate">{row.name}</span>
-                  </button>
-                  {preview.length > 0 && <p className="mt-0.5 truncate text-xs text-muted-foreground">{preview}</p>}
-                </div>
-                {hasManual && (
-                  <span className="hidden shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary sm:inline">
-                    {t("manualLabel")}
-                  </span>
-                )}
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setFormTarget(row)}
-                    aria-label={`${tCommon("edit")} — ${row.name}`}
-                  >
-                    <Pencil className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    onClick={() => setDeleteTarget({ id: row.id, name: row.name })}
-                    aria-label={`${tCommon("remove")} — ${row.name}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-3">
+          <ListView
+            mode={prefs.mode}
+            items={paged.pageItems}
+            columns={columns}
+            keyOf={(row) => row.id}
+            ariaLabel={t("title")}
+            renderCard={(row) => {
+              const preview = descriptionPreview(row.description);
+              const hasManual = row.instruction_manual_file_name !== null && row.instruction_manual_file_name.length > 0;
+              return (
+                <>
+                  <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setDetail(row)}
+                      className="flex w-full items-center gap-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="truncate">{row.name}</span>
+                    </button>
+                    {preview.length > 0 && <p className="mt-0.5 truncate text-xs text-muted-foreground">{preview}</p>}
+                  </div>
+                  {hasManual && (
+                    <span className="hidden shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary sm:inline">
+                      {t("manualLabel")}
+                    </span>
+                  )}
+                  <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} />
+                </>
+              );
+            }}
+            renderCompact={(row) => (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setDetail(row)}
+                  className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  {row.name}
+                </button>
+                <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} compact />
+              </>
+            )}
+          />
+          <ListPagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onPage={paged.setPage}
+          />
+        </div>
       )}
 
       {detail !== null && (
@@ -210,6 +283,52 @@ export function EquipmentTab() {
           onClose={() => setDeleteTarget(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Edit / delete actions for one equipment row (permission-gated). */
+function EquipmentActions({
+  row,
+  onEdit,
+  onDelete,
+  canEdit,
+  compact = false,
+}: {
+  row: Equipment;
+  onEdit: () => void;
+  onDelete: () => void;
+  canEdit: boolean;
+  compact?: boolean;
+}) {
+  const tCommon = useTranslations("common");
+  if (!canEdit) return null;
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-foreground",
+          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+        )}
+        onClick={onEdit}
+        aria-label={`${tCommon("edit")} — ${row.name}`}
+      >
+        <Pencil className="size-4" aria-hidden />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-destructive",
+          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+        )}
+        onClick={onDelete}
+        aria-label={`${tCommon("remove")} — ${row.name}`}
+      >
+        <Trash2 className="size-4" aria-hidden />
+      </Button>
     </div>
   );
 }

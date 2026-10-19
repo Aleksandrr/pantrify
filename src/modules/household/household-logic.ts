@@ -40,13 +40,17 @@ function daysUntilTimestamp(value: string, now: Date): number {
 }
 
 /** Shared schedule math for chores (next execution) and batteries (next charge). */
-export function scheduleStatus(nextTime: string | null, now: Date): ScheduleStatus {
+export function scheduleStatus(
+  nextTime: string | null,
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): ScheduleStatus {
   if (isNeverSentinel(nextTime)) return "noSchedule";
   if (nextTime === null) return "noSchedule";
   const days = daysUntilTimestamp(nextTime, now);
   if (days < 0) return "overdue";
   if (days === 0) return "dueToday";
-  if (days <= HOUSEHOLD_DUE_SOON_DAYS) return "dueSoon";
+  if (days <= dueSoonDays) return "dueSoon";
   return "scheduled";
 }
 
@@ -77,7 +81,12 @@ const SCHEDULE_ORDER: Record<ScheduleStatus, number> = {
 export type ChoreSort = "byNext" | "byName";
 
 /** Sort chores: most urgent schedule first (then name) — or plain by name. */
-export function sortChores(rows: ChoreCurrent[], sort: ChoreSort, now: Date): ChoreCurrent[] {
+export function sortChores(
+  rows: ChoreCurrent[],
+  sort: ChoreSort,
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): ChoreCurrent[] {
   const copy = [...rows];
   if (sort === "byName") {
     copy.sort((a, b) => a.chore_name.localeCompare(b.chore_name, "ru"));
@@ -85,8 +94,8 @@ export function sortChores(rows: ChoreCurrent[], sort: ChoreSort, now: Date): Ch
   }
   copy.sort((a, b) => {
     const statusDiff =
-      SCHEDULE_ORDER[scheduleStatus(a.next_estimated_execution_time, now)] -
-      SCHEDULE_ORDER[scheduleStatus(b.next_estimated_execution_time, now)];
+      SCHEDULE_ORDER[scheduleStatus(a.next_estimated_execution_time, now, dueSoonDays)] -
+      SCHEDULE_ORDER[scheduleStatus(b.next_estimated_execution_time, now, dueSoonDays)];
     if (statusDiff !== 0) return statusDiff;
     if (a.next_estimated_execution_time !== null && b.next_estimated_execution_time !== null) {
       return a.next_estimated_execution_time.localeCompare(b.next_estimated_execution_time);
@@ -98,13 +107,18 @@ export function sortChores(rows: ChoreCurrent[], sort: ChoreSort, now: Date): Ch
 
 export type ChoreFilter = "all" | "overdue" | "today" | "soon" | "noSchedule";
 
-export function filterChores(rows: ChoreCurrent[], filter: ChoreFilter, now: Date): ChoreCurrent[] {
+export function filterChores(
+  rows: ChoreCurrent[],
+  filter: ChoreFilter,
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): ChoreCurrent[] {
   if (filter === "all") return rows;
   if (filter === "noSchedule") {
-    return rows.filter((row) => scheduleStatus(row.next_estimated_execution_time, now) === "noSchedule");
+    return rows.filter((row) => scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays) === "noSchedule");
   }
   return rows.filter((row) => {
-    const status = scheduleStatus(row.next_estimated_execution_time, now);
+    const status = scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays);
     return filter === "overdue"
       ? status === "overdue"
       : filter === "today"
@@ -113,11 +127,15 @@ export function filterChores(rows: ChoreCurrent[], filter: ChoreFilter, now: Dat
   });
 }
 
-export function choreCounts(rows: ChoreCurrent[], now: Date): { total: number; overdue: number; dueToday: number } {
+export function choreCounts(
+  rows: ChoreCurrent[],
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): { total: number; overdue: number; dueToday: number } {
   let overdue = 0;
   let dueToday = 0;
   for (const row of rows) {
-    const status = scheduleStatus(row.next_estimated_execution_time, now);
+    const status = scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays);
     if (status === "overdue") overdue += 1;
     if (status === "dueToday") dueToday += 1;
   }
@@ -125,11 +143,15 @@ export function choreCounts(rows: ChoreCurrent[], now: Date): { total: number; o
 }
 
 /** Batteries: same urgency ordering by next charge. */
-export function sortBatteries(rows: BatteryCurrent[], now: Date): BatteryCurrent[] {
+export function sortBatteries(
+  rows: BatteryCurrent[],
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): BatteryCurrent[] {
   return [...rows].sort((a, b) => {
     const statusDiff =
-      SCHEDULE_ORDER[scheduleStatus(a.next_estimated_charge_time, now)] -
-      SCHEDULE_ORDER[scheduleStatus(b.next_estimated_charge_time, now)];
+      SCHEDULE_ORDER[scheduleStatus(a.next_estimated_charge_time, now, dueSoonDays)] -
+      SCHEDULE_ORDER[scheduleStatus(b.next_estimated_charge_time, now, dueSoonDays)];
     if (statusDiff !== 0) return statusDiff;
     if (a.next_estimated_charge_time !== null && b.next_estimated_charge_time !== null) {
       return a.next_estimated_charge_time.localeCompare(b.next_estimated_charge_time);
@@ -138,11 +160,15 @@ export function sortBatteries(rows: BatteryCurrent[], now: Date): BatteryCurrent
   });
 }
 
-export function batteryCounts(rows: BatteryCurrent[], now: Date): { total: number; overdue: number; dueToday: number } {
+export function batteryCounts(
+  rows: BatteryCurrent[],
+  now: Date,
+  dueSoonDays: number = HOUSEHOLD_DUE_SOON_DAYS,
+): { total: number; overdue: number; dueToday: number } {
   let overdue = 0;
   let dueToday = 0;
   for (const row of rows) {
-    const status = scheduleStatus(row.next_estimated_charge_time, now);
+    const status = scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays);
     if (status === "overdue") overdue += 1;
     if (status === "dueToday") dueToday += 1;
   }
