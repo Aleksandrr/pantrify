@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { ChoreDetailDialog } from "./chore-detail-dialog";
 import { ChoreFormDialog } from "./household-dialogs";
-import { PeriodLabel, ScheduleBadge, UserChip } from "./household-ui";
+import { PeriodLabel, RescheduledBadge, ScheduleBadge, UserChip } from "./household-ui";
 import { useChoreObjects, useChoresCurrent, useDeleteChore, useExecuteChore } from "./use-household";
 import {
   type ChoreFilter,
@@ -193,6 +193,9 @@ export function ChoresTab({
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     {object !== null && <PeriodLabel chore={object} />}
                     <ScheduleBadge status={status} time={row.next_estimated_execution_time} />
+                    {row.is_rescheduled && object?.rescheduled_date !== null && object !== null && (
+                      <RescheduledBadge date={object.rescheduled_date} />
+                    )}
                     {row.last_tracked_time !== null && (
                       <span className="hidden sm:inline">
                         · {t("lastTracked", { when: formatDateTime(row.last_tracked_time, locale) })}

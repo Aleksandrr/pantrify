@@ -37,9 +37,18 @@ export function undoChoreExecution(executionId: number): Promise<undefined> {
   return grocyRequest(["chores", "executions", executionId, "undo"], z.undefined(), { method: "POST" });
 }
 
-/** POST /chores/executions/calculate-next-assignments. */
-export function calculateNextChoreAssignments(): Promise<undefined> {
-  return grocyRequest(["chores", "executions", "calculate-next-assignments"], z.undefined(), { method: "POST" });
+/**
+ * POST /chores/executions/calculate-next-assignments — recalculates
+ * `next_execution_assigned_to_user_id`. With `choreId` only that chore,
+ * without it every chore (ChoresApiController reads an optional body
+ * `chore_id`; the stock UI always sends the single-chore form after saves
+ * and reschedules — tracking executions recalculates server-side anyway).
+ */
+export function calculateNextChoreAssignments(choreId?: number): Promise<undefined> {
+  return grocyRequest(["chores", "executions", "calculate-next-assignments"], z.undefined(), {
+    method: "POST",
+    body: choreId !== undefined ? { chore_id: choreId } : {},
+  });
 }
 
 /** POST /chores/{choreIdToKeep}/merge/{choreIdToRemove}. */

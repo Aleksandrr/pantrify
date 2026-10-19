@@ -11,8 +11,11 @@ import {
   formatAverageHours,
   formatWeeklyDays,
   isNeverSentinel,
+  parseAssignmentConfig,
   parseDbTimestamp,
   parseWeeklyDays,
+  rescheduleDateToValue,
+  rescheduleToBody,
   scheduleStatus,
   sortBatteries,
   sortChores,
@@ -387,6 +390,71 @@ describe("choreObjectToForm / choreFormToBody", () => {
     const body = choreFormToBody({ ...choreObjectToForm(object), description: "   " });
     expect(body.description).toBeNull();
     expect(body.start_date).toBeUndefined();
+  });
+});
+
+// ─── Assignment rotation (plans/009) ─────────────────────────────────────────
+
+describe("assignment mapping", () => {
+  it("parses comma-joined user ids and drops garbage", () => {
+    expect(parseAssignmentConfig("1,3")).toEqual([1, 3]);
+    expect(parseAssignmentConfig("")).toEqual([]);
+    expect(parseAssignmentConfig(null)).toEqual([]);
+    expect(parseAssignmentConfig(" 2 , x , 7 ")).toEqual([2, 7]);
+    expect(parseAssignmentConfig("0,-1")).toEqual([]);
+  });
+  it("round-trips assignment type and user list", () => {
+    const object = makeChoreObject({
+      id: 20,
+      assignment_type: "who-least-did-first",
+      assignment_config: "1,2",
+    });
+    const form = choreObjectToForm(object);
+    expect(form.assignmentType).toBe("who-least-did-first");
+    expect(form.assignmentUserIds).toEqual([1, 2]);
+    const body = choreFormToBody(form);
+    expect(body.assignment_type).toBe("who-least-did-first");
+    expect(body.assignment_config).toBe("1,2");
+  });
+  it("null type becomes no-assignment with null config", () => {
+    const form = choreObjectToForm(makeChoreObject({ id: 21 }));
+    expect(form.assignmentType).toBe("no-assignment");
+    const body = choreFormToBody(form);
+    expect(body.assignment_type).toBe("no-assignment");
+    expect(body.assignment_config).toBeNull();
+  });
+  it("rotation without users still submits null config", () => {
+    const object = makeChoreObject({ id: 22, assignment_type: "random" });
+    const body = choreFormToBody(choreObjectToForm(object));
+    expect(body.assignment_type).toBe("random");
+    expect(body.assignment_config).toBeNull();
+  });
+});
+
+// ─── Chore reschedule body (plans/009) ───────────────────────────────────────
+
+describe("reschedule mapping", () => {
+  it("datetime-local input becomes a DB timestamp", () => {
+    expect(rescheduleDateToValue("2026-10-25T14:30", false)).toBe("2026-10-25 14:30:00");
+    expect(rescheduleDateToValue("2026-10-25T14:30:00", false)).toBe("2026-10-25 14:30:00");
+  });
+  it("date-only chore keeps the bare date", () => {
+    expect(rescheduleDateToValue("2026-10-25", true)).toBe("2026-10-25");
+    expect(rescheduleDateToValue("2026-10-25T09:00", true)).toBe("2026-10-25");
+  });
+  it("empty input becomes null (clears the override)", () => {
+    expect(rescheduleDateToValue("", false)).toBeNull();
+    expect(rescheduleDateToValue("   ", true)).toBeNull();
+  });
+  it("body carries exactly the two reschedule columns", () => {
+    expect(rescheduleToBody({ dateValue: "2026-10-25", userId: 2 })).toEqual({
+      rescheduled_date: "2026-10-25",
+      rescheduled_next_execution_assigned_to_user_id: 2,
+    });
+    expect(rescheduleToBody({ dateValue: null, userId: null })).toEqual({
+      rescheduled_date: null,
+      rescheduled_next_execution_assigned_to_user_id: null,
+    });
   });
 });
 

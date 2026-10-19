@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
@@ -194,6 +194,27 @@ const equipmentFixture = [
   },
 ];
 
+const usersFixture = [
+  {
+    id: 1,
+    username: "admin",
+    first_name: null,
+    last_name: null,
+    display_name: "Админ",
+    picture_file_name: null,
+    row_created_timestamp: TS,
+  },
+  {
+    id: 2,
+    username: "demo",
+    first_name: null,
+    last_name: null,
+    display_name: "Демо Пользователь",
+    picture_file_name: null,
+    row_created_timestamp: TS,
+  },
+];
+
 function registerHouseholdHandlers(): void {
   server.use(
     http.get(`${ORIGIN}/api/grocy/chores`, () => HttpResponse.json(choresCurrentFixture)),
@@ -202,9 +223,10 @@ function registerHouseholdHandlers(): void {
     http.get(`${ORIGIN}/api/grocy/objects/task_categories`, () => HttpResponse.json(taskCategoriesFixture)),
     http.get(`${ORIGIN}/api/grocy/batteries`, () => HttpResponse.json(batteriesCurrentFixture)),
     http.get(`${ORIGIN}/api/grocy/objects/equipment`, () => HttpResponse.json(equipmentFixture)),
-    http.get(`${ORIGIN}/api/grocy/users`, () => HttpResponse.json([])),
+    http.get(`${ORIGIN}/api/grocy/users`, () => HttpResponse.json(usersFixture)),
     http.get(`${ORIGIN}/api/grocy/objects/chores_log`, () => HttpResponse.json([])),
     http.get(`${ORIGIN}/api/grocy/objects/battery_charge_cycles`, () => HttpResponse.json([])),
+    http.post(`${ORIGIN}/api/grocy/chores/executions/calculate-next-assignments`, () => new HttpResponse(null, { status: 204 })),
     http.get(`${ORIGIN}/api/grocy/chores/1`, () =>
       HttpResponse.json({ chore: choreObjectsFixture[0]!, last_tracked: null, tracked_count: 0, last_done_by: null, next_estimated_execution_time: null, next_execution_assigned_user: null, average_execution_frequency_hours: null }),
     ),
@@ -396,5 +418,95 @@ describe("ChoresTab userfields (integration, MSW)", () => {
     await waitFor(() => expect(putChore).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(putUserfieldsBody).toHaveBeenCalledTimes(1));
     expect(putUserfieldsBody).toHaveBeenCalledWith({ zone: "Кухня" });
+  });
+});
+
+describe("ChoresTab assignment / reschedule / merge (integration, MSW)", () => {
+  it("chore form submits assignment rotation and triggers the recalc", async () => {
+    registerHouseholdHandlers();
+    let captured: unknown = null;
+    let recalcBody: unknown = null;
+    server.use(
+      http.put(`${ORIGIN}/api/grocy/objects/chores/1`, async ({ request }) => {
+        captured = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`${ORIGIN}/api/grocy/chores/executions/calculate-next-assignments`, async ({ request }) => {
+        recalcBody = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderTab(<ChoresTab />);
+    await screen.findByText("Вынести мусор");
+
+    await userEvent.click(screen.getByRole("button", { name: /Изменить — Вынести мусор/i }));
+
+    // Секция назначений: выбор типа «по очереди».
+    const trigger = await screen.findByRole("combobox", { name: "Кому назначается" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "По очереди (по алфавиту)" }));
+
+    // Чипы участников появляются; выбираем обоих.
+    fireEvent.click(await screen.findByRole("button", { name: "Админ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Демо Пользователь" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured).toMatchObject({ assignment_type: "in-alphabetical-order", assignment_config: "1,2" });
+    await waitFor(() => expect(recalcBody).toEqual({ chore_id: 1 }));
+  });
+
+  it("reschedules the next execution through a two-column PUT + recalc", async () => {
+    registerHouseholdHandlers();
+    let captured: unknown = null;
+    let recalcBody: unknown = null;
+    server.use(
+      http.put(`${ORIGIN}/api/grocy/objects/chores/1`, async ({ request }) => {
+        captured = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`${ORIGIN}/api/grocy/chores/executions/calculate-next-assignments`, async ({ request }) => {
+        recalcBody = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderTab(<ChoresTab />);
+    await screen.findByText("Вынести мусор");
+
+    // Карточка дела → «Перенести…».
+    await userEvent.click(screen.getByRole("button", { name: "Вынести мусор" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Перенести…/ }));
+
+    const when = await screen.findByLabelText(/Новая дата и время/i);
+    fireEvent.change(when, { target: { value: "2026-11-01" } });
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured).toEqual({
+      rescheduled_date: "2026-11-01",
+      rescheduled_next_execution_assigned_to_user_id: null,
+    });
+    await waitFor(() => expect(recalcBody).toEqual({ chore_id: 1 }));
+  });
+
+  it("merges another chore into the current one through the merge endpoint", async () => {
+    registerHouseholdHandlers();
+    const merge = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.post(`${ORIGIN}/api/grocy/chores/1/merge/2`, merge));
+    renderTab(<ChoresTab />);
+    await screen.findByText("Вынести мусор");
+
+    await userEvent.click(screen.getByRole("button", { name: "Вынести мусор" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Объединить…/ }));
+
+    // Диалог объединения: выбрать поглощаемое дело и подтвердить.
+    const trigger = await screen.findByRole("combobox", { name: "Поглотить (будет удалено)" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "Помыть пол" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Объединить" }));
+    await waitFor(() => expect(merge).toHaveBeenCalledTimes(1));
   });
 });

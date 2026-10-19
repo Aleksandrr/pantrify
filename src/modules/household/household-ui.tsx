@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CircleOff, Sparkles } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarOff, CircleOff, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { formatRelativeDays, formatShortDate } from "@/lib/format";
@@ -111,6 +111,20 @@ export function UserChip({ name, muted = false }: { name: string; muted?: boolea
     >
       <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
       <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Muted "hand-shifted next execution" badge (plans/009 reschedule). */
+export function RescheduledBadge({ date }: { date: string }) {
+  const t = useTranslations("household");
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+      title={t("rescheduledFact", { when: date })}
+    >
+      <CalendarOff className="size-3.5" aria-hidden />
+      {t("rescheduledBadge")}
     </span>
   );
 }

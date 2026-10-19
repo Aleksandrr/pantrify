@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, SkipForward, Undo2 } from "lucide-react";
+import { CalendarOff, Check, GitMerge, SkipForward, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { PeriodLabel, ScheduleBadge, UserfieldFacts } from "./household-ui";
@@ -8,17 +8,19 @@ import {
   formatAverageHours,
   scheduleStatus,
 } from "./household-logic";
+import { MergeChoresDialog, RescheduleChoreDialog } from "./household-dialogs";
 import {
   useChoreDetail,
   useChoreLog,
   useChoreObjects,
   useExecuteChore,
+  useRescheduleChore,
   useUndoChoreExecution,
   useUsers,
 } from "./use-household";
 import { RichText } from "./rich-text";
 import type { ChoreCurrent, ChoreObject } from "@/lib/grocy/schemas/household";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatShortDate } from "@/lib/format";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
 import { useProducts } from "@/modules/stock/use-stock";
 import { Button } from "@/components/ui/button";
@@ -56,11 +58,18 @@ export function ChoreDetailDialog({
 
   const [customMode, setCustomMode] = useState(false);
   const [customTime, setCustomTime] = useState("");
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   const object = useMemo(
     () => (choreObjects ?? []).find((row) => row.id === chore.chore_id) ?? null,
     [choreObjects, chore.chore_id],
   );
+  const otherChores = useMemo(
+    () => (choreObjects ?? []).filter((row) => row.id !== chore.chore_id),
+    [choreObjects, chore.chore_id],
+  );
+  const reschedule = useRescheduleChore();
   const userName = useMemo(() => {
     const map = new Map<number, string>();
     for (const user of users ?? []) map.set(user.id, user.display_name ?? user.username);
@@ -115,6 +124,28 @@ export function ChoreDetailDialog({
             )}
             {chore.next_execution_assigned_user !== null && (
               <p>{t("assignedTo", { name: chore.next_execution_assigned_user.display_name ?? chore.next_execution_assigned_user.username })}</p>
+            )}
+            {object !== null && object.rescheduled_date !== null && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span>
+                  {t("rescheduledFact", {
+                    when: object.track_date_only
+                      ? formatShortDate(object.rescheduled_date.slice(0, 10), locale)
+                      : formatDateTime(object.rescheduled_date, locale),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+                  onClick={() =>
+                    reschedule.mutate({ choreId: object.id, dateValue: null, userId: null })
+                  }
+                  disabled={!online || reschedule.isPending}
+                  title={!online ? tCommon("offline") : undefined}
+                >
+                  {t("resetReschedule")}
+                </button>
+              </p>
             )}
             {object?.consume_product_on_execution === true && object.product_id !== null && (
               <p>
@@ -197,16 +228,55 @@ export function ChoreDetailDialog({
             )}
           </section>
 
-          <div className="flex justify-between gap-2 border-t pt-3">
-            <p className="self-center text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <p className="min-w-0 flex-1 self-center text-xs text-muted-foreground">
               {detail !== undefined && detail.last_done_by !== null
                 ? `${t("doneByLast")}: ${detail.last_done_by.display_name ?? detail.last_done_by.username}`
                 : ""}
             </p>
-            <Button size="sm" variant="outline" onClick={() => onEdit(object)}>
-              {tCommon("edit")}
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {object !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => setRescheduleOpen(true)}
+                  disabled={!online}
+                  title={!online ? tCommon("offline") : t("rescheduleLabel")}
+                >
+                  <CalendarOff className="size-4" aria-hidden />
+                  {t("rescheduleLabel")}
+                </Button>
+              )}
+              {object !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => setMergeOpen(true)}
+                  disabled={!online || otherChores.length === 0}
+                  title={!online ? tCommon("offline") : t("mergeLabel")}
+                >
+                  <GitMerge className="size-4" aria-hidden />
+                  {t("mergeLabel")}
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => onEdit(object)}>
+                {tCommon("edit")}
+              </Button>
+            </div>
           </div>
+
+          {rescheduleOpen && object !== null && (
+            <RescheduleChoreDialog
+              chore={object}
+              nextExecution={chore.next_estimated_execution_time}
+              onClose={() => setRescheduleOpen(false)}
+            />
+          )}
+          {mergeOpen && object !== null && (
+            <MergeChoresDialog keep={object} others={otherChores} onClose={() => setMergeOpen(false)} />
+          )}
         </div>
       </DialogContent>
     </Dialog>

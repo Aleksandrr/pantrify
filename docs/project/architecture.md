@@ -144,6 +144,35 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
   старого файла (ошибки удаления проглатываются). Сид загружает
   детерминированные имена через DELETE+PUT (замена идемпотентна).
 
+## Хвосты бытового блока: назначения, перенос, объединение (0.9.0)
+
+Расширение `src/modules/household/*` + `endpoints/chores.ts` (план 009 —
+паритет со штатным UI до критерия «полное покрытие API»):
+
+- **Назначения** — форма дела: `ASSIGNMENT_TYPES` (4 константы
+  ChoresService) + чипы-участники (валидация «хотя бы один»);
+  `choreFormToBody` всегда пишет `assignment_type` (строкой, как штатный
+  serializeJSON) и `assignment_config` (id через запятую, null без
+  ротации). `useSaveChore` после записи строки зовёт точечный
+  `POST /chores/executions/calculate-next-assignments {chore_id}` —
+  best-effort (try/catch: строка уже сохранена, ошибка пересчёта не
+  должна выглядеть проваленным сейвом). Отметка выполнения пересчёт НЕ
+  дублирует — TrackChore пересчитывает на сервере (gotchas №34а).
+- **Перенос** — `rescheduleToBody` (ровно две колонки: generic PUT
+  мержит прочее) + `rescheduleDateToValue` (date-only при
+  track_date_only); диалог в карточке дела, преффилл
+  rescheduled_date → next_execution; сброс — те же PUT null,null.
+  Отображение: факт «Перенесено на …» + бейдж `RescheduledBadge`
+  (is_rescheduled из view /chores; дата-только показывается как
+  «…23:59:59» — семантика SQL-вью, №34б).
+- **Объединение** — `useMergeChores` → `POST /chores/{keep}/merge/{remove}`
+  (транзакция: журнал переезжает, поглощаемое удаляется; отката нет —
+  поэтому Alert-предупреждение и destructive-подтверждение, №34в).
+- **printlabel** (chores/batteries) — клиентский эндпоинт существует,
+  UI не экспонирует: работает только при настроенном webhook
+  labelprinter (железо) — задокументированное исключение в одном
+  ряду с print-queue (plans/006), №34г.
+
 ## Ключевые решения
 
 - **BFF вместо прямых вызовов**: API-ключ не попадает в JS-контекст (OWASP A04), нет зависимости от CORS целевого инстанса, единая точка валидации и логирования.

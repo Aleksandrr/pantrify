@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
+  calculateNextChoreAssignments,
   chargeBattery,
   completeTask,
   createBattery,
@@ -28,6 +29,7 @@ import {
   getEquipment,
   getTaskCategories,
   getTaskObjects,
+  mergeChores,
   undoBatteryChargeCycle,
   undoChoreExecution,
   undoTask,
@@ -42,7 +44,14 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { setUserfieldValues } from "@/lib/grocy";
 import { useQueuedMutationRun } from "@/modules/offline/use-offline-queue";
-import { dbNow, type BatteryFormValues, type ChoreFormValues, batteryFormToBody, choreFormToBody } from "./household-logic";
+import {
+  dbNow,
+  type BatteryFormValues,
+  type ChoreFormValues,
+  batteryFormToBody,
+  choreFormToBody,
+  rescheduleToBody,
+} from "./household-logic";
 
 /**
  * Household data + mutations (plans/005). Schedule actions (execute / charge /
@@ -281,9 +290,53 @@ export function useSaveChore() {
       if (values.userfieldValues !== null && choreId !== null) {
         await setUserfieldValues("chores", choreId, values.userfieldValues);
       }
+      // Stock UI recalculates the next assigned user after every save
+      // (choreform.js); the chore row itself is already saved at this point,
+      // so a recalc failure must not surface as a failed save.
+      if (choreId !== null) {
+        try {
+          await calculateNextChoreAssignments(choreId);
+        } catch {
+          // best-effort — tracking executions recalculates server-side anyway
+        }
+      }
       return choreId as number;
     },
     onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+/** Shifts only the next execution (plans/009): PUT two columns + recalc. */
+export function useRescheduleChore() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  return useMutation({
+    mutationFn: async (input: { choreId: number; dateValue: string | null; userId: number | null }) => {
+      await updateChore(input.choreId, rescheduleToBody({ dateValue: input.dateValue, userId: input.userId }));
+      try {
+        await calculateNextChoreAssignments(input.choreId);
+      } catch {
+        // best-effort (same as stock: reschedule then recalc)
+      }
+    },
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+/** POST /chores/{keep}/merge/{remove} — journal moves, absorbed chore is gone. */
+export function useMergeChores() {
+  const invalidate = useInvalidation();
+  const tCommon = useTranslations("common");
+  const t = useTranslations("household");
+  return useMutation({
+    mutationFn: (input: { choreIdToKeep: number; choreIdToRemove: number }) =>
+      mergeChores(input.choreIdToKeep, input.choreIdToRemove),
+    onSuccess: () => {
+      toast.success(t("mergeSuccess"));
+      invalidate();
+    },
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });
 }

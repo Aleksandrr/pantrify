@@ -283,6 +283,24 @@ export function formatAverageHours(hours: number | null, locale: string): string
 
 // ─── Chore form ↔ wire mapping ─────────────────────────────────────────────
 
+/** Assignment rotation types (ChoresService constants; plans/009). */
+export const ASSIGNMENT_TYPES = [
+  "no-assignment",
+  "random",
+  "in-alphabetical-order",
+  "who-least-did-first",
+] as const;
+export type AssignmentType = (typeof ASSIGNMENT_TYPES)[number];
+
+/** Parses "1,3" assignment_config → [1, 3]; null/"" → []. */
+export function parseAssignmentConfig(config: string | null): number[] {
+  if (config === null) return [];
+  return config
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((id) => Number.isFinite(id) && id > 0);
+}
+
 export interface ChoreFormValues {
   id: number | null;
   name: string;
@@ -298,6 +316,8 @@ export interface ChoreFormValues {
   consumeProduct: boolean;
   productId: string;
   productAmount: number;
+  assignmentType: AssignmentType;
+  assignmentUserIds: number[];
   userfieldValues: Record<string, string> | null;
 }
 
@@ -317,6 +337,8 @@ export function choreObjectToForm(chore: ChoreObject): ChoreFormValues {
     consumeProduct: chore.consume_product_on_execution,
     productId: chore.product_id !== null ? String(chore.product_id) : "none",
     productAmount: chore.product_amount ?? 1,
+    assignmentType: (chore.assignment_type as AssignmentType | null) ?? "no-assignment",
+    assignmentUserIds: parseAssignmentConfig(chore.assignment_config),
     userfieldValues: null,
   };
 }
@@ -331,8 +353,7 @@ const DAY_NAMES: Record<number, string> = {
   7: "sunday",
 };
 
-/** PUT/POST body for /objects/chores. Assignment fields are intentionally
- *  untouched (plans/005: assignment logic stays out of scope). */
+/** PUT/POST body for /objects/chores (plans/009: assignment fields included). */
 export function choreFormToBody(values: ChoreFormValues): Record<string, unknown> {
   const body: Record<string, unknown> = {
     name: values.name,
@@ -351,9 +372,37 @@ export function choreFormToBody(values: ChoreFormValues): Record<string, unknown
     consume_product_on_execution: values.consumeProduct ? 1 : 0,
     product_id: values.consumeProduct && values.productId !== "none" ? Number(values.productId) : null,
     product_amount: values.consumeProduct && values.productId !== "none" ? Math.max(0.01, values.productAmount) : null,
+    // Stock UI always submits a type (hidden "no-assignment" when the feature
+    // flag is off) and a comma-joined user list; null config = no rotation.
+    assignment_type: values.assignmentType,
+    assignment_config:
+      values.assignmentType !== "no-assignment" && values.assignmentUserIds.length > 0
+        ? values.assignmentUserIds.join(",")
+        : null,
   };
   if (values.startDate.length > 0) body.start_date = values.startDate;
   return body;
+}
+
+// ─── Chore reschedule (PUT /objects/chores/{id}, plans/009) ─────────────────
+
+/** Datetime-local input ("YYYY-MM-DDTHH:MM") → Grocy column value. */
+export function rescheduleDateToValue(input: string, trackDateOnly: boolean): string | null {
+  const trimmed = input.trim();
+  if (trimmed.length === 0) return null;
+  if (trackDateOnly) return trimmed.slice(0, 10);
+  return trimmed.replace("T", " ").padEnd(19, ":00").slice(0, 19);
+}
+
+/** Body for the reschedule PUT — only the two reschedule columns (PUT merges). */
+export function rescheduleToBody(input: {
+  dateValue: string | null;
+  userId: number | null;
+}): Record<string, unknown> {
+  return {
+    rescheduled_date: input.dateValue,
+    rescheduled_next_execution_assigned_to_user_id: input.userId,
+  };
 }
 
 // ─── Battery form ↔ wire mapping ───────────────────────────────────────────

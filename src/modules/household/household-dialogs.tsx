@@ -59,6 +59,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import {
+  ASSIGNMENT_TYPES,
+  type AssignmentType,
+  parseAssignmentConfig,
+  rescheduleDateToValue,
+} from "./household-logic";
+import { useMergeChores, useRescheduleChore, useUsers } from "./use-household";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 /** Forms for household reference data (master-data dialog conventions). */
 
@@ -118,6 +126,8 @@ const choreFormSchema = z
     consumeProduct: z.boolean(),
     productId: z.string(),
     productAmount: z.number().positive(),
+    assignmentType: z.enum(ASSIGNMENT_TYPES),
+    assignmentUserIds: z.array(z.number().int().positive()),
   })
   .superRefine((values, ctx) => {
     if (values.periodType === "weekly" && values.weeklyDays.length === 0) {
@@ -126,14 +136,33 @@ const choreFormSchema = z
     if (values.consumeProduct && values.productId === "none") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["productId"], message: "validationProduct" });
     }
+    if (values.assignmentType !== "no-assignment" && values.assignmentUserIds.length === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["assignmentUserIds"], message: "validationAssignmentUsers" });
+    }
   });
 type ChoreForm = z.infer<typeof choreFormSchema>;
+
+/** Mechanic explanation per assignment type (literal keys for typed t()). */
+function AssignmentHint({ type }: { type: AssignmentType }) {
+  const t = useTranslations("household");
+  switch (type) {
+    case "random":
+      return <p className="text-xs text-muted-foreground">{t("assignmentHintRandom")}</p>;
+    case "in-alphabetical-order":
+      return <p className="text-xs text-muted-foreground">{t("assignmentHintAlphabetical")}</p>;
+    case "who-least-did-first":
+      return <p className="text-xs text-muted-foreground">{t("assignmentHintLeastDid")}</p>;
+    default:
+      return <p className="text-xs text-muted-foreground">{t("assignmentHintNone")}</p>;
+  }
+}
 
 export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null; onClose: () => void }) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const save = useSaveChore();
   const { data: products } = useProducts();
+  const { data: users } = useUsers();
   const weekdayNames = useWeekdayNames();
   const { data: userfields } = useEntityUserfields("chores");
   const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("chores", chore?.userfields);
@@ -154,11 +183,14 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
       consumeProduct: chore?.consume_product_on_execution ?? false,
       productId: chore?.product_id !== null && chore?.product_id !== undefined ? String(chore.product_id) : "none",
       productAmount: chore?.product_amount ?? 1,
+      assignmentType: (chore?.assignment_type as AssignmentType | undefined) ?? "no-assignment",
+      assignmentUserIds: parseAssignmentConfig(chore?.assignment_config ?? null),
     },
   });
 
   const periodType = form.watch("periodType");
   const consumeProduct = form.watch("consumeProduct");
+  const assignmentType = form.watch("assignmentType");
   const activeProducts = (products ?? []).filter((product) => product.active);
   const scheduled = periodType !== "manually" && periodType !== "adaptive";
 
@@ -178,6 +210,8 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
       consumeProduct: values.consumeProduct,
       productId: values.productId,
       productAmount: values.productAmount,
+      assignmentType: values.assignmentType,
+      assignmentUserIds: values.assignmentUserIds,
       userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
     };
     save.mutate(payload, { onSuccess: onClose });
@@ -458,6 +492,78 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
               <p className="text-xs text-muted-foreground">{t("consumeProductHint")}</p>
             </div>
 
+            <div className="space-y-2 rounded-lg border border-dashed p-3">
+              <FormField
+                control={form.control}
+                name="assignmentType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t("assignmentSectionLabel")}</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="no-assignment">{t("assignmentOptionNone")}</SelectItem>
+                        <SelectItem value="random">{t("assignmentOptionRandom")}</SelectItem>
+                        <SelectItem value="in-alphabetical-order">{t("assignmentOptionAlphabetical")}</SelectItem>
+                        <SelectItem value="who-least-did-first">{t("assignmentOptionLeastDid")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <AssignmentHint type={assignmentType} />
+                  </FormItem>
+                )}
+              />
+              {assignmentType !== "no-assignment" && (
+                <FormField
+                  control={form.control}
+                  name="assignmentUserIds"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("assignmentUsersLabel")}</FormLabel>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("assignmentUsersLabel")}>
+                        {(users ?? []).map((user) => {
+                          const selected = field.value.includes(user.id);
+                          return (
+                            <button
+                              key={user.id}
+                              type="button"
+                              onClick={() => {
+                                const next = selected
+                                  ? field.value.filter((value) => value !== user.id)
+                                  : [...field.value, user.id];
+                                field.onChange(next);
+                              }}
+                              aria-pressed={selected}
+                              className={cn(
+                                "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
+                                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                                selected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "bg-background text-muted-foreground hover:bg-muted/60",
+                              )}
+                            >
+                              {user.display_name ?? user.username}
+                            </button>
+                          );
+                        })}
+                        {(users ?? []).length === 0 && (
+                          <p className="text-xs text-muted-foreground">{t("assignmentNoUsers")}</p>
+                        )}
+                      </div>
+                      <FormMessage>
+                        {form.formState.errors.assignmentUserIds?.message === "validationAssignmentUsers"
+                          ? t("validationAssignmentUsers")
+                          : undefined}
+                      </FormMessage>
+                    </FormItem>
+                  )}
+                />
+              )}
+            </div>
+
             <UserfieldSection
               fields={userfields ?? []}
               values={userfieldValues}
@@ -469,6 +575,182 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
             <SaveRow busy={save.isPending} error={save.error} onCancel={onClose} />
           </form>
         </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Chore reschedule / merge (plans/009) ───────────────────────────────────
+
+/** Datetime column value → input value (date or datetime-local). */
+function dbToInputValue(value: string, trackDateOnly: boolean): string {
+  if (trackDateOnly) return value.slice(0, 10);
+  return value.replace(" ", "T").slice(0, 16);
+}
+
+export function RescheduleChoreDialog({
+  chore,
+  nextExecution,
+  onClose,
+}: {
+  chore: ChoreObject;
+  /** Server-calculated next execution (prefill before any override). */
+  nextExecution: string | null;
+  onClose: () => void;
+}) {
+  const t = useTranslations("household");
+  const tCommon = useTranslations("common");
+  const { data: users } = useUsers();
+  const save = useRescheduleChore();
+
+  const prefill =
+    chore.rescheduled_date !== null
+      ? chore.rescheduled_date
+      : nextExecution !== null
+        ? nextExecution
+        : "";
+  const [value, setValue] = useState(dbToInputValue(prefill, chore.track_date_only));
+  const [userId, setUserId] = useState(
+    chore.rescheduled_next_execution_assigned_to_user_id !== null
+      ? String(chore.rescheduled_next_execution_assigned_to_user_id)
+      : "none",
+  );
+
+  const submit = (): void => {
+    const dateValue = rescheduleDateToValue(value, chore.track_date_only);
+    if (dateValue === null) return;
+    save.mutate(
+      { choreId: chore.id, dateValue, userId: userId === "none" ? null : Number(userId) },
+      { onSuccess: onClose },
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {t("rescheduleTitle")} · {chore.name}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="chore-reschedule-when">{t("rescheduleWhenLabel")}</Label>
+            <Input
+              id="chore-reschedule-when"
+              type={chore.track_date_only ? "date" : "datetime-local"}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="chore-reschedule-user">{t("rescheduleUserLabel")}</Label>
+            <Select value={userId} onValueChange={setUserId}>
+              <SelectTrigger id="chore-reschedule-user" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{t("assignmentOptionNone")}</SelectItem>
+                {(users ?? []).map((user) => (
+                  <SelectItem key={user.id} value={String(user.id)}>
+                    {user.display_name ?? user.username}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("rescheduleHint")}</p>
+          {save.error !== null && save.error !== undefined && (
+            <p className="text-sm text-destructive" role="alert">
+              {save.error instanceof Error && save.error.message.length > 0 ? save.error.message : tCommon("error")}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
+              {tCommon("cancel")}
+            </Button>
+            <Button type="button" onClick={submit} disabled={save.isPending || value.trim().length === 0}>
+              {tCommon("save")}
+            </Button>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function MergeChoresDialog({
+  keep,
+  others,
+  onClose,
+}: {
+  keep: ChoreObject;
+  /** Candidate chores to absorb (all except the kept one). */
+  others: ChoreObject[];
+  onClose: () => void;
+}) {
+  const t = useTranslations("household");
+  const tCommon = useTranslations("common");
+  const merge = useMergeChores();
+  const [removeId, setRemoveId] = useState("none");
+
+  const submit = (): void => {
+    if (removeId === "none") return;
+    merge.mutate(
+      { choreIdToKeep: keep.id, choreIdToRemove: Number(removeId) },
+      { onSuccess: onClose },
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {t("mergeTitle")} · {keep.name}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="chore-merge-remove">{t("mergeRemoveLabel")}</Label>
+            <Select value={removeId} onValueChange={setRemoveId}>
+              <SelectTrigger id="chore-merge-remove" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{t("mergePickNone")}</SelectItem>
+                {others.map((other) => (
+                  <SelectItem key={other.id} value={String(other.id)}>
+                    {other.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Alert>
+            <AlertDescription>{t("mergeHint")}</AlertDescription>
+          </Alert>
+          {others.length === 0 && <p className="text-sm text-muted-foreground">{t("mergeNoOthers")}</p>}
+          {merge.error !== null && merge.error !== undefined && (
+            <p className="text-sm text-destructive" role="alert">
+              {merge.error instanceof Error && merge.error.message.length > 0 ? merge.error.message : tCommon("error")}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={merge.isPending}>
+              {tCommon("cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={submit}
+              disabled={merge.isPending || removeId === "none" || others.length === 0}
+            >
+              {t("mergeConfirm")}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
