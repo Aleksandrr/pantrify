@@ -24,9 +24,30 @@ export function updateUser(
     first_name?: string | null;
     last_name?: string | null;
     password?: string;
+    picture_file_name?: string | null;
   },
 ): Promise<undefined> {
   return grocyRequest(["users", userId], z.undefined(), { method: "PUT", body: input });
+}
+
+/**
+ * Change the current user's avatar (verified live, iteration #10):
+ * PUT /users/{id} OVERWRITES username/first_name/last_name/picture_file_name
+ * unconditionally (UsersService::EditUser updates all four columns) and there
+ * is no GET /users/{userId} route — so the current values are re-sent from
+ * GET /user. Grocy's own userform does the same. The file itself is uploaded
+ * separately (files.ts, group "userpictures") by the caller.
+ */
+export function updateUserPicture(
+  user: z.infer<typeof userSchema>,
+  pictureFileName: string | null,
+): Promise<undefined> {
+  return updateUser(user.id, {
+    username: user.username,
+    first_name: user.first_name,
+    last_name: user.last_name,
+    picture_file_name: pictureFileName,
+  });
 }
 
 export function deleteUser(userId: number): Promise<undefined> {

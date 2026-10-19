@@ -11,6 +11,7 @@ import {
   Link2,
   ListTodo,
   Package,
+  Plus,
   Utensils,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -30,10 +31,9 @@ import {
 } from "./calendar-logic";
 import { getCalendarIcal, getCalendarSharingLink } from "@/lib/grocy/endpoints/files";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { useStock } from "@/modules/stock/use-stock";
-import { useTasks, useChoresCurrent, useChoreObjects, useBatteriesCurrent } from "@/modules/household/use-household";
+import { useStock, useProducts } from "@/modules/stock/use-stock";
+import { useSaveTask, useTasks, useChoresCurrent, useChoreObjects, useBatteriesCurrent } from "@/modules/household/use-household";
 import { useMealPlanEntries, useMealPlanSections, useRecipes } from "@/modules/recipes/use-recipes";
-import { useProducts } from "@/modules/stock/use-stock";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -41,7 +41,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-/** Calendar tab (plans/008): month aggregation of the five Grocy event sources. */
+/** Calendar view (plans/008 + iteration #10): standalone month aggregation of
+ *  the five Grocy event sources. Clicking a day opens the day card — schedule
+ *  plus quick task creation for that date. */
 
 type SourceIcon = typeof Package;
 
@@ -102,7 +104,10 @@ function EventPill({
   return (
     <button
       type="button"
-      onClick={() => onOpen(event.target)}
+      onClick={(event_) => {
+        event_.stopPropagation();
+        onOpen(event.target);
+      }}
       className={cn(
         "flex w-full items-center gap-1 rounded-md px-1.5 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         tall ? "h-8" : "h-6",
@@ -118,7 +123,109 @@ function EventPill({
   );
 }
 
-export function CalendarTab({ onOpenEvent }: { onOpenEvent: (target: CalendarEventTarget) => void }) {
+/** Day card: the day's schedule plus a quick "create task for this day". */
+function DayCard({
+  day,
+  events,
+  onOpenEvent,
+  onClose,
+}: {
+  day: string;
+  events: readonly CalendarEvent[];
+  onOpenEvent: (target: CalendarEventTarget) => void;
+  onClose: () => void;
+}) {
+  const t = useTranslations("calendar");
+  const tCommon = useTranslations("common");
+  const locale = useLocale();
+  const saveTask = useSaveTask();
+  const [taskName, setTaskName] = useState("");
+
+  const submit = (): void => {
+    const name = taskName.trim();
+    if (name.length === 0) return;
+    setTaskName("");
+    saveTask.mutate(
+      {
+        id: null,
+        name,
+        description: "",
+        dueDate: day,
+        categoryId: "none",
+        assignedToUserId: "none",
+        userfieldValues: null,
+      },
+      {
+        onError: () => setTaskName(name),
+      },
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CalendarDays className="size-5 text-primary" aria-hidden />
+            {localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-1">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("daySchedule")}</p>
+          {events.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+              {t("dayEmpty")}
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {events.map((event) => (
+                <li key={event.id} className="rounded-lg transition-colors hover:bg-muted/50">
+                  <EventPill event={event} onOpen={(target) => { onClose(); onOpenEvent(target); }} tall />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {t("dayNewTask")}
+          </p>
+          <form
+            className="flex gap-2"
+            onSubmit={(event_) => {
+              event_.preventDefault();
+              submit();
+            }}
+          >
+            <Input
+              value={taskName}
+              onChange={(event_) => setTaskName(event_.target.value)}
+              placeholder={t("dayTaskPlaceholder")}
+              aria-label={t("dayTaskPlaceholder")}
+              maxLength={255}
+              disabled={saveTask.isPending}
+            />
+            <Button type="submit" size="sm" disabled={saveTask.isPending || taskName.trim().length === 0}>
+              <Plus className="size-4" aria-hidden />
+              {t("dayCreate")}
+            </Button>
+          </form>
+          <p className="text-xs text-muted-foreground">{t("dayCreateHint")}</p>
+        </div>
+
+        <DialogFooter className="sm:justify-start">
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            {tCommon("close")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEventTarget) => void }) {
   const t = useTranslations("calendar");
   const tCommon = useTranslations("common");
   const locale = useLocale();
@@ -339,7 +446,7 @@ export function CalendarTab({ onOpenEvent }: { onOpenEvent: (target: CalendarEve
         </div>
       ) : (
         <>
-          {/* Desktop: month grid (Monday-first). */}
+          {/* Desktop: month grid (Monday-first); a day opens the day card. */}
           <div className="hidden md:block" role="grid" aria-label={monthTitle}>
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-xs font-medium text-muted-foreground">
               {weekdays.map((label) => (
@@ -352,34 +459,36 @@ export function CalendarTab({ onOpenEvent }: { onOpenEvent: (target: CalendarEve
               {weeks.flat().map((day) => {
                 const inMonth = isSameMonth(day, monthDate.getFullYear(), monthDate.getMonth());
                 const dayEvents = byDay.get(day) ?? [];
-                const hidden = dayEvents.length - MAX_PILLS;
                 const isToday = day === todayIso;
+                const dayLabel = localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
                 return (
                   <div
                     key={day}
                     role="gridcell"
-                    aria-label={localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
-                    className={cn("flex min-h-28 flex-col gap-0.5 bg-background p-1.5 xl:min-h-32", !inMonth && "bg-muted/30")}
+                    aria-label={dayLabel}
+                    onClick={() => setDayDialog(day)}
+                    className={cn(
+                      "flex min-h-28 cursor-pointer flex-col gap-0.5 bg-background p-1.5 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 xl:min-h-32",
+                      !inMonth && "bg-muted/30",
+                    )}
                   >
                     <div className="flex items-center justify-between">
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => setDayDialog(day)}
                         className={cn(
-                          "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                          "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                           isToday && "bg-primary text-primary-foreground",
-                          !isToday && (inMonth ? "text-foreground" : "text-muted-foreground/60"),
+                          !isToday && (inMonth ? "text-foreground hover:bg-muted" : "text-muted-foreground/60 hover:bg-muted/60"),
                         )}
+                        aria-label={t("openDayCard", { day: dayLabel })}
                       >
                         {Number(day.slice(8, 10))}
-                      </span>
+                      </button>
                       {dayEvents.length > MAX_PILLS && (
-                        <button
-                          type="button"
-                          onClick={() => setDayDialog(day)}
-                          className="rounded px-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-                          aria-label={t("moreEventsAria", { count: hidden })}
-                        >
-                          +{hidden}
-                        </button>
+                        <span className="rounded px-1 text-[11px] font-medium text-muted-foreground">
+                          +{dayEvents.length - MAX_PILLS}
+                        </span>
                       )}
                     </div>
                     {dayEvents.slice(0, MAX_PILLS).map((event) => (
@@ -391,51 +500,62 @@ export function CalendarTab({ onOpenEvent }: { onOpenEvent: (target: CalendarEve
             </div>
           </div>
 
-          {/* Mobile: agenda list for the month. */}
-          <div className="space-y-3 md:hidden">
-            {monthEvents.length === 0 ? (
-              <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
-                <p className="text-sm font-medium">{t("emptyMonth")}</p>
-              </div>
-            ) : (
-              monthEvents.map((event) => {
-                const day = localDayDate(event.day);
-                const isToday = event.day === todayIso;
+          {/* Mobile: compact month grid; a day opens the day card. */}
+          <div className="md:hidden" role="grid" aria-label={monthTitle}>
+            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-[11px] font-medium text-muted-foreground">
+              {weekdays.map((label) => (
+                <p key={label} className="bg-muted/50 py-1.5 capitalize">
+                  {label.slice(0, 2)}
+                </p>
+              ))}
+            </div>
+            <div className="mt-px grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-t-0 bg-border">
+              {weeks.flat().map((day) => {
+                const inMonth = isSameMonth(day, monthDate.getFullYear(), monthDate.getMonth());
+                const dayEvents = byDay.get(day) ?? [];
+                const isToday = day === todayIso;
+                const dayLabel = localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+                const dots = dayEvents.slice(0, 3).map((event) => SOURCE_DOT[event.source]);
                 return (
-                  <div key={event.id} className="flex items-start gap-3 rounded-xl border bg-card p-3">
-                    <div className={cn("w-14 shrink-0 text-center", isToday && "text-primary")}>
-                      <p className="text-xs capitalize text-muted-foreground">{day.toLocaleDateString(locale, { weekday: "short" })}</p>
-                      <p className="text-lg font-semibold leading-none tabular-nums">{day.getDate()}</p>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <EventPill event={event} onOpen={openEvent} tall />
-                    </div>
-                  </div>
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => setDayDialog(day)}
+                    aria-label={t("openDayCard", { day: dayLabel })}
+                    className={cn(
+                      "flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 bg-background py-1.5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted/60",
+                      !inMonth && "bg-muted/30",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                        isToday && "bg-primary text-primary-foreground",
+                        !isToday && (inMonth ? "text-foreground" : "text-muted-foreground/60"),
+                      )}
+                    >
+                      {Number(day.slice(8, 10))}
+                    </span>
+                    <span className="flex h-1.5 items-center gap-0.5" aria-hidden>
+                      {dots.map((dot, index) => (
+                        <span key={index} className={cn("size-1.5 rounded-full", dot)} />
+                      ))}
+                    </span>
+                  </button>
                 );
-              })
-            )}
+              })}
+            </div>
           </div>
         </>
       )}
 
       {dayDialog !== null && (
-        <Dialog open onOpenChange={(open) => (!open ? setDayDialog(null) : undefined)}>
-          <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <CalendarDays className="size-5 text-primary" aria-hidden />
-                {localDayDate(dayDialog).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
-              </DialogTitle>
-            </DialogHeader>
-            <ul className="space-y-1">
-              {(byDay.get(dayDialog) ?? []).map((event) => (
-                <li key={event.id}>
-                  <EventPill event={event} onOpen={openEvent} tall />
-                </li>
-              ))}
-            </ul>
-          </DialogContent>
-        </Dialog>
+        <DayCard
+          day={dayDialog}
+          events={byDay.get(dayDialog) ?? []}
+          onOpenEvent={openEvent}
+          onClose={() => setDayDialog(null)}
+        />
       )}
 
       {shareUrl !== null && (

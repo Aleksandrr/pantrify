@@ -200,3 +200,12 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 - BFF нормализует ошибки Grocy/сети в JSON `{ error: { code, message } }` без стека и внутренностей (A10).
 - Клиент API различает: сеть недоступна (offline-подсказка), 401 (проблема ключа → экран подключения), 422/400 (ошибка валидации → форма), 5xx (общая).
 - Error boundary на уровне вьюх; скелетоны при загрузке; пустые состояния — одна ясная строка (RULES.md 6.5).
+
+## Оболочка 2.0: профиль, календарь, свои активы (0.10.0)
+
+- **Модуль user** (`src/modules/user/`): `useCurrentUser` (GET /user, демо-массив нормализуется, включение по connection), `UserAvatar` (BFF-картинка userpictures → инициалы → Person-заглушка; onError-фолбэк), `UserMenuButton` (Radix dropdown: тема-радио через next-themes + «Настройки»; SSR-safe mounted через useSyncExternalStore), `useSaveAvatar` (строка → файл → уборка старого; №35а).
+- **Роутер**: view `calendar`/`assets`; параметр `entity` (слаг userentity); `tab` расширен вкладками бытового блока (chores/tasks/batteries/equipment). HouseholdView ремоунтится ключом при смене deep-link (фокус-состояния не протухают).
+- **Календарь** — самостоятельный экран (`modules/calendar`): клик по дню (десктоп-ячейка/число, мобайл-компакт-сетка) → карточка дня (DayCard: расписание + быстрое создание задачи с due_date дня через useSaveTask). Мобайл перешёл с агенды на компакт-сетку с точками.
+- **Модуль assets** (`src/modules/assets/`): asset-view (список + поиск + чипы полей + «⋯»-меню раздела), страница записи с богатыми значениями (AssetValue: ссылки/чеклисты/файлы/картинки), диалоги раздела/поля/записи (переехали из master-data), asset-icons (маппинг Font Awesome → lucide, 44 имени + generic). Таб «Своё» в справочниках упразднён.
+- **Навигация**: сайдбар (юзер-блок сверху, календарь, группа «Своё» с userentities по show_in_sidebar_menu, логотип внизу), мобайл — «Ещё» bottom sheet (Dialog с bottom-позиционированием). Настройки — только из меню аккаунта. dropdown-menu ui-компонент (Radix) добавлен.
+- **BFF/контракт**: `updateUserPicture` (полный набор полей из GET /user — EditUser затирает всё, №35а), PictureGroup += userpictures, grocyAvatarUrl. Сид 0.10.0 ставит иконку fa-box сущности «Домашний инвентарь».

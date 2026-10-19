@@ -12,8 +12,10 @@ function toBase64(value: string): string {
   return btoa(binary);
 }
 
+export type GrocyPictureGroup = "productpictures" | "recipepictures" | "userpictures";
+
 export function grocyPictureUrl(
-  group: "productpictures" | "recipepictures",
+  group: GrocyPictureGroup,
   fileName: string,
   bestFitWidth?: number,
 ): string {
@@ -29,4 +31,9 @@ export function grocyPictureUrl(
  */
 export function grocyFileUrl(group: string, fileName: string): string {
   return `/api/grocy/files/${group}/${toBase64(fileName)}`;
+}
+
+/** Avatar URL (userpictures group) — server-side downscale via best_fit_width. */
+export function grocyAvatarUrl(fileName: string, bestFitWidth = 128): string {
+  return grocyPictureUrl("userpictures", fileName, bestFitWidth);
 }

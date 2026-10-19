@@ -410,7 +410,9 @@ async function main() {
   console.log(`Поля товаров: заполнено ${filledFields}`);
 
   // ---- Своя сущность «Домашний инвентарь» с записями ----
-  let entityId = (await api("objects/userentities")).find((row) => row.caption === "Домашний инвентарь")?.id;
+  const entitiesList = await api("objects/userentities");
+  const existingEntity = entitiesList.find((row) => row.caption === "Домашний инвентарь");
+  let entityId = existingEntity?.id;
   if (entityId === undefined) {
     entityId = createdId(
       await api("objects/userentities", "POST", {
@@ -418,8 +420,13 @@ async function main() {
         caption: "Домашний инвентарь",
         description: "Техника и вещи на учёте: где лежат и в каком состоянии",
         show_in_sidebar_menu: 1,
+        icon_css_class: "fa-solid fa-box",
       }),
     );
+  } else if (!existingEntity.icon_css_class) {
+    // 0.10.0: иконка сущности в сайдбаре (маппинг fa-* → lucide).
+    await api(`objects/userentities/${entityId}`, "PUT", { icon_css_class: "fa-solid fa-box" });
+    console.log("Сущность «Домашний инвентарь»: добавлена иконка fa-box");
   }
   const entityFields = await api("objects/userfields");
   const hasPlace = entityFields.some((row) => row.entity === "userentity-home-inventory" && row.name === "place");

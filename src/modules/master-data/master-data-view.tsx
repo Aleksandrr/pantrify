@@ -8,7 +8,6 @@ import {
   ProductFormDialog,
   SimpleEntityDialog,
 } from "./master-data-dialogs";
-import { CustomDataTab } from "./custom-data-tab";
 import {
   useDeleteEntity,
   useProductConversions,
@@ -216,7 +215,6 @@ export function MasterDataView() {
           <TabsTrigger value="stores">{t("tabStores")}</TabsTrigger>
           <TabsTrigger value="groups">{t("tabGroups")}</TabsTrigger>
           <TabsTrigger value="units">{t("tabUnits")}</TabsTrigger>
-          <TabsTrigger value="custom">{t("tabCustom")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="products" className="space-y-3">
@@ -361,10 +359,7 @@ export function MasterDataView() {
           </MasterListShell>
         </TabsContent>
 
-        <TabsContent value="custom">
-          <CustomDataTab />
-        </TabsContent>
-      </Tabs>
+    </Tabs>
 
       {productDialog !== undefined && (
         <ProductFormDialog

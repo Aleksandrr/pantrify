@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Languages, Link2, MoonStar } from "lucide-react";
+import { Camera, CheckCircle2, Languages, Link2, MoonStar, UserRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { useRef } from "react";
 import { getSystemInfo } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { accentSwatches, accents, type Accent } from "@/lib/accent";
@@ -13,7 +14,10 @@ import { useLocaleSwitch } from "@/i18n/use-locale-switch";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
 import { PendingOperations } from "@/modules/offline/pending-operations";
 import { ConnectionSection } from "./connection-section";
+import { UserAvatar } from "@/modules/user/user-avatar";
+import { avatarFileName, useCurrentUser, useSaveAvatar, userDisplayName } from "@/modules/user/use-current-user";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const accentLabelKeys = {
@@ -73,6 +77,74 @@ function AccentPicker() {
   );
 }
 
+/** Profile card (iteration #10): avatar upload/remove — Grocy's userpictures
+ *  group behind PUT /users; row update first, file bytes after. */
+function ProfileSection() {
+  const t = useTranslations("settings");
+  const { data: user } = useCurrentUser();
+  const saveAvatar = useSaveAvatar();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  if (user === null || user === undefined) return null;
+
+  const onPickFile = (file: File | undefined): void => {
+    if (file === undefined) return;
+    saveAvatar.mutate({
+      user,
+      change: { mode: "replace", file, fileName: avatarFileName(file), oldFileName: user.picture_file_name },
+    });
+  };
+
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4 lg:col-span-2">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <UserRound className="size-4 text-muted-foreground" aria-hidden />
+        {t("profile")}
+      </h2>
+      <div className="flex flex-wrap items-center gap-4">
+        <UserAvatar user={user} size="lg" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{userDisplayName(user)}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {user.first_name !== null && user.last_name !== null
+              ? `${user.first_name} ${user.last_name}`
+              : user.username}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            aria-label={t("avatarFileInput")}
+            onChange={(event) => {
+              onPickFile(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+          <Button size="sm" variant="outline" disabled={saveAvatar.isPending} onClick={() => fileInput.current?.click()}>
+            <Camera className="size-4" aria-hidden />
+            {user.picture_file_name !== null ? t("avatarReplace") : t("avatarUpload")}
+          </Button>
+          {user.picture_file_name !== null && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              disabled={saveAvatar.isPending}
+              onClick={() => saveAvatar.mutate({ user, change: { mode: "remove", oldFileName: user.picture_file_name } })}
+            >
+              {t("avatarRemove")}
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("profileHint")}</p>
+    </section>
+  );
+}
+
 export function SettingsView() {
   const t = useTranslations("settings");
   const { theme, setTheme } = useTheme();
@@ -90,6 +162,8 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-4xl">
       <div className="grid gap-4 lg:grid-cols-2">
+        <ProfileSection />
+
         <section className="space-y-3 rounded-xl border bg-card p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <MoonStar className="size-4 text-muted-foreground" aria-hidden />

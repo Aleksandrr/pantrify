@@ -37,11 +37,17 @@ export function DeleteConfirmDialog({
   onConfirm,
   onClose,
   busy,
+  title,
+  hint,
 }: {
   name: string;
   onConfirm: () => void;
   onClose: () => void;
   busy: boolean;
+  /** Optional override for the dialog title (entity deletion is heavier). */
+  title?: string | undefined;
+  /** Optional extra warning line shown under the generic one. */
+  hint?: string | undefined;
 }) {
   const t = useTranslations("masterData");
   const tCommon = useTranslations("common");
@@ -51,10 +57,11 @@ export function DeleteConfirmDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="size-5 text-destructive" aria-hidden />
-            {t("deleteConfirm", { name })}
+            {title ?? t("deleteConfirm", { name })}
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">{t("deleteWarning")}</p>
+        {hint !== undefined && <p className="text-sm text-muted-foreground">{hint}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             {tCommon("cancel")}

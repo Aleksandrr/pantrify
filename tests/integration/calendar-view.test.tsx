@@ -6,7 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
-import { CalendarTab } from "@/modules/calendar/calendar-view";
+import { CalendarView } from "@/modules/calendar/calendar-view";
 import type { CalendarEventTarget } from "@/modules/calendar/calendar-logic";
 import { server } from "../msw-server";
 import { stockFixture } from "../msw-server";
@@ -185,13 +185,13 @@ function renderCalendar(onOpenEvent: (target: CalendarEventTarget) => void = () 
   render(
     <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
       <QueryClientProvider client={queryClient}>
-        <CalendarTab onOpenEvent={onOpenEvent} />
+        <CalendarView onOpenEvent={onOpenEvent} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 }
 
-describe("CalendarTab (integration, MSW)", () => {
+describe("CalendarView (integration, MSW)", () => {
   it("renders the month grid with events from all five sources and chip counts", async () => {
     registerCalendarHandlers();
     renderCalendar();
@@ -247,5 +247,48 @@ describe("CalendarTab (integration, MSW)", () => {
     expect(input).toHaveValue("https://demo.example/api/calendar/ical?secret=abc");
     await userEvent.click(screen.getByRole("button", { name: "Скопировать" }));
     await screen.findByText("Скопировано");
+  });
+
+  it("opens the day card on a day click and shows its schedule", async () => {
+    registerCalendarHandlers();
+    const onOpenEvent = vi.fn();
+    renderCalendar(onOpenEvent);
+
+    await screen.findAllByRole("button", { name: "Склад: Cookies" });
+    // The task is due today — click today's day-number button in the desktop grid.
+    const today = new Date();
+    const dayLabel = `Открыть день: ${today.toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}`;
+    await userEvent.click(screen.getAllByRole("button", { name: dayLabel })[0]!);
+
+    expect(await screen.findByText("Расписание")).toBeInTheDocument();
+    expect(screen.getByText("Задача на этот день")).toBeInTheDocument();
+    // The schedule lists the due task; opening it navigates to the entity.
+    await userEvent.click(screen.getByRole("button", { name: "Задачи: Купить фильтр для воды" }));
+    expect(onOpenEvent).toHaveBeenCalledWith({ kind: "task" });
+  });
+
+  it("creates a task for the clicked day through POST /objects/tasks", async () => {
+    registerCalendarHandlers();
+    let captured: unknown = null;
+    server.use(
+      http.post(`${ORIGIN}/api/grocy/objects/tasks`, async ({ request }) => {
+        captured = await request.json();
+        return HttpResponse.json({ created_object_id: "41" });
+      }),
+    );
+    renderCalendar();
+
+    await screen.findAllByRole("button", { name: "Склад: Cookies" });
+    const today = new Date();
+    const dayLabel = `Открыть день: ${today.toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}`;
+    await userEvent.click(screen.getAllByRole("button", { name: dayLabel })[0]!);
+
+    const input = await screen.findByRole("textbox", { name: "Что нужно сделать?" });
+    await userEvent.type(input, "Полить цветы");
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(captured).not.toBeNull());
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    expect(captured).toMatchObject({ name: "Полить цветы", due_date: iso, category_id: null });
   });
 });

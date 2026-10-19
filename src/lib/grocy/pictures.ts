@@ -13,7 +13,7 @@ import { deleteFile, putFile } from "./endpoints/files";
  *  3. replacing/deleting a picture deletes the old file afterwards.
  */
 
-export type PictureGroup = "productpictures" | "recipepictures";
+export type PictureGroup = "productpictures" | "recipepictures" | "userpictures";
 
 export type PictureChange =
   | { mode: "keep" }
@@ -61,4 +61,10 @@ export async function syncPictureFile(group: PictureGroup, change: PictureChange
   if (oldFileName !== null && oldFileName.length > 0 && (change.mode !== "replace" || oldFileName !== change.fileName)) {
     await deleteFile(group, oldFileName).catch(() => undefined);
   }
+}
+
+/** User avatar variant: the group is always "userpictures". Runs AFTER
+ *  updateUserPicture succeeded (Grocy's order: row first, file after). */
+export async function syncUserPictureFile(change: PictureChange): Promise<void> {
+  return syncPictureFile("userpictures", change);
 }

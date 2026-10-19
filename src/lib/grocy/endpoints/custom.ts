@@ -88,13 +88,18 @@ export interface UserentityInput {
   name: string;
   caption: string;
   description: string;
+  /** Show this entity as its own sidebar item (Grocy mirrors this in its nav). */
+  showInSidebar: boolean;
+  /** Font Awesome CSS class as stored by Grocy ("fa-solid fa-smile"); mapped to a lucide icon client-side. */
+  iconCssClass: string | null;
 }
 
 export async function saveUserentity(input: UserentityInput): Promise<void> {
   const body: Record<string, unknown> = {
     name: input.name,
     caption: input.caption,
-    show_in_sidebar_menu: 1,
+    show_in_sidebar_menu: input.showInSidebar ? 1 : 0,
+    icon_css_class: input.iconCssClass !== null && input.iconCssClass.trim().length > 0 ? input.iconCssClass.trim() : null,
   };
   if (input.description.trim().length > 0) body.description = input.description;
   if (input.id === null) {

@@ -1,16 +1,34 @@
 "use client";
 
-import { BookOpen, ChefHat, History, House, Package, PanelLeftClose, PanelLeftOpen, ScanBarcode, Settings2, ShoppingBasket } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  ChefHat,
+  History,
+  House,
+  Menu,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  ScanBarcode,
+  ShoppingBasket,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Suspense, lazy, useSyncExternalStore } from "react";
+import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
 import { useViewRouter, type View } from "./view-router";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SwRegister } from "@/components/pwa/sw-register";
 import { BrandMark } from "@/components/illustrations/illustrations";
 import { QueueSyncController } from "@/modules/offline/queue-sync-controller";
 import { useOfflineQueue } from "@/modules/offline/use-offline-queue";
+import { UserMenuButton } from "@/modules/user/user-menu";
+import { useUserentities } from "@/modules/master-data/use-custom-data";
+import { UserentityDialog } from "@/modules/assets/asset-dialogs";
+import { AssetIcon } from "@/modules/assets/asset-icon";
+import type { Userentity } from "@/lib/grocy/schemas/custom";
 
 const StockOverview = lazy(() =>
   import("@/modules/stock/stock-overview").then((m) => ({ default: m.StockOverview })),
@@ -30,6 +48,12 @@ const RecipeDetail = lazy(() =>
 const HouseholdView = lazy(() =>
   import("@/modules/household/household-view").then((m) => ({ default: m.HouseholdView })),
 );
+const CalendarView = lazy(() =>
+  import("@/modules/calendar/calendar-view").then((m) => ({ default: m.CalendarView })),
+);
+const AssetView = lazy(() =>
+  import("@/modules/assets/asset-view").then((m) => ({ default: m.AssetView })),
+);
 const TransactionsView = lazy(() =>
   import("@/modules/stock/transactions-view").then((m) => ({ default: m.TransactionsView })),
 );
@@ -48,29 +72,31 @@ interface NavItem {
   icon: typeof Package;
 }
 
+/** Desktop sidebar (iteration #10): calendar is its own view; settings moved
+ *  to the account menu (top-left avatar); custom assets (userentities with
+ *  show_in_sidebar_menu) get their own group — Grocy's own sidebar pattern. */
 const NAV_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
   { view: "shopping", icon: ShoppingBasket },
   { view: "recipes", icon: ChefHat },
   { view: "household", icon: House },
+  { view: "calendar", icon: CalendarDays },
   { view: "history", icon: History },
   { view: "master", icon: BookOpen },
-  { view: "settings", icon: Settings2 },
 ];
 
-/** Bottom-bar tabs (mobile): settings moves to the header gear (Instagram pattern). */
+/** Mobile bottom bar: 5 core views + center scanner + «Ещё» overflow sheet. */
 const TAB_ITEMS: NavItem[] = [
   { view: "stock", icon: Package },
   { view: "shopping", icon: ShoppingBasket },
   { view: "recipes", icon: ChefHat },
   { view: "household", icon: House },
-  { view: "history", icon: History },
-  { view: "master", icon: BookOpen },
+  { view: "calendar", icon: CalendarDays },
 ];
 
 function navKey(
   view: View,
-): "stock" | "shopping" | "recipes" | "household" | "transactions" | "master" | "scanner" | "settings" {
+): "stock" | "shopping" | "recipes" | "household" | "calendar" | "assets" | "transactions" | "master" | "scanner" | "settings" {
   switch (view) {
     case "history":
       return "transactions";
@@ -131,14 +157,21 @@ function SidebarNav({
   current,
   rail,
   onNavigate,
+  entities,
+  onNewEntity,
+  currentEntityName,
 }: {
   current: View;
   rail: boolean;
-  onNavigate: (view: View) => void;
+  onNavigate: (view: View, entityName?: string) => void;
+  entities: Userentity[];
+  onNewEntity: () => void;
+  currentEntityName: string | null;
 }) {
   const t = useTranslations("nav");
+  const sidebarEntities = entities.filter((entity) => entity.show_in_sidebar_menu === true);
   return (
-    <nav aria-label={t("stock")} className="flex flex-1 flex-col gap-1 px-3 py-4">
+    <nav aria-label={t("stock")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.map(({ view, icon: Icon }) => (
           <button
             key={view}
@@ -169,6 +202,54 @@ function SidebarNav({
             {!rail && t(navKey(view))}
           </button>
         ))}
+
+        {sidebarEntities.length > 0 && (
+          <>
+            <div className={cn("mt-3 flex items-center justify-between gap-2", rail ? "justify-center px-0" : "px-3")}>
+              <p className={cn("text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70", rail && "sr-only")}>
+                {t("assets")}
+              </p>
+              {!rail && (
+                <button
+                  type="button"
+                  onClick={onNewEntity}
+                  aria-label={t("newEntity")}
+                  className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+            {sidebarEntities.map((entity) => {
+              const active = current === "assets" && currentEntityName === entity.name;
+              return (
+                <button
+                  key={entity.id}
+                  type="button"
+                  onClick={() => onNavigate("assets", entity.name)}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={entity.caption}
+                  title={undefined}
+                  className={cn(
+                    "group relative flex items-center rounded-lg text-sm font-medium transition-colors",
+                    rail ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2.5",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    active
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                  )}
+                >
+                  {active && !rail && (
+                    <span className="absolute inset-y-1.5 left-0 w-1 rounded-full bg-primary" aria-hidden />
+                  )}
+                  <AssetIcon cssClass={entity.icon_css_class} className={cn("size-4.5", active && "text-primary")} />
+                  {!rail && <span className="truncate">{entity.caption}</span>}
+                </button>
+              );
+            })}
+          </>
+        )}
+
         <button
           type="button"
           onClick={() => onNavigate("scanner")}
@@ -190,8 +271,17 @@ function SidebarNav({
   );
 }
 
-function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: View) => void }) {
+function BottomNav({
+  current,
+  onNavigate,
+  onOpenMore,
+}: {
+  current: View;
+  onNavigate: (view: View) => void;
+  onOpenMore: () => void;
+}) {
   const t = useTranslations("nav");
+  const moreActive = current === "history" || current === "master" || current === "assets" || current === "settings";
   return (
     <nav
       aria-label={t("stock")}
@@ -221,6 +311,20 @@ function BottomNav({ current, onNavigate }: { current: View; onNavigate: (view: 
         {TAB_ITEMS.slice(2).map(({ view, icon: Icon }) => (
           <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
         ))}
+        <button
+          type="button"
+          onClick={onOpenMore}
+          aria-current={moreActive ? "page" : undefined}
+          aria-label={t("more")}
+          className={cn(
+            "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            moreActive ? "text-primary" : "text-muted-foreground",
+          )}
+        >
+          <Menu className="size-5" aria-hidden />
+          <span className="w-full truncate text-center">{t("more")}</span>
+        </button>
       </div>
     </nav>
   );
@@ -256,6 +360,101 @@ function BottomTab({
   );
 }
 
+/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): journal, master
+ *  data, custom assets and creating a new asset type. */
+function MoreSheet({
+  open,
+  onClose,
+  current,
+  entities,
+  onNavigate,
+  onNewEntity,
+}: {
+  open: boolean;
+  onClose: () => void;
+  current: View;
+  entities: Userentity[];
+  onNavigate: (view: View, entityName?: string) => void;
+  onNewEntity: () => void;
+}) {
+  const t = useTranslations("nav");
+  const sidebarEntities = entities.filter((entity) => entity.show_in_sidebar_menu === true);
+  const go = (view: View, entityName?: string): void => {
+    onClose();
+    onNavigate(view, entityName);
+  };
+  return (
+    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-auto bottom-0 left-1/2 translate-x-[-50%] translate-y-0 rounded-b-none rounded-t-2xl border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] duration-200 sm:max-w-md"
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted" aria-hidden />
+        <ul className="space-y-0.5">
+          {[
+            { view: "history" as View, label: t("transactions"), icon: History },
+            { view: "master" as View, label: t("master"), icon: BookOpen },
+          ].map(({ view, label, icon: Icon }) => (
+            <li key={view}>
+              <button
+                type="button"
+                onClick={() => go(view)}
+                aria-current={current === view ? "page" : undefined}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4.5" aria-hidden />
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+          {t("assets")}
+        </p>
+        <ul className="mt-1 space-y-0.5">
+          {sidebarEntities.map((entity) => {
+            const active = current === "assets";
+            return (
+              <li key={entity.id}>
+                <button
+                  type="button"
+                  onClick={() => go("assets", entity.name)}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  )}
+                >
+                  <AssetIcon cssClass={entity.icon_css_class} className="size-4.5" />
+                  <span className="truncate">{entity.caption}</span>
+                </button>
+              </li>
+            );
+          })}
+          <li>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onNewEntity();
+              }}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="flex size-4.5 items-center justify-center rounded-full border border-dashed border-primary/60">
+                <Plus className="size-3" aria-hidden />
+              </span>
+              {t("newEntity")}
+            </button>
+          </li>
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ViewFallback() {
   const t = useTranslations("common");
   return (
@@ -274,13 +473,25 @@ function AppShellInner() {
   const tTransactions = useTranslations("transactions");
   const tRecipes = useTranslations("recipes");
   const tHousehold = useTranslations("household");
+  const tCalendar = useTranslations("calendar");
   const tMaster = useTranslations("masterData");
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
-  const { view, productId, tab, navigate } = useViewRouter();
+  const tNav = useTranslations("nav");
+  const { view, productId, tab, entity, navigate } = useViewRouter();
 
   // Collapsible sidebar (desktop): 256px <-> 56px icon rail (docs/project/design.md §4).
   const [rail, toggleSidebar] = useSidebarRail();
+
+  // Custom assets (userentities) power the sidebar group and the «Ещё» sheet.
+  const { data: userentities } = useUserentities();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [newEntityDialog, setNewEntityDialog] = useState(false);
+
+  const activeEntity = useMemo(
+    () => (userentities ?? []).find((item) => item.name === entity) ?? null,
+    [userentities, entity],
+  );
 
   const title =
     view === "stock"
@@ -293,13 +504,21 @@ function AppShellInner() {
             ? tRecipes("title")
             : view === "household"
               ? tHousehold("title")
-              : view === "history"
-                ? tTransactions("title")
-                : view === "master"
-                  ? tMaster("title")
-                  : view === "scanner"
-                    ? tScanner("title")
-                    : tSettings("title");
+              : view === "calendar"
+                ? tCalendar("title")
+                : view === "assets"
+                  ? (activeEntity?.caption ?? tNav("assets"))
+                  : view === "history"
+                    ? tTransactions("title")
+                    : view === "master"
+                      ? tMaster("title")
+                      : view === "scanner"
+                        ? tScanner("title")
+                        : tSettings("title");
+
+  const onOpenAsset = (recordId: number | null): void => {
+    navigate("assets", recordId ?? undefined, undefined, entity ?? undefined);
+  };
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -311,22 +530,31 @@ function AppShellInner() {
           rail ? "w-14" : "w-64",
         )}
       >
-        <div className={cn("flex items-center py-5", rail ? "justify-center px-2" : "gap-2.5 px-5")}>
-          <BrandMark className={cn("shrink-0 rounded-xl text-primary", rail ? "size-9" : "size-9")} />
-          {!rail && (
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-bold">{t("app.name")}</p>
-              <p className="truncate text-xs text-muted-foreground">{t("app.tagline")}</p>
-            </div>
-          )}
+        {/* Account block (top-left, «like normal systems»): avatar + login,
+            dropdown with theme switching and settings. */}
+        <div className={cn("px-3 pt-4", rail ? "flex justify-center" : "px-4")}>
+          <UserMenuButton compact={rail} onNavigateSettings={() => navigate("settings")} />
         </div>
-        <SidebarNav current={view} rail={rail} onNavigate={navigate} />
+
+        <SidebarNav
+          current={view}
+          rail={rail}
+          entities={userentities ?? []}
+          currentEntityName={entity}
+          onNewEntity={() => setNewEntityDialog(true)}
+          onNavigate={(nextView, entityName) => navigate(nextView, undefined, undefined, entityName)}
+        />
+
         <div
           className={cn(
-            "border-t border-sidebar-border py-3",
-            rail ? "flex justify-center px-2" : "flex items-center justify-end px-4",
+            "flex items-center gap-2 border-t border-sidebar-border py-3",
+            rail ? "flex-col justify-center px-2" : "px-4",
           )}
         >
+          <BrandMark className="size-7 shrink-0 rounded-lg text-primary" />
+          {!rail && (
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground">{t("app.name")}</p>
+          )}
           <button
             type="button"
             onClick={toggleSidebar}
@@ -347,17 +575,11 @@ function AppShellInner() {
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
           <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
-            <BrandMark className="size-8 rounded-lg text-primary lg:hidden" />
+            {/* Mobile: the account block lives in the header (top-left). */}
+            <div className="lg:hidden">
+              <UserMenuButton compact onNavigateSettings={() => navigate("settings")} />
+            </div>
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 lg:hidden"
-              onClick={() => navigate("settings")}
-              aria-label={tSettings("title")}
-            >
-              <Settings2 className="size-5" aria-hidden />
-            </Button>
           </div>
         </header>
 
@@ -376,9 +598,44 @@ function AppShellInner() {
             )}
             {view === "household" && (
               <HouseholdView
-                onOpenProduct={(id) => navigate("product", id)}
-                onOpenRecipe={(id) => navigate("recipe", id)}
-                onOpenMealPlan={() => navigate("recipes", undefined, "mealPlan")}
+                key={`${tab ?? "chores"}:${productId ?? "n"}`}
+                initialTab={tab === "tasks" || tab === "batteries" || tab === "equipment" ? tab : "chores"}
+                focusChoreId={tab === "chores" ? productId : null}
+                focusBatteryId={tab === "batteries" ? productId : null}
+              />
+            )}
+            {view === "calendar" && (
+              <CalendarView
+                onOpenEvent={(target) => {
+                  switch (target.kind) {
+                    case "product":
+                      navigate("product", target.productId);
+                      return;
+                    case "recipe":
+                      navigate("recipe", target.recipeId);
+                      return;
+                    case "mealplan":
+                      navigate("recipes", undefined, "mealPlan");
+                      return;
+                    case "task":
+                      navigate("household", undefined, "tasks");
+                      return;
+                    case "chore":
+                      navigate("household", target.choreId, "chores");
+                      return;
+                    case "battery":
+                      navigate("household", target.batteryId, "batteries");
+                      return;
+                  }
+                }}
+              />
+            )}
+            {view === "assets" && (
+              <AssetView
+                entityName={entity}
+                recordId={productId}
+                onOpenRecord={onOpenAsset}
+                onBackToList={() => navigate("stock")}
               />
             )}
             {view === "recipe" &&
@@ -398,8 +655,25 @@ function AppShellInner() {
           </Suspense>
         </main>
 
-        <BottomNav current={view} onNavigate={navigate} />
+        <BottomNav
+          current={view}
+          onNavigate={(nextView) => navigate(nextView)}
+          onOpenMore={() => setMoreOpen(true)}
+        />
       </div>
+
+      <MoreSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        current={view}
+        entities={userentities ?? []}
+        onNavigate={(nextView, entityName) => navigate(nextView, undefined, undefined, entityName)}
+        onNewEntity={() => setNewEntityDialog(true)}
+      />
+
+      {newEntityDialog && (
+        <UserentityDialog entity={null} onClose={() => setNewEntityDialog(false)} />
+      )}
     </div>
   );
 }
