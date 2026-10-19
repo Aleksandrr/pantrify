@@ -420,3 +420,37 @@ Stage Summary:
 - Ключевые артефакты: download/deploy-0.12.0.zip, download/github-0.12.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-12/, docs/plans/012-dashboard-mature-lists.md.
 - SHA256: deploy 08d2bb4d88cf872a5164062317e72cd1884116de9906e469623b89cc69b81a3e; github 8e399a3413f383fec41e54b81b3a5200be330412073708428cb8c98472a5b68d.
 - Превью-сервер (bun run dev, :3000) оставлен работающим по явному требованию человека.
+
+---
+Task ID: 13
+Agent: main (Z.ai)
+Task: Итерация #13 — «Дашборд v2 + сверка с RULES.md»: 12 пунктов обратной связи по 0.12.0
+
+Work Log:
+- Разведка: RULES.md перечитан полностью (673 строки, ворота 2.2/13, Прил. А); live-осмотр шапки склада (поиск top=169 vs селекты 189 — «уехал» из-за отсутствия подписи у поиска), сетки дашборда (дыры: 13sm+3w → неполные ряды), юзерфилдов демо (поля быта — сид итерации #8; «Тест» — мусор от it.7), файлов оборудования (files.ts putFile/deleteFile, b64-имена).
+- Дашборд v2: секции (SECTION_ORDER) с маленькими заголовками; реестр 22 виджетов (13+3 новых: tasksOverdue/afterPurchase/recipesTotal + 3 графика); раскладка секций кратна 4 колонкам (2 на мобайле) — дыр нет: Склад 6sm+w+2w, Покупки 2sm+w, Дом 6sm+w, Рецепты 2sm+w; h-32 у всех карточек; под-подписи (sub); WidgetCard.loading/children; подпись «Показатели хозяйства». Графики: dashboard-logic.ts (weeklyExpenses по ISO-неделям из /stock/log [purchase, не undone, price×amount, фолбэк row_created_timestamp]; dueTimeline из /stock по best_before_date c isToday; stockValueByGroups топ-5) + dashboard-charts.tsx (BarChart/HBarChart CSS-бары, title-тултипы, today=warning) — 0 новых зависимостей. Декомпозиция: dashboard-view(665)+dashboard-settings(244)+dashboard-charts(74)+dashboard-logic(115) — под лимитом 500 кроме view (665, задокументировано). Фикс i18n-артефакта «dashboard.dueChart» (label без параметров → next-intl error fallback) — найден VLM.
+- Чипы-фильтры: components/list/status-chips.tsx (пилюля+счётчик, aria-pressed, активная=primary); склад/дела/задачи/батарейки: StatCard-ряды удалены, статусы теперь чипы с живыми счётчиками; задачи получили статусный фильтр overdue/today (todayIso, matchesFilters); LabeledSelect статусов убраны (чипы их заменяют), sort/категория остались.
+- Шапка склада: у поиска каптион «Поиск» — все контролы на одной линии (проверено: top 93=93); search flex-1, селекты Место/Группа/Сортировка; инлайн-создание: дропдаун «Создать продукт «имя»» → ProductFormDialog(defaultName) → onSaved(productId) → useStockProduct → PurchaseDialog (цепочка проверена вживую: товар 68 создан, пополнен amount=1, появился в стоке; тест-данные убраны).
+- Кнопка сайдбара: в шапке сайдбара справа от лого (expanded: BrandMark+name+PanelLeftClose; rail: PanelLeftOpen по центру); из хедера приложения убрана.
+- Оборудование: EquipmentFormValues.manual ({replace|remove}+oldManualFileName) + UI (file input accept=pdf, «Другой PDF»/«Убрать», имя файла); useSaveEquipment: строка → DELETE старого файла (swallow) → PUT байтов equipmentmanuals; проверено вживую (мультиварка: test-manual.pdf, GET 200 application/pdf; демо возвращено).
+- Справочники: «Локации»→«Места» (en Places), иконка Books убрана, бейджи-счётчики всем вкладкам (TabCount); вкладка «Свои разделы» (userentities CRUD: иконка, бейдж «В меню», UserentityDialog) и «Свои поля» (LabeledSelect сущности: Товары|Дом·Дела/Батарейки/Оборудование/Задачи|userentity-*, список полей с типом+«обязательное», UserfieldDialog); UserfieldDialog переведён с entity:Userentity на entityKey:string (стандартные сущности без объекта-сущности); asset-view: чипы-редакторы полей и пункт «Новое поле» удалены (определения — в Справочниках), диалог fieldDialog убран.
+- Настройки: карточка «Как сохраняются настройки» перенесена Общие→Подключение; строка «Валюта учёта» из GET /system/config (демо: USD).
+- Демо-чистка: userfield «Тест» (id 13) удалён через API + идемпотентная уборка в seed-demo.mjs.
+- Инцидент стенда: demo.grocy.info с вечера 2026-10-19 отдаёт 200+text/html+пусто на /stock/log, /stock/bookings, /stock/transactions (остальное живо) — журнал в UI корректно показывает ошибку+retry; задокументировано (gotchas №38, runbook); интеграционные тесты журнала — MSW, независимы.
+- Тесты: 265/265 (+4 dashboard-logic: недели/дип-фолбэк/окно-14/группы-топ; обновлены: shopping инлайн [без изменений], asset-view [чипов определений больше нет], dashboard [точное имя кнопки], household [findAllByText «Без расписания» — чип+бейдж], stock-overview [чипы вместо «1 позиция»]); tsc 0; eslint 0 ошибок (9 предупреждений RHF+img); прод-сборка CSP nonce+strict-dynamic ✓, BFF ✓; deps 0 vulns; SBOM 704 (0 новых пакетов).
+- Vision QA 13: 15 скриншотов (1920×1080 + 390×844): дашборд до/после/финал, склад до/после, рейл, дела-чипы, справочники (вкладки/разделы/поля со сменой сущности на Задачи), оборудование-инструкция, настройки-подключение, мобайл-дашборд; VLM-вердикты: секции ✓, сетка без дыр ✓, заголовки читаемы ✓, чипы со счётчиками ✓, выравнивание шапки ✓; находка «dashboard.dueChart» исправлена и переснята.
+- Сверка с RULES.md (отчёт в чате): ворота 2.2 зелёные; strict-флаги все ✓ (вкл. exactOptionalPropertyTypes); 0 any/@ts-ignore/TODO; отклонение — 500-строк (10 файлов-долгов; в этой итерации декомпозированы stock-overview и dashboard); дока обновлена в той же итерации: tz.md (роадмап до #13 + §7 состояние), README, design §16, architecture, security (самоаудит 0.13.0), runbook (сид 0.13.0), gotchas №38, plans/013.
+- Релиз 0.13.0+build.32: VERSION, CHANGELOG, архивы deploy/github + SHA256SUMS (sha256sum -c OK), SBOM; коммиты: код 86474db + релиз-доки.
+
+Итерация #13 — Дашборд v2 + сверка с правилами
+Сделано:  Дашборд с секциями/графиками/под-подписями (сетка без дыр, 0 зависимостей); чипы-фильтры со счётчиками вместо мини-дашбордов (задачи получили статусный фильтр); кнопка сайдбара у лого; шапка склада выровнена; инлайн-создание товара со склада (форма→пополнение→таблица); инструкции оборудования PDF; справочники «Места»/счётчики/«Свои разделы»+«Свои поля»; валюта в настройках; демо-чистка; сверка RULES + доки
+Ворота:   unit/integration 265/265 · tsc 0 · eslint 0 ошибок (9 известных предупреждений) · system: живые цепочки (создание товара, PDF, чипы) ✓ · vision: 15 скриншотов VLM ✓ · прод-CSP ✓ · deps: 0 vulns (0 новых пакетов)
+Уровни:   L2 — направление человека (12 пунктов), детали (состав виджетов, устройство графиков, раскладка секций) автономно
+Вопросы:  Ответы в чате: свои поля задач (userfields Grocy, демо-данные it.8, управление в Справочниках→Свои поля), валюта (CURRENCY инстанса из /system/config). Известное отклонение: 10 файлов >500 строк — план декомпозиции в tz.md §7
+Дальше:  Сопровождение; кандидаты: декомпозиция файлов-долгов, вывод price-history/merge/copy в UI, жизненный цикл активов (ждёт решения)
+
+Stage Summary:
+- Релиз 0.13.0+build.32 собран и проверен: дашборд стал главным информационным экраном (графики, секции), списки закрыты чипами-фильтрами, определения своих данных — в Справочниках.
+- Ключевые артефакты: download/deploy-0.13.0.zip, download/github-0.13.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-13/, docs/plans/013-dashboard-v2-rules-audit.md.
+- SHA256: deploy 402c786b6e917abf8aa690514948c97b16edff0aab7534dca628b93cdcf72375; github aa8810c29fd8df712f88260e7e518a2cd0a3229675b2e3c6246cb1546ef0ba31.
+- Превью-сервер (bun run dev, :3000) оставлен работающим по требованию человека.
