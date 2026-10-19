@@ -203,3 +203,31 @@ Stage Summary:
 - Релиз 0.5.0+build.10 собран и проверен; рецепты и план питания полностью работают на demo.grocy.info, приготовление и «недостающее в покупки» проверены вживую против API.
 - Ключевые артефакты: download/deploy-0.5.0.zip, download/github-0.5.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-5/, scripts/vision-qa-5.sh, scripts/system-check-5.sh.
 - SHA256: deploy 1aec79827f396f0b81283c41b1acd59f13c2e9f072363253c4c0f1c0a10b9a9e; github 8c6c6a51e32342d20a59aa9a25064908659914e0ce4aeae650858133ff843438.
+
+---
+Task ID: 7
+Agent: main (Z.ai)
+Task: Итерация #6 «Бытовой блок» (plans/005: chores/tasks/batteries/equipment) — завершение прерванной сессии, ворота, релиз 0.6.0
+
+Work Log:
+- Сессия продолжена после обрыва: прошлый запуск успел сделать схемы/endpoints/офлайн-ops/логику/хуки/диалоги/chores-tab, но вкладки tasks/batteries/equipment, навигация, тесты, доки, сид и релиз отсутствовали — работы возобновлены с того же места.
+- UI: tasks-tab (быстрый ввод Enter с возвратом текста при ошибке, фильтр категорий, чекбокс complete/undo, свёрнутые «Выполненные» со счётчиком), batteries-tab + battery-detail-dialog (журнал циклов с undo, счётчик из GET /batteries/{id}, зарядка с другим временем), equipment-tab (+ диалог с RichText и мануалом через BFF, превью описания с вырезкой HTML), household-ui: TaskDueBadge.
+- Фиксы прерванного кода: chore-detail-dialog — счётчик «20»-заглушка → реальные tracked_count/средний интервал из GET /chores/{id} + doneByLast; «Пропустить» выполняет сразу (было: тихо ставил чекбокс); unused-импорты; exactOptionalPropertyTypes-типы хуков.
+- Контрактные фиксы (живые проверки): (1) userfields отсутствует ключом в /objects/chores|tasks|batteries|equipment, когда полей не определено → .nullish() (иначе весь запрос валился, «Изменить» навсегда disabled — поймано system-гейтом); (2) PUT /files — СЫРЫЕ байты тела (JSON-обёртка не разбирается, спека права), fopen 'xb' → PUT на существующий файл = 400 «Error while creating file» → замена DELETE+PUT; putFile переписан, добавлен grocyRawUpload; (3) source-изучение Grocy v4.7.1 (sparse clone): SQL chores_current — daily считает дату из last_tracked+interval и ВРЕМЯ из SUBSTR(start_date,-8) → date-only старт у прослеживаемого daily-дела даёт next=NULL («без расписания»); track_date_only усекает отметки до 00:00:00; chores_log/battery_charge_cycles — ExposedEntityNoDelete (DELETE /objects → 400) → управление состоянием через undo (вью считают undone=0). Все выводы — gotchas №19–26.
+- Навигация: view-router + app-shell («Дом», House-иконка; мобайл 7 колонок); i18n — вычищены 9 мёртвых ключей, добавлены doneByLast/noProduct; кнопка закрытия диалогов локализована (sr-only «Close» → common.close через useTranslations).
+- Сид 0.6.0: 7 дел (все типы расписаний, состояния подобраны под SQL-вью: просрочено/сегодня/скоро/запланировано/нет), 6 задач + 4 категории, 4 батарейки (просрочена/сегодня/скоро), 3 оборудования с мини-PDF-мануалом (raw-bytes PUT, base64-имя); детерминированные журналы через undo; уборка английских бытовых демо-данных. .env восстановлен после сброса песочницы (3-й инцидент).
+- Тесты 136/136 (было 97): юнит household-logic (34) + интеграция вкладок MSW (5); фикстуры обновлены под boolean-типы boolIntSchema-трансформаций.
+- Ворота: tsc 0; eslint 0 ошибок (6 известных RHF-предупреждений); system-check-6 вживую: execute (next 10-17→10-20), charge (+30 дн), complete (done+timestamp), мануал через BFF 200 application/pdf — клики с retry (гонки invalidation-рефечта); vision QA 6: 10 скриншотов (desktop/диалоги/формы/dark/мобайл 390px) — VLM 10/10 «ЧИСТО», замечание про обрезку крайних подписей таббара разобрано (было и при 6 колонках, truncate — норма); прод-сборка CSP nonce ✓; deps: prod 0 vulns (braces — только dev-цепочка eslint).
+- Релиз 0.6.0+build.14: CHANGELOG, VERSION, архивы deploy (167 файлов)/github + SHA256SUMS, SBOM 704 компонента, design.md v2.2 (§9 + навигация §4; отменённая иконография §8.5 удалена), architecture.md «Бытовой блок (0.6.0)», runbook (сид 0.6.0), plans/005 → done.
+
+Итерация #6 — Бытовой блок
+Сделано:  Модуль «Дом»: Дела (конструктор расписаний 7 типов, отметка сейчас/другое время/пропуск, журнал с undo, tracked_count/средний интервал), Задачи (быстрый ввод, категории, complete/undo, свёрнутые выполненные), Батарейки (зарядка, журнал циклов с undo), Оборудование (RichText, мануал через BFF); офлайн-шов chore.execute/battery.charge/task.complete/task.undo с оптимистичными патчами; мобильный таббар 7 колонок; русские демо-данные всех состояний расписаний
+Ворота:   unit/integration 136/136 · tsc 0 · lint 0 ошибок (6 известных предупреждений) · system: живой golden path (execute/charge/complete + мануал через BFF) ✓ · smoke: / + household + BFF + прод-сборка CSP ✓ · vision: 10 скриншотов VLM «ЧИСТО» (обрезка крайних подписей таббара — прежнее поведение, допустимо) · deps: prod 0 vulns
+Уровни:   L2 (новый модуль) — направление дано человеком («Бытовой блок… полное покрытие api и соответствие современным зрелым ui ux», автономно, без вопросов); контрактные фиксы вживую по устоявшейся практике (userfields-ключ, raw-bytes PUT /files, NoDelete-журналы, SQL-вью daily)
+Вопросы:  1) Итерация #7 — внешние lookup-штрихкоды openfoodfacts (хвост #3) или админ-панель (plans/006)? 2) Загрузка картинок товаров/рецептов из UI (PUT /files теперь честный — можно включать)?
+Дальше:  Итерация #7 по плану; рассмотреть календарь-агрегацию (ical/sharing-link эндпоинты уже покрыты клиентом)
+
+Stage Summary:
+- Релиз 0.6.0+build.14 собран и проверен; бытовой блок Grocy полностью работает из фронтенда: расписания дел, отметки с офлайн-очередью, задачи, зарядки, оборудование с мануалами.
+- Ключевые артефакты: download/deploy-0.6.0.zip, download/github-0.6.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-6/, scripts/system-check-6.sh, scripts/vision-qa-6.sh.
+- SHA256: deploy 6793adbd1b12a21798a5badc133157c6648b46719d8f8f37d9129d5b54ecd78e; github 27692d52833c4641dc3b7b620feb0b0a79ff3045431ef600050abe4220289794.
