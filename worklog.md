@@ -290,3 +290,33 @@ Stage Summary:
 - Релиз 0.8.0+build.20 собран, проверен и закоммичен; бытовой блок Grocy закрыт полностью: календарная агрегация пяти источников с подпиской iCal, свои поля в формах быта, картинки из UI.
 - Ключевые артефакты: download/deploy-0.8.0.zip, download/github-0.8.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-8/, scripts/system-check-8.sh, scripts/vision-qa-8.sh, scripts/vlm-qa-8.mjs.
 - SHA256: deploy 4af2ec29f0391c10668c1cb29f1e66396f552f0eb3185f129cc86624e8af527a; github 32f2cd815eaecd4de16f6c3cebd887db8e8e34c984c1a35b0a76a616828da963.
+
+---
+Task ID: 9
+Agent: main (Z.ai)
+Task: Итерация #9 — «Хвосты бытового блока: назначения, перенос, объединение дел» (plans/009, релиз 0.9.0)
+
+Work Log:
+- Отправная точка: после восстановления записи итерации #8 сверена полнота бытового блока с штатным UI Grocy по свежему sparse-клону master (views/choreform.blade, viewjs/choreform.js/choresoverview.js, ChoresService, GenericEntityApiController): найдены три функции штатного UI вне нашего фронта — назначения (assignment_type/config + пересчёт), перенос (rescheduled_date + rescheduled_next_execution_assigned_to_user_id), merge; printlabel подтверждён webhook-зависимым (железо) — осознанное исключение. plans/005-исключение assignment признано моим сужением рамок против критерия «полное покрытие API» — устранено.
+- Контрактные выводы (gotchas №34): calculate-next-assignments принимает НЕОБЯЗАТЕЛЬНОЕ тело {chore_id} (пустое = все дела; наш клиент шлёт точечно после сейва, как штатный choreform.js; TrackChore пересчитывает сам — после execute не дублируем); generic PUT $row->update($requestBody) мержит неуказанные колонки — перенос шлёт ровно две, форма не затирает rescheduled-колонки; merge — транзакция UPDATE chores_log + DELETE chores, отката нет; ChoreExists не проверяет active; date-only rescheduled в view /choy показывает «…23:59:59».
+- Клиент: calculateNextChoreAssignments(choreId?) — тело {chore_id}.
+- Логика: ASSIGNMENT_TYPES (4 константы ChoresService), parseAssignmentConfig ("1,3"→[1,3], мусор фильтруется), ChoreFormValues + assignmentType/assignmentUserIds, choreFormToBody всегда пишет type строкой + config через запятую (null без ротации), rescheduleDateToValue (date-only/datetime), rescheduleToBody (две колонки).
+- Хуки: useSaveChore — best-effort пересчёт после сейва (try/catch: строка уже сохранена, проваленным сейвом не выглядит); useRescheduleChore (PUT + пересчёт, сброс — null,null); useMergeChores (POST + тост успеха).
+- UI: секция «Кому назначается» в форме дела (селект 4 типов с пояснением механики + чипы-участники по паттерну «дней недели», валидация «хотя бы один», подсказка при отсутствии пользователей); RescheduleChoreDialog (дата/datetime по track_date_only, преффилл rescheduled→next_execution, точечный исполнитель необязателен) и MergeChoresDialog (селект «Поглотить», Alert о необратимости, destructive-подтверждение) — вложенные в карточку дела (Radix portal, ESC закрывает верхний), онлайн-only (disable + title-подсказка); факты «Перенесено на …» + «сбросить» и подвал «Перенести… / Объединить… / Изменить» в карточке; RescheduledBadge («перенесено», CalendarOff, bg-muted) в строке обзора.
+- i18n: +34 ключа ru/en (типы/подсказки назначений, перенос, merge, валидация).
+- Тесты 199 (было 188): юнит assignment/reschedule-маппинг (8) + интеграция (3): форма с назначениями (PUT body assignment_type/config + пересчёт {chore_id:1}), диалог переноса (двухколоночный PUT + пересчёт), диалог объединения (POST merge); фикстуры — 2 пользователя, дефолтный хендлер пересчёта.
+- Вороты: tsc 0; eslint 0 ошибок (7 известных RHF-предупреждений); system-check-9 вживую на одноразовых делах с уборкой: назначение who-least-did-first → config "1", next_assigned 1, view показывает Demo User; перенос → rescheduled_date сохранён, view next_execution сдвинут, is_rescheduled 1; сброс → null; merge → поглощаемое 404, журнал 2 записи у оставшегося; vision QA 9: 7 скриншотов (бейдж переноса, форма с назначениями, карточка с действиями, диалоги переноса/merge, dark, мобайл 390px) — VLM 7/7 «ЧИСТО» (данные сида не тронуты — диалоги открывались и отменялись, бейдж через временную API-дату со сбросом); прод-сборка: CSP nonce ✓, /api/connection 200 ✓; deps: 0 prod vulns.
+- Доки: design.md v2.5 §12; architecture.md «Хвосты бытового блока (0.9.0)»; gotchas №34; runbook «Сид 0.9.0 — без изменений данных» (assignment_config ссылается на id пользователей — в сид не идёт); CHANGELOG, VERSION 0.9.0, plans/009 → done.
+- Релиз 0.9.0+build.23: архивы deploy/github + SHA256SUMS (проверены sha256sum -c), SBOM 704 компонента; коммиты d8bfc3a (код) + релиз-коммит.
+
+Итерация #9 — Хвосты бытового блока
+Сделано:  Назначения дел из фронта (4 типа ротации, чипы участников, точечный пересчёт после сохранения — семантика choreform.js); перенос выполнения (диалог, факт+сброс в карточке, бейдж «перенесено» в обзоре); объединение дел с предупреждением о необратимости; calculate-next-assignments с телом {chore_id}; printlabel задокументирован как железо-зависимое исключение
+Ворота:   unit/integration 199/199 · tsc 0 · lint 0 ошибок (7 известных предупреждений) · system: живой golden path назначение/перенос/сброс/merge на одноразовых данных с уборкой ✓ · vision: 7 скриншотов, 7/7 «ЧИСТО» · прод-сборка CSP nonce ✓ · deps: 0 prod vulns
+Уровни:   L2 (новая функциональность в рамках критерия приёмки модуля «полное покрытие API») — направление продолжение стоящего мандата бытового блока после закрытия роадмапа ТЗ; отложенные хвосты (openfoodfacts-lookup, QU-мастер мобайл) по-прежнему ждут решения человека
+Вопросы:  Роадмап ТЗ исчерпан, хвосты бытового блока закрыты. Остались вне фронта по решениям человека: openfoodfacts-lookup штрихкодов («пока не разрабатываем»), QU-мастер конверсий на мобайле; printlabel — железо-зависимое исключение (задокументировано). Дальше без нового направления — только сопровождение.
+Дальше:  Ожидание направления человека; кандидаты при возобновлении — lookup штрихкодов, QU-мастер, либо новые модули ТЗ следующего уровня
+
+Stage Summary:
+- Релиз 0.9.0+build.23 собран и проверен; бытовой блок доведён до паритета со штатным UI Grocy: ротация ответственных, перенос выполнения, объединение дел.
+- Ключевые артефакты: download/deploy-0.9.0.zip, download/github-0.9.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-9/, scripts/system-check-9.sh, scripts/vision-qa-9.sh, scripts/vlm-qa-9.mjs.
+- SHA256: deploy af23ab86e6ef41444dc421a9630122e9a84921e077a685b6dd25e0382cbf1c09; github c8e27c151e8c3465bf01d80db9a3590f0971274703e4d0aeb30b5ec2ff54c2fa.
