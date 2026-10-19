@@ -15,6 +15,8 @@ import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
+import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -245,8 +247,12 @@ export function AssetView({
   const [fieldDialog, setFieldDialog] = useState<{ entity: Userentity; field: Userfield | null } | null>(null);
   const [objectDialog, setObjectDialog] = useState<{ entity: Userentity; object: UserobjectRow | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const removeRecord = useDeleteUserobject();
 
   const prefs = useListPrefs("assets");
+  const tList = useTranslations("list");
+  const selection = useListSelection<UserobjectRow>((row) => row.id, search);
 
   // Filtered + paged records (hooks must run before the early returns below).
   const needle = search.trim().toLowerCase();
@@ -264,6 +270,7 @@ export function AssetView({
     [rows, fields, needle],
   );
   const pagedRows = usePagedItems(visibleRows, prefs.pageSize, search);
+  const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
 
   const columns = useMemo(
     () => (fields ?? []).filter((field) => field.show_as_column_in_tables === true).slice(0, 4),
@@ -450,13 +457,24 @@ export function AssetView({
             type="search"
           />
         </div>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
-        />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
       </div>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canEdit && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={removeRecord.isPending || selection.count === 0}
+            onClick={() => setBulkDelete(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {tList("bulkDelete")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {rowsLoading ? (
         <div className="space-y-2" aria-busy="true">
@@ -481,6 +499,12 @@ export function AssetView({
             items={pagedRows.pageItems}
             keyOf={(row) => row.id}
             ariaLabel={entity.caption}
+            selectionAdapter={{
+              selection,
+              pageItems: pagedRows.pageItems,
+              rowLabel: (row) => recordTitle(columns, row, fallbackTitle),
+              selectAllLabel: tList("selectAll"),
+            }}
             columns={assetColumns({ entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget })}
             renderCard={(row) => (
               <AssetRowContent
@@ -517,6 +541,8 @@ export function AssetView({
             from={pagedRows.from}
             to={pagedRows.to}
             onPage={pagedRows.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}
@@ -539,6 +565,20 @@ export function AssetView({
         />
       )}
       {deleteTarget !== null && <AssetDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />}
+      {bulkDelete && bulkDeleteIds.length > 0 && (
+        <DeleteConfirmDialog
+          name={bulkDeleteIds.map((row) => recordTitle(columns, row, fallbackTitle)).join(", ")}
+          busy={removeRecord.isPending}
+          onConfirm={() => {
+            for (const row of bulkDeleteIds) {
+              removeRecord.mutate(row.id);
+            }
+            selection.clear();
+            setBulkDelete(false);
+          }}
+          onClose={() => setBulkDelete(false)}
+        />
+      )}
     </div>
   );
 }
@@ -564,7 +604,9 @@ function assetColumns({
 }): ListColumn<UserobjectRow>[] {
   return [
     {
-      header: "",
+      // The title column header: the caption of the field the title comes
+      // from, or a generic «record» header (iteration #12 — table headers).
+      header: columns[0]?.caption ?? entity.caption,
       cell: (row) => {
         const title = recordTitle(columns, row, fallbackTitle);
         return (

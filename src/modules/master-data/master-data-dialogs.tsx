@@ -213,6 +213,8 @@ export function ProductFormDialog({
   units,
   conversions,
   onClose,
+  defaultName = "",
+  onSaved,
 }: {
   product: Product | null;
   groups: ProductGroup[];
@@ -220,6 +222,11 @@ export function ProductFormDialog({
   units: QuantityUnit[];
   conversions: { id: number; product_id: number | null; from_qu_id: number; to_qu_id: number; factor: number }[];
   onClose: () => void;
+  /** Prefilled name for “create product” flows started elsewhere (shopping). */
+  defaultName?: string;
+  /** Called with the created/updated product id — lets the caller chain an
+   *  action (e.g. add the new product to the shopping list right away). */
+  onSaved?: (productId: number) => void;
 }) {
   const t = useTranslations("masterData");
   const tCommon = useTranslations("common");
@@ -232,7 +239,7 @@ export function ProductFormDialog({
   const form = useForm<ProductForm>({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
-      name: product?.name ?? "",
+      name: product?.name ?? defaultName,
       barcode: "",
       productGroupId: product?.product_group_id !== null && product?.product_group_id !== undefined ? String(product.product_group_id) : "none",
       locationId: product?.location_id !== null && product?.location_id !== undefined ? String(product.location_id) : "none",
@@ -273,7 +280,12 @@ export function ProductFormDialog({
       userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
       picture,
     };
-    save.mutate(payload, { onSuccess: onClose });
+    save.mutate(payload, {
+      onSuccess: (productId) => {
+        if (onSaved !== undefined) onSaved(productId);
+        onClose();
+      },
+    });
   };
 
   const unitName = (id: string): string => units.find((unit) => String(unit.id) === id)?.name ?? "";

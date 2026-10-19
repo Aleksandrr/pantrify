@@ -22,12 +22,13 @@ import { settingNumber, useUserSettings } from "@/modules/settings/use-user-sett
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
+import { LabeledSelect } from "@/components/list/list-filters";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { ListChecks, CalendarClock, AlertTriangle } from "lucide-react";
@@ -44,6 +45,7 @@ export function ChoresTab({
 }) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const locale = useLocale();
   const { data: chores, isLoading, isError, error, refetch } = useChoresCurrent();
   const { data: choreObjects } = useChoreObjects();
@@ -59,8 +61,10 @@ export function ChoresTab({
   const [detail, setDetail] = useState<ChoreCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<ChoreObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("chores");
+  const selection = useListSelection<ChoreCurrent>((row) => row.chore_id, `${search}|${filter}|${sort}`);
 
   // Calendar deep link: the focused chore's dialog is DERIVED from the row
   // list (no effect state) — it appears once data arrives and is dismissed
@@ -111,6 +115,17 @@ export function ChoresTab({
 
   const canTrack = can("CHORE_TRACK_EXECUTION");
   const canEdit = can("MASTER_DATA_EDIT");
+
+  // Bulk actions over the checked rows (iteration #12).
+  const bulkTrack = (): void => {
+    for (const row of visible) {
+      if (selection.isSelected(row)) {
+        void execute.mutateAsync({ choreId: row.chore_id, choreName: row.chore_name });
+      }
+    }
+    selection.clear();
+  };
+  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.chore_id, name: row.chore_name }));
 
   const columns: ListColumn<ChoreCurrent>[] = [
     {
@@ -197,7 +212,7 @@ export function ChoresTab({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-44 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -212,33 +227,30 @@ export function ChoresTab({
             type="search"
           />
         </div>
-        <Select value={filter} onValueChange={(value) => setFilter(value as ChoreFilter)}>
-          <SelectTrigger className="w-auto" aria-label={t("filterAll")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("filterAll")}</SelectItem>
-            <SelectItem value="overdue">{t("filterOverdue")}</SelectItem>
-            <SelectItem value="today">{t("filterToday")}</SelectItem>
-            <SelectItem value="soon">{t("filterSoon")}</SelectItem>
-            <SelectItem value="noSchedule">{t("filterNoSchedule")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={sort} onValueChange={(value) => setSort(value as ChoreSort)}>
-          <SelectTrigger className="hidden w-auto sm:flex" aria-label={t("sortByNext")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="byNext">{t("sortByNext")}</SelectItem>
-            <SelectItem value="byName">{t("sortByName")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
+        <LabeledSelect
+          label={t("filterStatusLabel")}
+          value={filter}
+          onChange={(value) => setFilter(value as ChoreFilter)}
+          options={[
+            { value: "overdue", label: t("filterOverdue") },
+            { value: "today", label: t("filterToday") },
+            { value: "soon", label: t("filterSoon") },
+            { value: "noSchedule", label: t("filterNoSchedule") },
+          ]}
+          allLabel={t("filterAll")}
+          className="w-36"
         />
+        <LabeledSelect
+          label={t("filterSortLabel")}
+          value={sort}
+          onChange={(value) => setSort(value as ChoreSort)}
+          options={[
+            { value: "byNext", label: t("sortByNext") },
+            { value: "byName", label: t("sortByName") },
+          ]}
+          className="w-36"
+        />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canEdit && (
           <Button size="sm" onClick={() => setFormTarget(null)}>
             <Plus className="size-4" aria-hidden />
@@ -246,6 +258,28 @@ export function ChoresTab({
           </Button>
         )}
       </div>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canTrack && (
+          <Button type="button" size="sm" disabled={execute.isPending} onClick={bulkTrack}>
+            <Check className="size-4" aria-hidden />
+            {tList("bulkTrack")}
+          </Button>
+        )}
+        {canEdit && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={remove.isPending || selection.count === 0}
+            onClick={() => setBulkDelete(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {tList("bulkDelete")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {isLoading ? (
         <div className="space-y-2" aria-busy="true">
@@ -265,6 +299,12 @@ export function ChoresTab({
             columns={columns}
             keyOf={(row) => row.chore_id}
             ariaLabel={t("title")}
+            selectionAdapter={{
+              selection,
+              pageItems: paged.pageItems,
+              rowLabel: (row) => row.chore_name,
+              selectAllLabel: tList("selectAll"),
+            }}
             renderCard={(row) => {
               const object = objectById.get(row.chore_id) ?? null;
               const status = scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays);
@@ -345,6 +385,8 @@ export function ChoresTab({
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}
@@ -372,6 +414,20 @@ export function ChoresTab({
             remove.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) });
           }}
           onClose={() => setDeleteTarget(null)}
+        />
+      )}
+      {bulkDelete && bulkDeleteIds.length > 0 && (
+        <DeleteConfirmDialog
+          name={bulkDeleteIds.map((row) => row.name).join(", ")}
+          busy={remove.isPending}
+          onConfirm={() => {
+            for (const row of bulkDeleteIds) {
+              remove.mutate(row.id);
+            }
+            selection.clear();
+            setBulkDelete(false);
+          }}
+          onClose={() => setBulkDelete(false)}
         />
       )}
     </div>

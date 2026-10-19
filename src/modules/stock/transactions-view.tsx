@@ -10,10 +10,10 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { LabeledSelect } from "@/components/list/list-filters";
 import { ListView, type ListColumn } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { EmptyJournalIllustration } from "@/components/illustrations/illustrations";
@@ -156,24 +156,18 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
             type="search"
           />
         </div>
-        <Select value={type} onValueChange={setType}>
-          <SelectTrigger aria-label={t("typeAll")} className="sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {TYPE_FILTERS.map((filter) => (
-              <SelectItem key={filter.value} value={filter.value}>
-                {t(filter.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
+        <LabeledSelect
+          label={t("colType")}
+          value={type}
+          onChange={setType}
+          options={TYPE_FILTERS.filter((filter) => filter.value !== "all").map((filter) => ({
+            value: filter.value,
+            label: t(filter.labelKey),
+          }))}
+          allLabel={t("typeAll")}
+          className="sm:w-44"
         />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
       </section>
 
       {isLoading ? (
@@ -228,6 +222,8 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}

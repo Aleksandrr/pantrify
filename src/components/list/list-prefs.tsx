@@ -10,16 +10,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 /**
  * List display settings (iteration #11): every entity list offers three
  * layouts — cards (the default, exactly as before), a classic table and a
- * compact dense list — plus pagination with a page size, like Grocy's own
- * data tables. Preferences are per-list and local to the device.
+ * compact dense list — like Grocy's own data tables. Iteration #12 moves the
+ * "rows per page" control into the pagination footer at the bottom of the
+ * list ("like normal systems") and keeps this menu for the layout alone.
+ * Preferences are per-list and local to the device.
  */
 
 export type ListMode = "cards" | "table" | "compact";
@@ -101,20 +103,9 @@ const MODE_LABEL_KEYS: Record<ListMode, "mode_cards" | "mode_table" | "mode_comp
   compact: "mode_compact",
 };
 
-/** The display-settings menu: three layouts + rows per page. */
-export function ListDisplayMenu({
-  mode,
-  pageSize,
-  onModeChange,
-  onPageSizeChange,
-}: {
-  mode: ListMode;
-  pageSize: ListPageSize;
-  onModeChange: (mode: ListMode) => void;
-  onPageSizeChange: (size: ListPageSize) => void;
-}) {
+/** The display-settings menu: three layouts (page size lives in the footer). */
+export function ListDisplayMenu({ mode, onModeChange }: { mode: ListMode; onModeChange: (mode: ListMode) => void }) {
   const t = useTranslations("list");
-  const tCommon = useTranslations("common");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -128,7 +119,7 @@ export function ListDisplayMenu({
       >
         <Settings2 className="size-4" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t("displayMode")}
         </DropdownMenuLabel>
@@ -143,26 +134,16 @@ export function ListDisplayMenu({
             );
           })}
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("pageSize")}
-        </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={String(pageSize)}
-          onValueChange={(value) => onPageSizeChange(value === "all" ? "all" : (Number(value) as ListPageSize))}
-        >
-          {PAGE_SIZE_OPTIONS.map((option) => (
-            <DropdownMenuRadioItem key={String(option)} value={String(option)}>
-              {option === "all" ? tCommon("all") : String(option)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** Pagination footer: «1–25 из 40» with prev/next, like Grocy's data tables. */
+/**
+ * Pagination footer (iteration #12): «Строк на странице: 25 · 1–25 из 40 ·
+ * ‹ 1/2 ›» — rows-per-page lives here, at the bottom of the table, like the
+ * data tables of normal systems. Rendered whenever there is anything to show.
+ */
 export function ListPagination({
   page,
   pageCount,
@@ -170,6 +151,8 @@ export function ListPagination({
   from,
   to,
   onPage,
+  pageSize,
+  onPageSizeChange,
 }: {
   page: number;
   pageCount: number;
@@ -177,15 +160,39 @@ export function ListPagination({
   from: number;
   to: number;
   onPage: (page: number) => void;
+  pageSize: ListPageSize;
+  onPageSizeChange: (size: ListPageSize) => void;
 }) {
   const t = useTranslations("list");
-  if (total === 0 || pageCount <= 1) return null;
+  const tCommon = useTranslations("common");
+  if (total === 0) return null;
   return (
     <nav
       aria-label={t("pagination")}
-      className="flex items-center justify-between gap-2 border-t pt-3 text-sm text-muted-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3 text-sm text-muted-foreground"
     >
-      <p className="tabular-nums" aria-live="polite">
+      <label className="flex items-center gap-2">
+        <span className="whitespace-nowrap">{t("perPage")}</span>
+        <Select
+          value={String(pageSize)}
+          onValueChange={(value) => onPageSizeChange(value === "all" ? "all" : (Number(value) as ListPageSize))}
+        >
+          <SelectTrigger
+            aria-label={t("perPage")}
+            className="h-8 w-[4.5rem] text-sm tabular-nums"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PAGE_SIZE_OPTIONS.map((option) => (
+              <SelectItem key={String(option)} value={String(option)}>
+                {option === "all" ? tCommon("all") : String(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      <p className="order-last w-full text-center tabular-nums sm:order-none sm:w-auto" aria-live="polite">
         {t("range", { from, to, total })}
       </p>
       <div className="flex items-center gap-1">

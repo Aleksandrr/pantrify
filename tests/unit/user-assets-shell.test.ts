@@ -42,10 +42,11 @@ describe("grocyAvatarUrl", () => {
 });
 
 describe("view-router parsing (iteration #10)", () => {
-  it("parses the new calendar and assets views", () => {
+  it("parses the new calendar and assets views; dashboard is the landing", () => {
     expect(parseView("calendar")).toBe("calendar");
     expect(parseView("assets")).toBe("assets");
-    expect(parseView("nope")).toBe("stock");
+    expect(parseView("nope")).toBe("dashboard");
+    expect(parseView("dashboard")).toBe("dashboard");
   });
 
   it("parses household tabs only for the household view", () => {

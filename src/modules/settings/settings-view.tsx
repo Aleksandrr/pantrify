@@ -7,6 +7,7 @@ import {
   Camera,
   ChefHat,
   CheckCircle2,
+  HardDrive,
   House,
   Languages,
   Link2,
@@ -193,7 +194,6 @@ function ProfileSection() {
           )}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">{t("profileHint")}</p>
     </section>
   );
 }
@@ -437,6 +437,27 @@ export function SettingsView() {
                 ))}
               </SelectContent>
             </Select>
+          </section>
+
+          <section className="space-y-2 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <HardDrive className="size-4 text-muted-foreground" aria-hidden />
+              {t("storageTitle")}
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageDeviceTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageDeviceBody")}</span>
+              </li>
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageGrocyTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageGrocyBody")}</span>
+              </li>
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageConnectionTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageConnectionBody")}</span>
+              </li>
+            </ul>
           </section>
         </TabsContent>
 

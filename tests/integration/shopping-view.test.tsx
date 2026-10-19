@@ -98,7 +98,7 @@ describe("ShoppingView (integration, MSW)", () => {
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
   });
 
-  it("adds a product through the dialog via the add-product endpoint", async () => {
+  it("adds a product through the inline field via the add-product endpoint", async () => {
     const addProduct = vi.fn();
     server.use(
       http.get(`${ORIGIN}/api/grocy/objects/shopping_lists`, () =>
@@ -119,13 +119,61 @@ describe("ShoppingView (integration, MSW)", () => {
     // Empty state is shown with the illustration.
     expect(await screen.findByText("Список пуст")).toBeInTheDocument();
 
-    // Multi-add: open the dialog, tick a product, submit once.
-    fireEvent.click(screen.getByRole("button", { name: "Добавить продукты" }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Chocolate" }));
-    expect(screen.getByText("Выбрано: 1")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Добавить$/ }));
+    // Inline add (iteration #12): type a name, pick the suggestion.
+    const field = await screen.findByRole("searchbox", { name: "Добавить продукт…" });
+    fireEvent.change(field, { target: { value: "Choc" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Chocolate" }));
 
     await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+  });
+
+  it("adds a note row through the inline field via the note endpoint", async () => {
+    const addNote = vi.fn();
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_lists`, () =>
+        HttpResponse.json([{ id: 1, name: "Shopping list", description: null, row_created_timestamp: "2026-10-17 00:50:06" }]),
+      ),
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_list`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/products`, () => HttpResponse.json(productsFixture)),
+      http.get(`${ORIGIN}/api/grocy/objects/product_groups`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/quantity_units`, () => HttpResponse.json([])),
+      http.post(`${ORIGIN}/api/grocy/objects/shopping_list`, () => {
+        addNote();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderView();
+    expect(await screen.findByText("Список пуст")).toBeInTheDocument();
+
+    const field = await screen.findByRole("searchbox", { name: "Добавить продукт…" });
+    fireEvent.change(field, { target: { value: "Хлеб для тостов" } });
+    fireEvent.click(await screen.findByRole("button", { name: 'Добавить заметку «Хлеб для тостов»' }));
+
+    await waitFor(() => expect(addNote).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers creating a new product inline (form opens with the typed name)", async () => {
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_lists`, () =>
+        HttpResponse.json([{ id: 1, name: "Shopping list", description: null, row_created_timestamp: "2026-10-17 00:50:06" }]),
+      ),
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_list`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/products`, () => HttpResponse.json(productsFixture)),
+      http.get(`${ORIGIN}/api/grocy/objects/product_groups`, () => HttpResponse.json([])),
+      http.get(`${ORIGIN}/api/grocy/objects/quantity_units`, () => HttpResponse.json([])),
+    );
+
+    renderView();
+    expect(await screen.findByText("Список пуст")).toBeInTheDocument();
+
+    const field = await screen.findByRole("searchbox", { name: "Добавить продукт…" });
+    fireEvent.change(field, { target: { value: "Гречка" } });
+    fireEvent.click(await screen.findByRole("button", { name: 'Создать продукт «Гречка»' }));
+
+    // The product form opens with the name prefilled.
+    expect(await screen.findByRole("heading", { name: "Добавить · Товары" })).toBeInTheDocument();
+    expect((await screen.findByLabelText("Название")) as HTMLInputElement).toHaveValue("Гречка");
   });
 
   it("creates a new purchase (shopping list) via POST /objects/shopping_lists", async () => {

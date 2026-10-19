@@ -6,6 +6,7 @@ import { useCallback } from "react";
 /** Client-side view routing via query params (single-route app shell, ADR-0002). */
 
 export const views = [
+  "dashboard",
   "stock",
   "product",
   "shopping",
@@ -30,8 +31,18 @@ export type ViewTab = "mealPlan" | HouseholdTab;
 
 const HOUSEHOLD_TABS: readonly string[] = ["chores", "tasks", "batteries", "equipment"];
 
+/** Stock status filter deep-link (?status=) — the dashboard stock widgets
+ *  navigate here with a pre-applied filter. */
+export const STOCK_STATUSES = ["all", "ok", "due_soon", "overdue", "below_min", "opened"] as const;
+export type StockStatusParam = (typeof STOCK_STATUSES)[number];
+
 export function parseView(value: string | null | undefined): View {
-  return views.includes(value as View) ? (value as View) : "stock";
+  return views.includes(value as View) ? (value as View) : "dashboard";
+}
+
+export function parseStockStatus(value: string | null | undefined, view: View): StockStatusParam {
+  if (view !== "stock") return "all";
+  return STOCK_STATUSES.includes(value as StockStatusParam) ? (value as StockStatusParam) : "all";
 }
 
 export function parseId(value: string | null | undefined): number | null {
@@ -59,8 +70,9 @@ export function useViewRouter(): {
   productId: number | null;
   tab: ViewTab | null;
   entity: string | null;
-  navigate: (view: View, productId?: number, tab?: ViewTab, entity?: string) => void;
-  replace: (view: View, productId?: number, tab?: ViewTab, entity?: string) => void;
+  stockStatus: StockStatusParam;
+  navigate: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam) => void;
+  replace: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam) => void;
 } {
   const params = useSearchParams();
   const router = useRouter();
@@ -68,32 +80,42 @@ export function useViewRouter(): {
   const productId = parseId(params.get("id"));
   const tab = parseTab(params.get("tab"), view);
   const entity = parseEntity(params.get("entity"), view);
+  const stockStatus = parseStockStatus(params.get("status"), view);
 
-  const buildUrl = (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string): string => {
+  const buildUrl = (
+    nextView: View,
+    nextProductId?: number,
+    nextTab?: ViewTab,
+    nextEntity?: string,
+    nextStockStatus?: StockStatusParam,
+  ): string => {
     const search = new URLSearchParams();
-    if (nextView !== "stock") search.set("view", nextView);
+    if (nextView !== "dashboard") search.set("view", nextView);
     if (nextProductId !== undefined) search.set("id", String(nextProductId));
     if (nextTab !== undefined && (nextView === "recipes" || nextView === "recipe" || nextView === "household")) {
       search.set("tab", nextTab);
     }
     if (nextEntity !== undefined && nextView === "assets") search.set("entity", nextEntity);
+    if (nextStockStatus !== undefined && nextStockStatus !== "all" && nextView === "stock") {
+      search.set("status", nextStockStatus);
+    }
     const query = search.toString();
     return query.length > 0 ? `/?${query}` : "/";
   };
 
   const navigate = useCallback(
-    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string) => {
-      router.push(buildUrl(nextView, nextProductId, nextTab, nextEntity), { scroll: false });
+    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam) => {
+      router.push(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus), { scroll: false });
     },
     [router],
   );
 
   const replace = useCallback(
-    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string) => {
-      router.replace(buildUrl(nextView, nextProductId, nextTab, nextEntity), { scroll: false });
+    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam) => {
+      router.replace(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus), { scroll: false });
     },
     [router],
   );
 
-  return { view, productId, tab, entity, navigate, replace };
+  return { view, productId, tab, entity, stockStatus, navigate, replace };
 }

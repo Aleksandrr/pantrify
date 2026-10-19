@@ -1,9 +1,9 @@
 "use client";
 
-import { CheckCircle2, ChefHat, ChevronRight, Clock3, Plus, Search, ShoppingCart } from "lucide-react";
+import { CheckCircle2, ChefHat, ChevronRight, Clock3, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { joinRecipeFulfillment } from "./recipes-logic";
+import { joinRecipeFulfillment, type RecipeListItem } from "./recipes-logic";
 import { useRecipeFulfillments, useRecipes } from "./use-recipes";
 import { RecipeFormDialog } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
@@ -12,6 +12,10 @@ import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
+import { LabeledSelect } from "@/components/list/list-filters";
+import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
+import { useDeleteRecipe } from "./use-recipes";
 import { EmptyCatalogIllustration } from "@/components/illustrations/illustrations";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,14 +28,19 @@ import { cn } from "@/lib/utils";
 export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number) => void }) {
   const t = useTranslations("recipes");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const locale = useLocale();
   const currency = useCurrency();
   const decimals = useDecimalPlaces();
   const { can } = usePermissions();
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "cookable" | "missing">("all");
   const [formOpen, setFormOpen] = useState(false);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const remove = useDeleteRecipe();
 
   const prefs = useListPrefs("recipes");
+  const selection = useListSelection<RecipeListItem>((item) => item.recipe.id, `${query}|${statusFilter}`);
   const canCreate = can("RECIPES");
 
   const { data: recipes, isLoading, isError, error, refetch } = useRecipes();
@@ -40,11 +49,16 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
   const items = useMemo(() => {
     const joined = joinRecipeFulfillment(recipes ?? [], fulfillments ?? []);
     const needle = query.trim().toLowerCase();
-    if (needle.length === 0) return joined;
-    return joined.filter((item) => item.recipe.name.toLowerCase().includes(needle));
-  }, [recipes, fulfillments, query]);
+    const searched = needle.length === 0 ? joined : joined.filter((item) => item.recipe.name.toLowerCase().includes(needle));
+    if (statusFilter === "all") return searched;
+    if (statusFilter === "cookable") return searched.filter((item) => item.fulfillment?.need_fulfilled === true);
+    return searched.filter((item) => item.fulfillment !== undefined && !item.fulfillment.need_fulfilled);
+  }, [recipes, fulfillments, query, statusFilter]);
 
-  const paged = usePagedItems(items, prefs.pageSize, query);
+  const paged = usePagedItems(items, prefs.pageSize, `${query}|${statusFilter}`);
+  const bulkDeleteIds = items
+    .filter((item) => selection.isSelected(item))
+    .map((item) => ({ id: item.recipe.id, name: item.recipe.name }));
 
   if (isError) {
     return (
@@ -60,7 +74,7 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-52 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -74,12 +88,18 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
             aria-label={t("searchPlaceholder")}
           />
         </div>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
+        <LabeledSelect
+          label={t("filterStatusLabel")}
+          value={statusFilter}
+          onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+          options={[
+            { value: "cookable", label: t("filterCookable") },
+            { value: "missing", label: t("filterNotFulfilled") },
+          ]}
+          allLabel={t("filterAll")}
+          className="w-44"
         />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canCreate && (
           <Button onClick={() => setFormOpen(true)}>
             <Plus className="mr-1.5 size-4" aria-hidden />
@@ -87,6 +107,22 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
           </Button>
         )}
       </div>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canCreate && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={remove.isPending || selection.count === 0}
+            onClick={() => setBulkDelete(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {tList("bulkDelete")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {isLoading ? (
         <div className="space-y-2" aria-busy="true">
@@ -122,6 +158,12 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
               items={paged.pageItems}
               keyOf={({ recipe }) => recipe.id}
               ariaLabel={t("title")}
+              selectionAdapter={{
+                selection,
+                pageItems: paged.pageItems,
+                rowLabel: ({ recipe }) => recipe.name,
+                selectAllLabel: tList("selectAll"),
+              }}
               columns={recipeColumns({ t, locale, currency, decimals, onOpenRecipe })}
               renderCard={({ recipe, fulfillment }) => (
                 <RecipeRowInline
@@ -147,11 +189,27 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}
 
       {formOpen && <RecipeFormDialog recipe={null} onClose={() => setFormOpen(false)} />}
+      {bulkDelete && bulkDeleteIds.length > 0 && (
+        <DeleteConfirmDialog
+          name={bulkDeleteIds.map((row) => row.name).join(", ")}
+          busy={remove.isPending}
+          onConfirm={() => {
+            for (const row of bulkDeleteIds) {
+              remove.mutate({ recipeId: row.id });
+            }
+            selection.clear();
+            setBulkDelete(false);
+          }}
+          onClose={() => setBulkDelete(false)}
+        />
+      )}
     </div>
   );
 }

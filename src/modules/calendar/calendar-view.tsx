@@ -137,8 +137,8 @@ function EventPill({
         onOpen(event.target);
       }}
       className={cn(
-        "flex w-full items-center gap-1 rounded-md border-l-2 px-1.5 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-        tall ? "h-8" : "h-6",
+        "flex w-full items-center gap-1 rounded-md border-l-2 px-1 text-left text-[11px] leading-none transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        tall ? "h-7" : "h-5",
       )}
       style={{ borderLeftColor: color }}
       title={event.time !== null ? `${event.time} · ${event.title}` : event.title}
@@ -591,9 +591,9 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
         <>
           {/* Month: hairline grid (Monday-first), desktop. */}
           <div className="hidden md:block" role="grid" aria-label={periodTitle}>
-            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-xs font-medium text-muted-foreground">
+            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-[11px] font-medium text-muted-foreground">
               {weekdays.map((label) => (
-                <p key={label} className="bg-muted/50 py-2 capitalize">
+                <p key={label} className="bg-muted/50 py-1.5 capitalize">
                   {label}
                 </p>
               ))}
@@ -610,7 +610,9 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                     aria-label={dayLabel(day)}
                     onClick={() => setDayDialog(day)}
                     className={cn(
-                      "flex min-h-28 cursor-pointer flex-col gap-0.5 bg-background p-1.5 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 xl:min-h-32",
+                      // Iteration #12: tighter cells so a 6-week month fits a
+                      // 1080p viewport without extra scrolling.
+                      "flex min-h-24 cursor-pointer flex-col gap-0.5 bg-background p-1 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 xl:min-h-26",
                       !inMonth && "bg-muted/30",
                     )}
                   >
@@ -619,7 +621,7 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                         type="button"
                         onClick={() => setDayDialog(day)}
                         className={cn(
-                          "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                          "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                           isToday && "bg-primary text-primary-foreground",
                           !isToday && (inMonth ? "text-foreground hover:bg-muted" : "text-muted-foreground/60 hover:bg-muted/60"),
                         )}

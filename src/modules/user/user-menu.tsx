@@ -19,11 +19,11 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Account menu (iteration #11): the avatar lives in the header, top-right —
- * "like normal systems". Theme switching, the operations journal and the
- * settings entry all live here; the sidebar keeps only navigation. The menu
- * stays usable offline: the identity degrades to a generic avatar, theme,
- * journal and settings remain local features.
+ * Account menu (iteration #12): the avatar with the user's name lives in
+ * the header, top-right — "like normal systems". Theme switching, the
+ * operations journal and the settings entry all live here; the sidebar keeps
+ * only navigation. The menu stays usable offline: the identity degrades to a
+ * generic avatar, theme, journal and settings remain local features.
  */
 export function UserMenuButton({
   compact = false,
@@ -55,13 +55,17 @@ export function UserMenuButton({
         className={cn(
           "group flex items-center rounded-full text-left transition-colors",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          compact ? "p-1 hover:bg-accent" : "gap-2.5 px-2 py-1.5 hover:bg-accent",
+          compact ? "gap-2 px-1.5 py-1 hover:bg-accent" : "gap-2.5 px-2 py-1.5 hover:bg-accent",
           "data-[state=open]:bg-accent",
         )}
         aria-label={tSettings("accountMenu")}
       >
         <UserAvatar user={user} size={compact ? "sm" : "md"} />
-        {!compact && (
+        {compact ? (
+          // Header: avatar + first/last name, hidden on phones to keep the
+          // bar uncluttered (the menu itself always shows the name).
+          <span className="hidden max-w-40 truncate text-sm font-semibold leading-tight md:block">{name ?? tSettings("accountGuest")}</span>
+        ) : (
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-sm font-semibold">{name ?? tSettings("accountGuest")}</span>
             {login !== null && name !== null && login !== name && (

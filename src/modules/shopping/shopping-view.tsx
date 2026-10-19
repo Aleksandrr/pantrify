@@ -34,7 +34,6 @@ import {
   CheckoutDialog,
   DeletePurchaseDialog,
   InlineAddProduct,
-  MultiAddDialog,
   PurchaseNameDialog,
   ShoppingPurchaseDialog,
 } from "./shopping-dialogs";
@@ -328,7 +327,6 @@ export function ShoppingView() {
 
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
   const [purchaseItem, setPurchaseItem] = useState<ShoppingItemView | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [nameDialog, setNameDialog] = useState<ShoppingList | null | undefined>(undefined);
@@ -493,12 +491,6 @@ export function ShoppingView() {
                 type="search"
               />
             </div>
-            {canAddItems && (
-              <Button variant="outline" size="sm" className="sm:w-auto" onClick={() => setAddOpen(true)}>
-                <ListPlus className="size-4" aria-hidden />
-                {t("addProducts")}
-              </Button>
-            )}
           </div>
         )}
 
@@ -660,9 +652,6 @@ export function ShoppingView() {
         </Button>
       </div>
 
-      {addOpen && listId !== null && (
-        <MultiAddDialog listId={listId} products={products ?? []} onClose={() => setAddOpen(false)} />
-      )}
       {purchaseItem !== null && listId !== null && (
         <ShoppingPurchaseDialog
           item={purchaseItem}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Clock3, Minus, Package, Plus, Search, Wallet } from "lucide-react";
+import { AlertTriangle, Clock3, ListPlus, Minus, Package, Plus, Search, Wallet } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -26,15 +26,20 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
+import type { StockStatusParam } from "@/components/app-shell/view-router";
+import { LabeledSelect } from "@/components/list/list-filters";
 import {
-  ListDisplayMenu,
-  ListPagination,
-  useListPrefs,
-  usePagedItems,
-} from "@/components/list/list-prefs";
+  BulkActionBar,
+  pageSelectState,
+  RowCheckbox,
+  togglePage,
+  useListSelection,
+} from "@/components/list/list-selection";
+import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -43,6 +48,8 @@ import { EmptyPantryIllustration } from "@/components/illustrations/illustration
 
 interface StockOverviewProps {
   onOpenProduct: (productId: number) => void;
+  /** Pre-applied status filter (?status= — the dashboard deep-link). */
+  initialStatus?: StockStatusParam;
 }
 
 interface StockItemView {
@@ -59,7 +66,7 @@ interface StockItemView {
   currency: string;
 }
 
-export function StockOverview({ onOpenProduct }: StockOverviewProps) {
+export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOverviewProps) {
   const t = useTranslations("stock");
   const tCommon = useTranslations("common");
   const tList = useTranslations("list");
@@ -78,8 +85,14 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
   const [search, setSearch] = useState("");
   const [locationId, setLocationId] = useState<string>("all");
   const [groupId, setGroupId] = useState<string>("all");
-  const [status, setStatus] = useState<StockFilterStatus>("all");
+  const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
   const [sort, setSort] = useState<StockSort>("product");
+
+  // Bulk selection (iteration #12): «В покупки» for the checked rows.
+  const { data: shoppingLists } = useShoppingLists();
+  const addToShoppingList = useAddShoppingItem();
+  const selection = useListSelection<StockItemView>((item) => item.productId, `${search}|${locationId}|${groupId}|${status}|${sort}`);
+  const canAddToList = usePermissions().can("SHOPPINGLIST_ITEMS_ADD");
 
   // Display settings (iteration #11): the stock list defaults to the classic
   // table (its pre-existing desktop look), with cards and a compact list one
@@ -129,6 +142,27 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
   }, [stock, search, locationId, groupId, status, sort, today, quName, locationName, currency, dueSoonDays]);
 
   const paged = usePagedItems(items, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}`);
+
+  // Bulk «В покупки»: one item per selected product into the first list
+  // (the same destination as the product card's add-to-list action).
+  const bulkAddToList = (): void => {
+    const listId = shoppingLists?.[0]?.id;
+    if (listId === undefined || stock === undefined) return;
+    for (const item of items) {
+      if (!selection.isSelected(item)) continue;
+      const source = stock.find((row) => row.product_id === item.productId);
+      if (source === undefined) continue;
+      addToShoppingList.mutate({
+        listId,
+        productId: item.productId,
+        amount: 1,
+        quId: source.product.qu_id_purchase,
+        note: null,
+        productName: item.name,
+      });
+    }
+    selection.clear();
+  };
 
   const totalValue = useMemo(
     () => (stock ?? []).reduce((sum, item) => sum + (item.value ?? 0), 0),
@@ -188,54 +222,58 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
             type="search"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center">
-          <FilterSelect
-            ariaLabel={t("filterLocation")}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5 lg:items-end">
+          <LabeledSelect
+            label={t("filterLocation")}
             value={locationId}
             onChange={setLocationId}
             allLabel={tCommon("all")}
             options={(locations ?? []).map((loc) => ({ value: String(loc.id), label: loc.name }))}
           />
-          <FilterSelect
-            ariaLabel={t("filterGroup")}
+          <LabeledSelect
+            label={t("filterGroup")}
             value={groupId}
             onChange={setGroupId}
             allLabel={tCommon("all")}
             options={(groups ?? []).map((group) => ({ value: String(group.id), label: group.name }))}
           />
-          <Select value={status} onValueChange={(value) => setStatus(value as StockFilterStatus)}>
-            <SelectTrigger aria-label={t("filterStatus")} className="w-full lg:w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("statusAll")}</SelectItem>
-              <SelectItem value="ok">{t("statusOk")}</SelectItem>
-              <SelectItem value="due_soon">{t("statusDueSoon")}</SelectItem>
-              <SelectItem value="overdue">{t("statusOverdue")}</SelectItem>
-              <SelectItem value="below_min">{t("statusBelowMin")}</SelectItem>
-              <SelectItem value="opened">{t("statusOpened")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={sort} onValueChange={(value) => setSort(value as StockSort)}>
-            <SelectTrigger aria-label={t("sort")} className="w-full lg:w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="product">{t("sortByProduct")}</SelectItem>
-              <SelectItem value="due">{t("sortByDue")}</SelectItem>
-              <SelectItem value="amount">{t("sortByAmount")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="col-span-2 flex justify-end lg:col-span-1">
-            <ListDisplayMenu
-              mode={prefs.mode}
-              pageSize={prefs.pageSize}
-              onModeChange={prefs.setMode}
-              onPageSizeChange={prefs.setPageSize}
-            />
+          <LabeledSelect
+            label={t("filterStatus")}
+            value={status}
+            onChange={(value) => setStatus(value as StockFilterStatus)}
+            options={[
+              { value: "ok", label: t("statusOk") },
+              { value: "due_soon", label: t("statusDueSoon") },
+              { value: "overdue", label: t("statusOverdue") },
+              { value: "below_min", label: t("statusBelowMin") },
+              { value: "opened", label: t("statusOpened") },
+            ]}
+            allLabel={t("statusAll")}
+          />
+          <LabeledSelect
+            label={t("sort")}
+            value={sort}
+            onChange={(value) => setSort(value as StockSort)}
+            options={[
+              { value: "product", label: t("sortByProduct") },
+              { value: "due", label: t("sortByDue") },
+              { value: "amount", label: t("sortByAmount") },
+            ]}
+          />
+          <div className="col-span-2 flex justify-end sm:col-span-1 lg:col-span-1">
+            <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
           </div>
         </div>
       </section>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canAddToList && (
+          <Button type="button" size="sm" disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0} onClick={bulkAddToList}>
+            <ListPlus className="size-4" aria-hidden />
+            {t("bulkAddToList")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {isLoading ? (
         <div className="space-y-2" aria-busy="true" aria-label={tCommon("loading")}>
@@ -257,7 +295,17 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="pl-4">{t("colProduct")}</TableHead>
+                    <TableHead className="w-10 pl-4">
+                      <Checkbox
+                        checked={(() => {
+                          const state = pageSelectState(paged.pageItems, selection);
+                          return state.indeterminate ? "indeterminate" : state.checked;
+                        })()}
+                        onCheckedChange={() => togglePage(paged.pageItems, selection)}
+                        aria-label={tList("selectAll")}
+                      />
+                    </TableHead>
+                    <TableHead>{t("colProduct")}</TableHead>
                     <TableHead className="text-right">{t("colAmount")}</TableHead>
                     <TableHead>{t("colDue")}</TableHead>
                     <TableHead className="hidden md:table-cell">{t("colLocation")}</TableHead>
@@ -267,7 +315,15 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
                 </TableHeader>
                 <TableBody>
                   {paged.pageItems.map((item) => (
-                    <StockRow key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+                    <StockRow
+                      key={item.productId}
+                      item={item}
+                      onOpen={onOpenProduct}
+                      locale={locale}
+                      decimals={decimals}
+                      selected={selection.isSelected(item)}
+                      onToggle={() => selection.toggle(item)}
+                    />
                   ))}
                 </TableBody>
               </Table>
@@ -277,7 +333,15 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
           {prefs.mode === "cards" && (
             <ul className="space-y-2" aria-label={t("title")}>
               {paged.pageItems.map((item) => (
-                <StockCard key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+                <StockCard
+                  key={item.productId}
+                  item={item}
+                  onOpen={onOpenProduct}
+                  locale={locale}
+                  decimals={decimals}
+                  selected={selection.isSelected(item)}
+                  onToggle={() => selection.toggle(item)}
+                />
               ))}
             </ul>
           )}
@@ -285,7 +349,15 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
           {prefs.mode === "compact" && (
             <ul className="divide-y overflow-hidden rounded-xl border bg-card" aria-label={t("title")}>
               {paged.pageItems.map((item) => (
-                <StockCompactRow key={item.productId} item={item} onOpen={onOpenProduct} locale={locale} decimals={decimals} />
+                <StockCompactRow
+                  key={item.productId}
+                  item={item}
+                  onOpen={onOpenProduct}
+                  locale={locale}
+                  decimals={decimals}
+                  selected={selection.isSelected(item)}
+                  onToggle={() => selection.toggle(item)}
+                />
               ))}
             </ul>
           )}
@@ -297,6 +369,8 @@ export function StockOverview({ onOpenProduct }: StockOverviewProps) {
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
           <p className="sr-only" aria-live="polite">
             {tList("range", { from: paged.from, to: paged.to, total: paged.total })}
@@ -323,7 +397,19 @@ interface RowFormat {
   decimals: { amounts: number; prices: number };
 }
 
-function StockRow({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
+interface SelectionProps {
+  selected: boolean;
+  onToggle: () => void;
+}
+
+function StockRow({
+  item,
+  onOpen,
+  locale,
+  decimals,
+  selected,
+  onToggle,
+}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
   const t = useTranslations("stock");
   const { can } = usePermissions();
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
@@ -335,7 +421,10 @@ function StockRow({ item, onOpen, locale, decimals }: { item: StockItemView; onO
       className="group cursor-pointer transition-colors hover:bg-muted/40"
       onClick={() => onOpen(item.productId)}
     >
-      <TableCell className="max-w-64 pl-4 font-medium">
+      <TableCell className="pl-4">
+        <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} />
+      </TableCell>
+      <TableCell className="max-w-64 font-medium">
         <span className="block truncate">{item.name}</span>
         {item.belowMin ? (
           <span className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
@@ -396,7 +485,14 @@ function StockRow({ item, onOpen, locale, decimals }: { item: StockItemView; onO
   );
 }
 
-function StockCard({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
+function StockCard({
+  item,
+  onOpen,
+  locale,
+  decimals,
+  selected,
+  onToggle,
+}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
   const t = useTranslations("stock");
   const { can } = usePermissions();
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
@@ -406,6 +502,9 @@ function StockCard({ item, onOpen, locale, decimals }: { item: StockItemView; on
   return (
     <li className="rounded-xl border bg-card">
       <div className="flex items-stretch">
+        <div className="flex items-center border-r pl-3">
+          <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} />
+        </div>
         <button
           type="button"
           onClick={() => onOpen(item.productId)}
@@ -469,7 +568,14 @@ function StockCard({ item, onOpen, locale, decimals }: { item: StockItemView; on
 }
 
 /** Compact mode: one dense line per product. */
-function StockCompactRow({ item, onOpen, locale, decimals }: { item: StockItemView; onOpen: (id: number) => void } & RowFormat) {
+function StockCompactRow({
+  item,
+  onOpen,
+  locale,
+  decimals,
+  selected,
+  onToggle,
+}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
   const t = useTranslations("stock");
   const { can } = usePermissions();
   const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
@@ -478,6 +584,7 @@ function StockCompactRow({ item, onOpen, locale, decimals }: { item: StockItemVi
 
   return (
     <li className="group flex items-center gap-3 px-3 py-1.5 transition-colors hover:bg-muted/30">
+      <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} className="shrink-0" />
       <button
         type="button"
         onClick={() => onOpen(item.productId)}
@@ -523,35 +630,5 @@ function StockCompactRow({ item, onOpen, locale, decimals }: { item: StockItemVi
         )}
       </div>
     </li>
-  );
-}
-
-function FilterSelect({
-  ariaLabel,
-  value,
-  onChange,
-  allLabel,
-  options,
-}: {
-  ariaLabel: string;
-  value: string;
-  onChange: (value: string) => void;
-  allLabel: string;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={ariaLabel} className="w-full lg:w-36">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        <SelectItem value="all">{allLabel}</SelectItem>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }

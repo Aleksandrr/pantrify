@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, Search, ShoppingBasket } from "lucide-react";
+import { PackagePlus, Plus, ShoppingBasket, StickyNote } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useAddShoppingItem, useRemoveShoppingItem } from "./use-shopping";
@@ -9,11 +9,13 @@ import {
   useDeleteShoppingList,
   useRenameShoppingList,
 } from "./use-shopping";
-import { useAddStock, useCurrency, useLocations, useStores } from "@/modules/stock/use-stock";
+import { useAddStock, useCurrency, useLocations, useProductGroups, useQuantityUnits, useStores } from "@/modules/stock/use-stock";
+import { useProductConversions } from "@/modules/master-data/use-master-data";
 import type { ShoppingItemView } from "./shopping-logic";
 import type { ShoppingRowIdentity } from "./use-shopping";
 import type { Product } from "@/lib/grocy/schemas/product";
 import type { ShoppingList } from "@/lib/grocy/schemas/shopping";
+import { ProductFormDialog } from "@/modules/master-data/master-data-dialogs";
 import { formatPrice } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { Button } from "@/components/ui/button";
@@ -22,12 +24,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 
 /**
- * Inline quick-add: type a name, pick a suggestion, Enter adds with amount 1
- * (AnyList-style, design.md §5). The detailed dialog stays for notes/amounts.
+ * Inline quick-add (iteration #12): THE one way to add things to the list —
+ * type a name, pick a suggestion (Enter adds with amount 1), or use the two
+ * action rows at the bottom of the dropdown: add a free-form note row or
+ * create a new product right here and add it. The separate multi-add dialog
+ * is gone (the user asked to keep a single flow).
  */
 export function InlineAddProduct({ listId, products }: { listId: number; products: Product[] }) {
   const t = useTranslations("shopping");
@@ -35,12 +38,20 @@ export function InlineAddProduct({ listId, products }: { listId: number; product
   const add = useAddShoppingItem();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [createName, setCreateName] = useState<string | null>(null);
 
+  // Product-form data (lazily rendered once the user asks to create one).
+  const { data: groups } = useProductGroups();
+  const { data: locations } = useLocations();
+  const { data: units } = useQuantityUnits();
+  const { data: conversions } = useProductConversions();
+
+  const trimmed = query.trim();
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = trimmed.toLowerCase();
     if (needle.length === 0) return [];
     return products.filter((product) => product.name.toLowerCase().includes(needle)).slice(0, 8);
-  }, [products, query]);
+  }, [products, trimmed]);
 
   const submit = (product: Product): void => {
     add.mutate(
@@ -51,6 +62,21 @@ export function InlineAddProduct({ listId, products }: { listId: number; product
         quId: product.qu_id_purchase,
         note: null,
         productName: product.name,
+      },
+      { onSuccess: () => setQuery("") },
+    );
+  };
+
+  const submitNote = (): void => {
+    if (trimmed.length === 0) return;
+    add.mutate(
+      {
+        listId,
+        productId: null,
+        amount: 1,
+        quId: null,
+        note: trimmed,
+        productName: trimmed,
       },
       { onSuccess: () => setQuery("") },
     );
@@ -67,7 +93,8 @@ export function InlineAddProduct({ listId, products }: { listId: number; product
     if (first !== undefined) submit(first);
   };
 
-  const showList = open && query.trim().length > 0;
+  const showList = open && trimmed.length > 0;
+  const createOpen = createName !== null;
 
   return (
     <div className="relative">
@@ -101,29 +128,70 @@ export function InlineAddProduct({ listId, products }: { listId: number; product
           aria-label={t("product")}
           className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border bg-popover shadow-lg"
         >
-          {filtered.length === 0 ? (
-            <li className="px-3 py-2.5 text-sm text-muted-foreground">{t("noProducts")}</li>
-          ) : (
-            filtered.map((product) => (
-              <li key={product.id}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onClick={() => submit(product)}
-                  className="w-full px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                >
-                  {product.name}
-                </button>
-              </li>
-            ))
-          )}
+          {filtered.map((product) => (
+            <li key={product.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                onClick={() => submit(product)}
+                className="w-full px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                {product.name}
+              </button>
+            </li>
+          ))}
+          <li className="border-t" aria-hidden />
+          <li>
+            <button
+              type="button"
+              onClick={submitNote}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <StickyNote className="size-4 shrink-0" aria-hidden />
+              {t("addNoteInline", { name: trimmed })}
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() => setCreateName(trimmed)}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <PackagePlus className="size-4 shrink-0" aria-hidden />
+              {t("createProductInline", { name: trimmed })}
+            </button>
+          </li>
         </ul>
       )}
       {add.isError && (
         <p className="mt-1 text-sm text-destructive" role="alert">
           {translateGrocyError(add.error, tCommon)}
         </p>
+      )}
+
+      {createOpen && (
+        <ProductFormDialog
+          product={null}
+          defaultName={createName ?? ""}
+          groups={groups ?? []}
+          locations={locations ?? []}
+          units={units ?? []}
+          conversions={conversions ?? []}
+          onSaved={(productId) => {
+            // Chain: the fresh product goes straight onto the list. qu_id is
+            // omitted — Grocy defaults to the product's purchase unit.
+            add.mutate({
+              listId,
+              productId,
+              amount: 1,
+              quId: null,
+              note: null,
+              productName: createName ?? "",
+            });
+          }}
+          onClose={() => setCreateName(null)}
+        />
       )}
     </div>
   );
@@ -218,231 +286,6 @@ export function DeletePurchaseDialog({ list, onClose }: { list: ShoppingList; on
             {tCommon("remove")}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Multi-product add: check several products, set amounts, add in one go. */
-export function MultiAddDialog({
-  listId,
-  products,
-  onClose,
-}: {
-  listId: number;
-  products: Product[];
-  onClose: () => void;
-}) {
-  const t = useTranslations("shopping");
-  const tCommon = useTranslations("common");
-  const add = useAddShoppingItem();
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Map<number, number>>(new Map());
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const active = products.filter((product) => product.active);
-    if (needle.length === 0) return active.slice(0, 60);
-    return active.filter((product) => product.name.toLowerCase().includes(needle)).slice(0, 60);
-  }, [products, query]);
-
-  const toggle = (product: Product): void => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (next.has(product.id)) {
-        next.delete(product.id);
-      } else {
-        next.set(product.id, 1);
-      }
-      return next;
-    });
-  };
-
-  const setAmount = (productId: number, amount: number): void => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      next.set(productId, Math.max(1, amount));
-      return next;
-    });
-  };
-
-  const submitProducts = async (): Promise<void> => {
-    setBusy(true);
-    try {
-      for (const [productId, amount] of selected) {
-        const product = products.find((p) => p.id === productId);
-        if (product === undefined) continue;
-        await add.mutateAsync({
-          listId,
-          productId,
-          amount,
-          quId: product.qu_id_purchase,
-          note: null,
-          productName: product.name,
-        });
-      }
-      onClose();
-    } catch {
-      // Error toast already surfaced by the mutation; dialog stays open.
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitNote = async (): Promise<void> => {
-    const text = note.trim();
-    if (text.length === 0) return;
-    setBusy(true);
-    try {
-      await add.mutateAsync({
-        listId,
-        productId: null,
-        amount: 1,
-        quId: null,
-        note: text,
-        productName: text,
-      });
-      onClose();
-    } catch {
-      // Error toast already surfaced by the mutation.
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("addProductsTitle")}</DialogTitle>
-        </DialogHeader>
-        <Tabs defaultValue="products">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="products">{t("product")}</TabsTrigger>
-            <TabsTrigger value="note">{t("addNote")}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="products" className="space-y-3">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={tCommon("search")}
-                className="pl-9"
-                type="search"
-                aria-label={tCommon("search")}
-              />
-            </div>
-            <ul
-              className="max-h-80 divide-y overflow-y-auto rounded-lg border"
-              aria-label={t("product")}
-            >
-              {filtered.length === 0 ? (
-                <li className="px-3 py-6 text-center text-sm text-muted-foreground">{t("noProducts")}</li>
-              ) : (
-                filtered.map((product) => {
-                  const amount = selected.get(product.id);
-                  const checked = amount !== undefined;
-                  return (
-                    <li
-                      key={product.id}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2.5 transition-colors",
-                        checked ? "bg-primary/5" : "hover:bg-muted/40",
-                      )}
-                    >
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={() => toggle(product)}
-                        aria-label={product.name}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => toggle(product)}
-                        className="min-w-0 flex-1 text-left text-sm font-medium"
-                      >
-                        <span className="block truncate">{product.name}</span>
-                      </button>
-                      {checked && (
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-7 rounded-md"
-                            aria-label={t("decreaseAmount")}
-                            onClick={() => setAmount(product.id, (amount ?? 1) - 1)}
-                          >
-                            <Minus className="size-3.5" aria-hidden />
-                          </Button>
-                          <span className="w-8 text-center text-sm font-semibold tabular-nums">
-                            {amount}
-                          </span>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-7 rounded-md"
-                            aria-label={t("increaseAmount")}
-                            onClick={() => setAmount(product.id, (amount ?? 1) + 1)}
-                          >
-                            <Plus className="size-3.5" aria-hidden />
-                          </Button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground" role="status">
-                {t("addProductsSelected", { count: selected.size })}
-              </p>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-                  {tCommon("cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  disabled={busy || selected.size === 0}
-                  onClick={() => void submitProducts()}
-                >
-                  {t("addProductsSubmit")}
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-          <TabsContent value="note" className="space-y-3">
-            <div className="space-y-2">
-              <Label htmlFor="multi-note">{t("noteLabel")}</Label>
-              <Input
-                id="multi-note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                autoFocus
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void submitNote();
-                }}
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-                {tCommon("cancel")}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || note.trim().length === 0}
-                onClick={() => void submitNote()}
-              >
-                {t("addSubmit")}
-              </Button>
-            </div>
-          </TabsContent>
-        </Tabs>
       </DialogContent>
     </Dialog>
   );

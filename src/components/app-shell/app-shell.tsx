@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChefHat,
   House,
+  LayoutDashboard,
   Menu,
   Package,
   PanelLeftClose,
@@ -30,6 +31,9 @@ import { UserentityDialog } from "@/modules/assets/asset-dialogs";
 import { AssetIcon } from "@/modules/assets/asset-icon";
 import type { Userentity } from "@/lib/grocy/schemas/custom";
 
+const DashboardView = lazy(() =>
+  import("@/modules/dashboard/dashboard-view").then((m) => ({ default: m.DashboardView })),
+);
 const StockOverview = lazy(() =>
   import("@/modules/stock/stock-overview").then((m) => ({ default: m.StockOverview })),
 );
@@ -74,13 +78,14 @@ interface NavItem {
   household?: boolean;
 }
 
-/** Desktop sidebar (iteration #11): calendar is its own view; the account
- *  avatar moved to the header (top-right) — the sidebar top is the brand
- *  again; the operations journal lives in the account menu; custom assets
- *  (userentities with show_in_sidebar_menu) keep their own group — Grocy's
- *  own sidebar pattern. Items outside the user's permission scope are
- *  hidden (Grocy's own sidebar does the same via permission-XXX classes). */
+/** Desktop sidebar (iteration #12): the dashboard is the landing view; the
+ *  collapse button lives in the header (right of the account avatar), the
+ *  sidebar keeps only the brand and navigation. Custom assets (userentities
+ *  with show_in_sidebar_menu) keep their own group — Grocy's own sidebar
+ *  pattern. Items outside the user's permission scope are hidden (Grocy's own
+ *  sidebar does the same via permission-XXX classes). */
 const NAV_ITEMS: NavItem[] = [
+  { view: "dashboard", icon: LayoutDashboard },
   { view: "stock", icon: Package, permission: "STOCK" },
   { view: "shopping", icon: ShoppingBasket, permission: "SHOPPINGLIST" },
   { view: "recipes", icon: ChefHat, permission: "RECIPES" },
@@ -100,7 +105,7 @@ const TAB_ITEMS: NavItem[] = [
 
 function navKey(
   view: View,
-): "stock" | "shopping" | "recipes" | "household" | "calendar" | "assets" | "transactions" | "master" | "scanner" | "settings" {
+): "dashboard" | "stock" | "shopping" | "recipes" | "household" | "calendar" | "assets" | "transactions" | "master" | "scanner" | "settings" {
   switch (view) {
     case "history":
       return "transactions";
@@ -295,7 +300,7 @@ function BottomNav({
   const t = useTranslations("nav");
   const { can } = usePermissions();
   const canHousehold = useCanHousehold();
-  const moreActive = current === "master" || current === "assets" || current === "settings";
+  const moreActive = current === "dashboard" || current === "master" || current === "assets" || current === "settings";
   const tabs = TAB_ITEMS.filter(
     (item) => (item.permission === undefined || can(item.permission)) && (!item.household || canHousehold),
   );
@@ -377,9 +382,9 @@ function BottomTab({
   );
 }
 
-/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): master data,
- *  custom assets and creating a new asset type. The journal lives in the
- *  account menu (header avatar), like on desktop. */
+/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): the dashboard,
+ *  master data, custom assets and creating a new asset type. The journal
+ *  lives in the account menu (header avatar), like on desktop. */
 function MoreSheet({
   open,
   onClose,
@@ -409,6 +414,24 @@ function MoreSheet({
         className="top-auto bottom-0 left-1/2 translate-x-[-50%] translate-y-0 rounded-b-none rounded-t-2xl border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] duration-200 sm:max-w-md"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted" aria-hidden />
+        <ul className="space-y-0.5">
+          {[{ view: "dashboard" as View, label: t("dashboard"), icon: LayoutDashboard }].map(({ view, label, icon: Icon }) => (
+            <li key={view}>
+              <button
+                type="button"
+                onClick={() => go(view)}
+                aria-current={current === view ? "page" : undefined}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4.5" aria-hidden />
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
         {can("MASTER_DATA_EDIT") && (
           <ul className="space-y-0.5">
             {[{ view: "master" as View, label: t("master"), icon: BookOpen }].map(({ view, label, icon: Icon }) => (
@@ -500,7 +523,7 @@ function AppShellInner() {
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
   const tNav = useTranslations("nav");
-  const { view, productId, tab, entity, navigate } = useViewRouter();
+  const { view, productId, tab, entity, stockStatus, navigate } = useViewRouter();
 
   // Collapsible sidebar (desktop): 256px <-> 56px icon rail (docs/project/design.md §4).
   const [rail, toggleSidebar] = useSidebarRail();
@@ -516,30 +539,49 @@ function AppShellInner() {
   );
 
   const title =
-    view === "stock"
-      ? tStock("title")
-      : view === "product"
-        ? tProduct("title")
-        : view === "shopping"
-          ? tShopping("title")
-          : view === "recipes" || view === "recipe"
-            ? tRecipes("title")
-            : view === "household"
-              ? tHousehold("title")
-              : view === "calendar"
-                ? tCalendar("title")
-                : view === "assets"
-                  ? (activeEntity?.caption ?? tNav("assets"))
-                  : view === "history"
-                    ? tTransactions("title")
-                    : view === "master"
-                      ? tMaster("title")
-                      : view === "scanner"
-                        ? tScanner("title")
-                        : tSettings("title");
+    view === "dashboard"
+      ? t("app.name")
+      : view === "stock"
+        ? tStock("title")
+        : view === "product"
+          ? tProduct("title")
+          : view === "shopping"
+            ? tShopping("title")
+            : view === "recipes" || view === "recipe"
+              ? tRecipes("title")
+              : view === "household"
+                ? tHousehold("title")
+                : view === "calendar"
+                  ? tCalendar("title")
+                  : view === "assets"
+                    ? (activeEntity?.caption ?? tNav("assets"))
+                    : view === "history"
+                      ? tTransactions("title")
+                      : view === "master"
+                        ? tMaster("title")
+                        : view === "scanner"
+                          ? tScanner("title")
+                          : tSettings("title");
 
   const onOpenAsset = (recordId: number | null): void => {
     navigate("assets", recordId ?? undefined, undefined, entity ?? undefined);
+  };
+
+  const goDashboard = (target: import("@/modules/dashboard/dashboard-view").DashboardTarget): void => {
+    switch (target.kind) {
+      case "view":
+        navigate(target.view);
+        return;
+      case "householdTab":
+        navigate("household", undefined, target.tab);
+        return;
+      case "stockStatus":
+        navigate("stock", undefined, undefined, undefined, target.status);
+        return;
+      case "mealPlan":
+        navigate("recipes", undefined, "mealPlan");
+        return;
+    }
   };
 
   return (
@@ -573,27 +615,6 @@ function AppShellInner() {
           onNewEntity={() => setNewEntityDialog(true)}
           onNavigate={(nextView, entityName) => navigate(nextView, undefined, undefined, entityName)}
         />
-
-        <div
-          className={cn(
-            "flex items-center border-t border-sidebar-border py-3",
-            rail ? "justify-center px-1" : "justify-end px-4",
-          )}
-        >
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
-            title={undefined}
-            className={cn(
-              "flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors",
-              "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-            )}
-          >
-            {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
-          </button>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -603,19 +624,40 @@ function AppShellInner() {
             {/* Mobile: the brand lives in the header (top-left). */}
             <BrandMark className="size-8 shrink-0 rounded-lg text-primary lg:hidden" />
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</h1>
-            {/* Account — avatar top-right «like normal systems»: theme,
+            {/* Account — avatar + name top-right «like normal systems»: theme,
                 journal and settings live in its menu. */}
             <UserMenuButton
               compact
               onNavigateSettings={() => navigate("settings")}
               onNavigateJournal={() => navigate("history")}
             />
+            {/* Sidebar collapse — top-right, right of the account avatar
+                (iteration #12). */}
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
+              title={undefined}
+              className={cn(
+                "hidden size-9 items-center justify-center rounded-lg border bg-background text-muted-foreground transition-colors lg:flex",
+                "hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              )}
+            >
+              {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
+            </button>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10" id="main">
           <Suspense fallback={<ViewFallback />}>
-            {view === "stock" && <StockOverview onOpenProduct={(id) => navigate("product", id)} />}
+            {view === "dashboard" && <DashboardView onNavigate={goDashboard} />}
+            {view === "stock" && (
+              <StockOverview
+                key={stockStatus}
+                initialStatus={stockStatus}
+                onOpenProduct={(id) => navigate("product", id)}
+              />
+            )}
             {view === "product" &&
               (productId !== null ? (
                 <ProductDetail productId={productId} onBack={() => navigate("stock")} />

@@ -12,6 +12,7 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ function EquipmentDetailDialog({ item, onClose, onEdit }: { item: Equipment; onC
 export function EquipmentTab() {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const { data: equipment, isLoading, isError, error, refetch } = useEquipment();
   const remove = useDeleteEquipment();
   const { can } = usePermissions();
@@ -85,8 +87,10 @@ export function EquipmentTab() {
   const [detail, setDetail] = useState<Equipment | null>(null);
   const [formTarget, setFormTarget] = useState<Equipment | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("equipment");
+  const selection = useListSelection<Equipment>((row) => row.id, search);
   const canEdit = can("EQUIPMENT");
 
   const needle = search.trim().toLowerCase();
@@ -100,6 +104,7 @@ export function EquipmentTab() {
   }, [equipment, needle]);
 
   const paged = usePagedItems(visible, prefs.pageSize, search);
+  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
 
   const columns: ListColumn<Equipment>[] = [
     {
@@ -177,12 +182,7 @@ export function EquipmentTab() {
             type="search"
           />
         </div>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
-        />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canEdit && (
           <Button size="sm" onClick={() => setFormTarget(null)}>
             <Plus className="size-4" aria-hidden />
@@ -190,6 +190,22 @@ export function EquipmentTab() {
           </Button>
         )}
       </div>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canEdit && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={remove.isPending || selection.count === 0}
+            onClick={() => setBulkDelete(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {tList("bulkDelete")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {isLoading ? (
         <div className="space-y-2" aria-busy="true">
@@ -211,6 +227,12 @@ export function EquipmentTab() {
             columns={columns}
             keyOf={(row) => row.id}
             ariaLabel={t("title")}
+            selectionAdapter={{
+              selection,
+              pageItems: paged.pageItems,
+              rowLabel: (row) => row.name,
+              selectAllLabel: tList("selectAll"),
+            }}
             renderCard={(row) => {
               const preview = descriptionPreview(row.description);
               const hasManual = row.instruction_manual_file_name !== null && row.instruction_manual_file_name.length > 0;
@@ -256,6 +278,8 @@ export function EquipmentTab() {
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}
@@ -281,6 +305,20 @@ export function EquipmentTab() {
             remove.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) });
           }}
           onClose={() => setDeleteTarget(null)}
+        />
+      )}
+      {bulkDelete && bulkDeleteIds.length > 0 && (
+        <DeleteConfirmDialog
+          name={bulkDeleteIds.map((row) => row.name).join(", ")}
+          busy={remove.isPending}
+          onConfirm={() => {
+            for (const row of bulkDeleteIds) {
+              remove.mutate(row.id);
+            }
+            selection.clear();
+            setBulkDelete(false);
+          }}
+          onClose={() => setBulkDelete(false)}
         />
       )}
     </div>

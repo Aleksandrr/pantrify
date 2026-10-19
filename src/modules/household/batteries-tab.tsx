@@ -14,6 +14,8 @@ import { settingNumber, useUserSettings } from "@/modules/settings/use-user-sett
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
+import { LabeledSelect } from "@/components/list/list-filters";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,6 +37,7 @@ export function BatteriesTab({
 }) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const { data: batteries, isLoading, isError, error, refetch } = useBatteriesCurrent();
   const charge = useChargeBattery();
   const remove = useDeleteBattery();
@@ -43,11 +46,14 @@ export function BatteriesTab({
   const dueSoonDays = Math.max(0, settingNumber(userSettings, "batteries_due_soon_days", 5));
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "overdue" | "today" | "soon" | "ok">("all");
   const [detail, setDetail] = useState<BatteryCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<BatteryObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("batteries");
+  const selection = useListSelection<BatteryCurrent>((row) => row.battery_id, `${search}|${statusFilter}`);
   const canCharge = can("BATTERIES_TRACK_CHARGE_CYCLE");
   const canEdit = can("MASTER_DATA_EDIT");
 
@@ -63,10 +69,18 @@ export function BatteriesTab({
   const needle = search.trim().toLowerCase();
   const visible = useMemo(() => {
     const rows = sortBatteries(batteries ?? [], now, dueSoonDays);
-    return needle.length === 0 ? rows : rows.filter((row) => row.battery.name.toLowerCase().includes(needle));
-  }, [batteries, needle, now, dueSoonDays]);
+    const searched = needle.length === 0 ? rows : rows.filter((row) => row.battery.name.toLowerCase().includes(needle));
+    if (statusFilter === "all") return searched;
+    return searched.filter((row) => {
+      const status = scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays);
+      if (statusFilter === "ok") return status !== "overdue" && status !== "dueToday" && status !== "dueSoon";
+      if (statusFilter === "overdue") return status === "overdue";
+      if (statusFilter === "today") return status === "dueToday";
+      return status === "dueSoon";
+    });
+  }, [batteries, needle, now, dueSoonDays, statusFilter]);
 
-  const paged = usePagedItems(visible, prefs.pageSize, search);
+  const paged = usePagedItems(visible, prefs.pageSize, `${search}|${statusFilter}`);
 
   const counts = batteryCounts(batteries ?? [], now);
 
@@ -87,6 +101,19 @@ export function BatteriesTab({
   const onCharge = (row: BatteryCurrent): void => {
     void charge.mutateAsync({ batteryId: row.battery_id, batteryName: row.battery.name });
   };
+
+  // Bulk actions over the checked rows (iteration #12).
+  const bulkCharge = (): void => {
+    for (const row of visible) {
+      if (selection.isSelected(row)) {
+        void charge.mutateAsync({ batteryId: row.battery_id, batteryName: row.battery.name });
+      }
+    }
+    selection.clear();
+  };
+  const bulkDeleteIds = visible
+    .filter((row) => selection.isSelected(row))
+    .map((row) => ({ id: row.battery_id, name: row.battery.name }));
 
   return (
     <div className="space-y-4">
@@ -118,7 +145,7 @@ export function BatteriesTab({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-44 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -133,12 +160,20 @@ export function BatteriesTab({
             type="search"
           />
         </div>
-        <ListDisplayMenu
-          mode={prefs.mode}
-          pageSize={prefs.pageSize}
-          onModeChange={prefs.setMode}
-          onPageSizeChange={prefs.setPageSize}
+        <LabeledSelect
+          label={t("filterStatusLabel")}
+          value={statusFilter}
+          onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+          options={[
+            { value: "overdue", label: t("batteryFilterOverdue") },
+            { value: "today", label: t("batteryFilterToday") },
+            { value: "soon", label: t("batteryFilterSoon") },
+            { value: "ok", label: t("batteryFilterOk") },
+          ]}
+          allLabel={t("batteryFilterAll")}
+          className="w-36"
         />
+        <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canEdit && (
           <Button size="sm" onClick={() => setFormTarget(null)}>
             <Plus className="size-4" aria-hidden />
@@ -146,6 +181,28 @@ export function BatteriesTab({
           </Button>
         )}
       </div>
+
+      <BulkActionBar count={selection.count} onClear={selection.clear}>
+        {canCharge && (
+          <Button type="button" size="sm" disabled={charge.isPending} onClick={bulkCharge}>
+            <BatteryCharging className="size-4" aria-hidden />
+            {tList("bulkCharge")}
+          </Button>
+        )}
+        {canEdit && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={remove.isPending || selection.count === 0}
+            onClick={() => setBulkDelete(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {tList("bulkDelete")}
+          </Button>
+        )}
+      </BulkActionBar>
 
       {isLoading ? (
         <div className="space-y-2" aria-busy="true">
@@ -166,6 +223,12 @@ export function BatteriesTab({
             items={paged.pageItems}
             keyOf={(row) => row.battery_id}
             ariaLabel={t("title")}
+            selectionAdapter={{
+              selection,
+              pageItems: paged.pageItems,
+              rowLabel: (row) => row.battery.name,
+              selectAllLabel: tList("selectAll"),
+            }}
             columns={[
               {
                 header: t("colName"),
@@ -277,6 +340,8 @@ export function BatteriesTab({
             from={paged.from}
             to={paged.to}
             onPage={paged.setPage}
+            pageSize={prefs.pageSize}
+            onPageSizeChange={prefs.setPageSize}
           />
         </div>
       )}
@@ -304,6 +369,20 @@ export function BatteriesTab({
             remove.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) });
           }}
           onClose={() => setDeleteTarget(null)}
+        />
+      )}
+      {bulkDelete && bulkDeleteIds.length > 0 && (
+        <DeleteConfirmDialog
+          name={bulkDeleteIds.map((row) => row.name).join(", ")}
+          busy={remove.isPending}
+          onConfirm={() => {
+            for (const row of bulkDeleteIds) {
+              remove.mutate(row.id);
+            }
+            selection.clear();
+            setBulkDelete(false);
+          }}
+          onClose={() => setBulkDelete(false)}
         />
       )}
     </div>
