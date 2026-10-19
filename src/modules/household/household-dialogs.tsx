@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
-  batteryObjectToForm,
   choreObjectToForm,
   type BatteryFormValues,
   type ChoreFormValues,
@@ -29,7 +28,6 @@ import type {
   TaskObject,
 } from "@/lib/grocy/schemas/household";
 import type { User } from "@/lib/grocy/schemas/misc";
-import type { Product } from "@/lib/grocy/schemas/product";
 import { useProducts } from "@/modules/stock/use-stock";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -416,7 +414,7 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="none">{tCommon("none")}</SelectItem>
+                            <SelectItem value="none">{t("noProduct")}</SelectItem>
                             {activeProducts.map((product) => (
                               <SelectItem key={product.id} value={String(product.id)}>
                                 {product.name}

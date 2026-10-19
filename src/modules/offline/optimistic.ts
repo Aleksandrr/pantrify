@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { CurrentStockItem } from "@/lib/grocy/schemas/stock";
 import type { ShoppingListItem } from "@/lib/grocy/schemas/shopping";
-import type { BatteryChargeCycle, ChoreLog, ChoreCurrent, TaskObject } from "@/lib/grocy/schemas/household";
+import type { BatteryChargeCycle, BatteryCurrent, ChoreLog, ChoreCurrent, TaskObject } from "@/lib/grocy/schemas/household";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { formatDbTimestamp, resolveShoppingRow } from "@/modules/shopping/shopping-logic";
 import type { QueueOp } from "./queue-types";

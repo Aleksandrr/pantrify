@@ -38,7 +38,7 @@ export const choreObjectSchema = z.object({
   rescheduled_date: z.union([z.string(), z.null()]),
   rescheduled_next_execution_assigned_to_user_id: nullableNumber,
   row_created_timestamp: dateTimeSchema,
-  userfields: z.record(z.string(), z.unknown()).nullable(),
+  userfields: z.record(z.string(), z.unknown()).nullish(),
 });
 
 export type ChoreObject = z.infer<typeof choreObjectSchema>;
@@ -102,7 +102,7 @@ export const taskObjectSchema = z.object({
   category_id: nullableNumber,
   assigned_to_user_id: nullableNumber,
   row_created_timestamp: dateTimeSchema,
-  userfields: z.record(z.string(), z.unknown()).nullable(),
+  userfields: z.record(z.string(), z.unknown()).nullish(),
 });
 
 export type TaskObject = z.infer<typeof taskObjectSchema>;
@@ -128,7 +128,7 @@ export const batteryObjectSchema = z.object({
   charge_interval_days: z.number(),
   active: boolIntSchema,
   row_created_timestamp: dateTimeSchema,
-  userfields: z.record(z.string(), z.unknown()).nullable(),
+  userfields: z.record(z.string(), z.unknown()).nullish(),
 });
 
 export type BatteryObject = z.infer<typeof batteryObjectSchema>;
@@ -176,7 +176,7 @@ export const equipmentSchema = z.object({
   description: nullableString,
   instruction_manual_file_name: nullableString,
   row_created_timestamp: dateTimeSchema,
-  userfields: z.record(z.string(), z.unknown()).nullable(),
+  userfields: z.record(z.string(), z.unknown()).nullish(),
 });
 
 export type Equipment = z.infer<typeof equipmentSchema>;

@@ -73,6 +73,35 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 - **Картинки** — `/api/files/{group}/{base64(name)}?force_serve_as=picture`
   (хелпер `grocyPictureUrl`, productpictures/recipepictures).
 
+## Бытовой блок (0.6.0)
+
+Слои `src/lib/grocy/endpoints/chores.ts` / `tasks.ts` / `batteries.ts`
+(equipment — в `objects.ts`) + `src/lib/grocy/schemas/household.ts` +
+`src/modules/household/*`:
+
+- **Вьюха** — вкладки Дела/Задачи/Батарейки/Оборудование (`?view=household`),
+  единый паттерн «срочность-вперёд + действие в строке + журнал в деталях».
+- **Два формата данных** (gotchas №19): редактируемая строка
+  `/objects/{chores,batteries,tasks}` и серверный расчёт расписания
+  `/chores`, `/batteries` (chores_current/batteries_current). UI-обзор читает
+  current, формы — object-строки. `GET /tasks` скрывает выполненные — читаем
+  `/objects/tasks` (№20).
+- **Действия расписания — офлайн-шов**: ops `chore.execute`,
+  `battery.charge`, `task.complete`, `task.undo` (+ оптимистичные патчи:
+  last_tracked_time, временная строка журнала с отрицательным id, done-флаг).
+  Undo выполнений/зарядок — только онлайн: нужен серверный id записи журнала
+  (POST `/chores/executions/{id}/undo`, `/batteries/charge-cycles/{id}/undo`).
+- **Журналы** — `/objects/chores_log` и `/objects/battery_charge_cycles`
+  с фильтром `query[]=…` и `order=…:desc` (синтаксис №21), монтируются
+  только при открытом диалоге. Детали — `GET /chores/{id}`,
+  `GET /batteries/{id}` (tracked_count, средний интервал, циклы).
+- **Справочный CRUD** (дела, задачи, категории, батарейки, оборудование) —
+  онлайн-без-очереди, паттерн справочников; assignment-логика
+  мультипользовательских хозяйств — вне объёма (plans/005).
+- **Мануалы оборудования** — `/api/grocy/files/equipmentmanuals/{base64(имя)}`
+  через BFF-прокси (хелпер `grocyFileUrl`, без force_serve_as: PDF
+  открывается инлайн).
+
 ## Ключевые решения
 
 - **BFF вместо прямых вызовов**: API-ключ не попадает в JS-контекст (OWASP A04), нет зависимости от CORS целевого инстанса, единая точка валидации и логирования.

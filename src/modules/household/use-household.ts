@@ -18,7 +18,9 @@ import {
   deleteTaskCategory,
   executeChore,
   getBatteries,
+  getBattery,
   getBatteryChargeCycles,
+  getChore,
   getChoreLog,
   getChoreObjects,
   getChores,
@@ -99,6 +101,24 @@ export function useBatteryChargeCycles(batteryId: number, limit = 15) {
   });
 }
 
+/** GET /batteries/{id} — charge_cycles_count and last_charged (detail dialog). */
+export function useBatteryDetail(batteryId: number) {
+  return useQuery({
+    queryKey: ["grocy", "batteries", batteryId],
+    queryFn: () => getBattery(batteryId),
+    staleTime: 15_000,
+  });
+}
+
+/** GET /chores/{id} — tracked_count / average frequency (detail dialog). */
+export function useChoreDetail(choreId: number) {
+  return useQuery({
+    queryKey: ["grocy", "chores", choreId],
+    queryFn: () => getChore(choreId),
+    staleTime: 15_000,
+  });
+}
+
 // ─── Schedule actions (offline seam) ────────────────────────────────────────
 
 type ScheduleOutcome = { status: "queued" } | { status: "synced" };
@@ -130,14 +150,14 @@ export function useExecuteChore() {
     mutationFn: async (input: {
       choreId: number;
       choreName: string;
-      trackedTime?: string;
-      skipped?: boolean;
+      trackedTime?: string | undefined;
+      skipped?: boolean | undefined;
     }): Promise<ScheduleOutcome> => {
       const trackedTime = input.trackedTime ?? dbNow();
       const outcome = await run({
         op: { kind: "chore.execute", choreId: input.choreId, trackedTime, skipped: input.skipped ?? false },
         productName: input.choreName,
-        execute: () => executeChore(input.choreId, { tracked_time: trackedTime, skipped: input.skipped }),
+        execute: () => executeChore(input.choreId, { tracked_time: trackedTime, skipped: input.skipped ?? false }),
       });
       return outcome.status === "queued" ? { status: "queued" } : { status: "synced" };
     },
@@ -156,7 +176,7 @@ export function useChargeBattery() {
     mutationFn: async (input: {
       batteryId: number;
       batteryName: string;
-      trackedTime?: string;
+      trackedTime?: string | undefined;
     }): Promise<ScheduleOutcome> => {
       const trackedTime = input.trackedTime ?? dbNow();
       const outcome = await run({

@@ -7,6 +7,7 @@ import { formatRelativeDays, formatShortDate } from "@/lib/format";
 import { daysUntil } from "@/lib/stock-logic";
 import {
   type ScheduleStatus,
+  type TaskDueStatus,
   describePeriod,
   formatWeeklyDays,
 } from "./household-logic";
@@ -107,6 +108,52 @@ export function UserChip({ name, muted = false }: { name: string; muted?: boolea
     >
       <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
       <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Due badge for tasks (plain ISO dates — no time part). */
+export function TaskDueBadge({ status, dueDate }: { status: TaskDueStatus; dueDate: string | null }) {
+  const t = useTranslations("household");
+  const locale = useLocale();
+
+  if (status === "none") {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/70">
+        <CircleOff className="size-3.5" aria-hidden />
+        {t("noDueDate")}
+      </span>
+    );
+  }
+  if (status === "overdue") {
+    const relative = formatRelativeDays(daysUntil(dueDate?.slice(0, 10) ?? "", new Date()), locale);
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+        <AlertTriangle className="size-3.5" aria-hidden />
+        {t("overdueBadge")}: {relative}
+      </span>
+    );
+  }
+  if (status === "today") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+        <CalendarClock className="size-3.5" aria-hidden />
+        {t("dueToday")}
+      </span>
+    );
+  }
+  if (status === "tomorrow") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+        <Sparkles className="size-3.5" aria-hidden />
+        {t("dueTomorrow")}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <CalendarClock className="size-3.5" aria-hidden />
+      {formatShortDate(dueDate?.slice(0, 10) ?? "", locale)}
     </span>
   );
 }

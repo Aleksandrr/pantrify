@@ -635,6 +635,223 @@ async function main() {
   }
   console.log(`План питания: секции ${SECTION_NAMES.length}, записей добавлено ${plannedEntries}`);
 
+
+  // ─── Бытовой блок: дела / задачи / батарейки / оборудование ────────────────
+  // Уборка английских демо-данных (журналы/циклы каскадятся по FK).
+  for (const [entity, order] of [
+    ["tasks", 0],
+    ["task_categories", 1],
+    ["chores", 2],
+    ["batteries", 3],
+    ["equipment", 4],
+  ]) {
+    const rows = await api(`objects/${entity}`);
+    const foreign = rows.filter((row) => !/[а-яА-ЯёЁ]/.test(row.name ?? ""));
+    for (const row of foreign) {
+      await api(`objects/${entity}/${row.id}`, "DELETE");
+    }
+    if (foreign.length > 0) console.log(`Уборка ${entity}: удалено ${foreign.length}`);
+  }
+
+  // Дела: name → { period_type, interval, config, day, start, tracked?[] }
+  // start/tracked — смещения в днях от сегодня; состояния: просрочено/сегодня/скоро.
+  // Состояния подобраны под SQL-вью chores_current (gotchas №25):
+  // daily при tracked берёт ВРЕМЯ из start_date → для daily старт с " 00:00:00".
+  const CHORES = [
+    { name: "Вынести мусор", period: "daily", interval: 1, start: "-2dt" }, // просрочено (старт без отметок)
+    { name: "Протереть пыль", period: "daily", interval: 3, start: "-1dt", tracked: [-9, -3] }, // сегодня
+    { name: "Помыть пол", period: "weekly", interval: 1, config: "friday", start: -20, tracked: [-3] }, // скоро
+    { name: "Сменить постельное белье", period: "weekly", interval: 2, config: "monday", start: -30, tracked: [-7] }, // запланировано
+    { name: "Помыть окна", period: "monthly", interval: 2, day: 15, start: -45, tracked: [-40] }, // запланировано
+    { name: "Проверить аптечку", period: "yearly", interval: 1, start: -300, tracked: [-300] }, // запланировано
+    { name: "Разобрать кладовку", period: "manually" }, // без расписания
+  ];
+  const existingChores = await api("objects/chores");
+  const choreIdByName = new Map(existingChores.map((row) => [row.name, row.id]));
+  for (const chore of CHORES) {
+    const body = {
+      name: chore.name,
+      period_type: chore.period,
+      period_interval: chore.interval ?? 1,
+      period_config: chore.config ?? null,
+      period_days: chore.day ?? null,
+      track_date_only: 1,
+      rollover: 0,
+      active: 1,
+      ...(chore.start !== undefined
+        ? {
+            start_date:
+              typeof chore.start === "string" && chore.start.endsWith("dt")
+                ? `${day(Number(chore.start.slice(0, -2)))} 00:00:00`
+                : day(chore.start),
+          }
+        : {}),
+    };
+    if (choreIdByName.has(chore.name)) {
+      await api(`objects/chores/${choreIdByName.get(chore.name)}`, "PUT", body);
+    } else {
+      const created = await api("objects/chores", "POST", body);
+      choreIdByName.set(chore.name, createdId(created));
+    }
+    // Журнал выполнений в прошлое — детерминированное состояние демо.
+    // chores_log/battery_charge_cycles — NoDelete-сущности (gotchas №26):
+    // строки нельзя удалить через /objects. Но вью chores_current считает
+    // MAX(tracked_time) только по undone=0 → «лишние» записи отменяем
+    // (POST …/undo), они остаются в журнале помеченными «отменено».
+    // track_date_only=1 усекает время отметки до 00:00:00 (ChoresService).
+    const choreId = choreIdByName.get(chore.name);
+    const wanted = new Set((chore.tracked ?? []).map((offset) => `${day(offset)} 00:00:00`));
+    const log = await api(`objects/chores_log?query[]=chore_id=${choreId}&order=tracked_time:desc`);
+    for (const row of log) {
+      if (row.undone === 1) continue;
+      if (wanted.has(row.tracked_time)) continue;
+      await api(`chores/executions/${row.id}/undo`, "POST");
+    }
+    const logFresh = await api(`objects/chores_log?query[]=chore_id=${choreId}`);
+    for (const offset of chore.tracked ?? []) {
+      const when = `${day(offset)} 12:00:00`; // сервис усечёт до 00:00:00 сам
+      if (logFresh.some((row) => row.undone === 0 && row.tracked_time === `${day(offset)} 00:00:00`)) continue;
+      await api(`chores/${choreId}/execute`, "POST", { tracked_time: when });
+    }
+  }
+  console.log(`Дела: ${CHORES.length} (расписания: ежедневно/еженедельно/ежемесячно/ежегодно/по необходимости)`);
+
+  // Категории задач и задачи: name → { due (дни), category, done? }
+  const TASK_CATEGORIES = ["Покупки", "Дом", "Здоровье", "Финансы"];
+  const categoryEnsurer = await ensureList("task_categories");
+  const categoryIds = {};
+  for (const name of TASK_CATEGORIES) {
+    categoryIds[name] = await categoryEnsurer.id(name);
+  }
+  const TASKS = [
+    { name: "Купить фильтр для воды", due: -1, category: "Покупки" },
+    { name: "Записаться к стоматологу", due: 0, category: "Здоровье" },
+    { name: "Оплатить коммуналку до 25-го", due: 3, category: "Финансы" },
+    { name: "Сдать куртку в химчистку", due: null, category: "Дом" },
+    { name: "Забрать посылку с почты", due: -4, category: null, done: -2 },
+    { name: "Продлить подписку на музыку", due: 9, category: "Финансы" },
+  ];
+  const existingTasks = await api("objects/tasks");
+  const taskIdByName = new Map(existingTasks.map((row) => [row.name, row.id]));
+  for (const task of TASKS) {
+    const body = {
+      name: task.name,
+      due_date: task.due === null ? null : day(task.due),
+      category_id: task.category === null ? null : categoryIds[task.category] ?? null,
+      assigned_to_user_id: null,
+      ...(task.done !== undefined
+        ? { done: 1, done_timestamp: `${day(task.done)} 15:30:00` }
+        : {}),
+    };
+    if (taskIdByName.has(task.name)) {
+      await api(`objects/tasks/${taskIdByName.get(task.name)}`, "PUT", body);
+    } else {
+      await api("objects/tasks", "POST", body);
+    }
+  }
+  console.log(`Задачи: ${TASKS.length} (просроченная, на сегодня, выполненная)`);
+
+  // Батарейки: name → { interval, usedIn, charged? (дни назад) }
+  // Состояния: просрочена к зарядке / сегодня / скоро / запланировано.
+  const BATTERIES = [
+    { name: "АА пульт ТВ", interval: 30, usedIn: "Гостиная", charged: -40 }, // просрочено (10 дн)
+    { name: "ААА беспроводная клавиатура", interval: 60, usedIn: "Кабинет", charged: 0 }, // сегодня
+    { name: "АА кухонный термометр", interval: 90, usedIn: "Кухня", charged: -85 }, // скоро (5 дн)
+    { name: "Крона дымовый извещатель", interval: 180, usedIn: "Коридор", charged: -180 }, // сегодня
+  ];
+  const existingBatteries = await api("objects/batteries");
+  const batteryIdByName = new Map(existingBatteries.map((row) => [row.name, row.id]));
+  for (const battery of BATTERIES) {
+    const body = {
+      name: battery.name,
+      used_in: battery.usedIn,
+      charge_interval_days: battery.interval,
+      active: 1,
+    };
+    if (batteryIdByName.has(battery.name)) {
+      await api(`objects/batteries/${batteryIdByName.get(battery.name)}`, "PUT", body);
+    } else {
+      const created = await api("objects/batteries", "POST", body);
+      batteryIdByName.set(battery.name, createdId(created));
+    }
+    if (battery.charged !== undefined) {
+      const batteryId = batteryIdByName.get(battery.name);
+      const when = `${day(battery.charged)} ${battery.charged === 0 ? "07:00:00" : "12:00:00"}`;
+      // Вью batteries_current берёт MAX(tracked_time) по undone=0 → все лишние
+      // активные циклы отменяем (undo), целевой пишем/оставляем.
+      const cycles = await api(`objects/battery_charge_cycles?query[]=battery_id=${batteryId}&order=tracked_time:desc`);
+      for (const row of cycles) {
+        if (row.undone === 1) continue;
+        if (row.tracked_time === when) continue;
+        await api(`batteries/charge-cycles/${row.id}/undo`, "POST");
+      }
+      const cyclesFresh = await api(`objects/battery_charge_cycles?query[]=battery_id=${batteryId}`);
+      if (!cyclesFresh.some((row) => row.undone === 0 && row.tracked_time === when)) {
+        await api(`batteries/${batteryId}/charge`, "POST", { tracked_time: when });
+      }
+    }
+  }
+  console.log(`Батарейки: ${BATTERIES.length} (просрочена к зарядке, заряжена сегодня)`);
+
+  // Оборудование: описание (HTML у пылесоса), мануал — маленький PDF для одного.
+  const EQUIPMENT = [
+    {
+      name: "Пылесос Dyson V8",
+      description: "<p>Мойка фильтра — раз в месяц, полная сушка 24 часа.</p><p>Зарядная станция — у входа.</p>",
+      manual: "dyson-v8-manual.pdf",
+    },
+    {
+      name: "Мультиварка Redmond RMC-M90",
+      description: "Режим «Тушение» — 2 часа. Прокладку крышки менять раз в год.",
+    },
+    {
+      name: "Стиральная машина LG F1296",
+      description: "Чистка фильтра насоса — раз в 2 месяца. Колоть на 800 оборотов.",
+    },
+  ];
+  const existingEquipment = await api("objects/equipment");
+  const equipmentIdByName = new Map(existingEquipment.map((row) => [row.name, row.id]));
+  for (const item of EQUIPMENT) {
+    const body = {
+      name: item.name,
+      description: item.description,
+      instruction_manual_file_name: item.manual ?? null,
+    };
+    if (equipmentIdByName.has(item.name)) {
+      await api(`objects/equipment/${equipmentIdByName.get(item.name)}`, "PUT", body);
+    } else {
+      await api("objects/equipment", "POST", body);
+    }
+  }
+  // Мини-PDF для демонстрации ссылки «Открыть инструкцию» (латиница — Helvetica).
+  // Имя файла в URL — base64 (проверено вживую: плейн-имя в PUT/DELETE — 400).
+  const minimalPdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 96 >> stream
+BT /F1 16 Tf 72 770 Td (Dyson V8 - quick start guide) Tj 0 -24 Td (Demo manual for Kladovaya) Tj ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+trailer << /Root 1 0 R /Size 6 >>
+%%EOF`;
+  // PUT /files пишет ТЕЛО ЗАПРОСА как есть (без JSON/base64-обёртки) и падает
+  // «Error while creating file», если файл уже существует (fopen 'xb') →
+  // сначала DELETE (файла может не быть — игнорируем), затем PUT сырыми байтами.
+  const manualNameB64 = Buffer.from("dyson-v8-manual.pdf", "utf8").toString("base64");
+  const manualUrl = `${BASE}/api/files/equipmentmanuals/${manualNameB64}`;
+  const deleteResponse = await fetch(manualUrl, { method: "DELETE" });
+  void deleteResponse; // 204 или 404 — оба допустимы
+  const uploadResponse = await fetch(manualUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "application/pdf" },
+    body: Buffer.from(minimalPdf, "utf8"),
+  });
+  if (!uploadResponse.ok) {
+    throw new Error(`PUT мануала → ${uploadResponse.status}: ${(await uploadResponse.text()).slice(0, 200)}`);
+  }
+  console.log(`Оборудование: ${EQUIPMENT.length} (HTML-описание, PDF-мануал у пылесоса)`);
+
   console.log("Готово. Откройте приложение — данные на русском.");
 }
 

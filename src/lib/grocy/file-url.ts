@@ -21,3 +21,12 @@ export function grocyPictureUrl(
   if (bestFitWidth !== undefined) params.set("best_fit_width", String(bestFitWidth));
   return `/api/grocy/files/${group}/${toBase64(fileName)}?${params.toString()}`;
 }
+
+/**
+ * BFF URL for non-picture files (equipment manuals, PDFs). No
+ * `force_serve_as`: Grocy streams with the detected content type and the
+ * browser renders PDFs inline; the BFF enforces its 5 MiB cap.
+ */
+export function grocyFileUrl(group: string, fileName: string): string {
+  return `/api/grocy/files/${group}/${toBase64(fileName)}`;
+}

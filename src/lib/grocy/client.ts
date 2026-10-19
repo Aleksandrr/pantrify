@@ -61,10 +61,12 @@ function buildUrl(path: readonly (string | number)[], query: GrocyRequestOptions
   const url = `/api/grocy/${path.map((segment) => encodeURIComponent(String(segment))).join("/")}`;
   if (!query) return url;
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
+  const entries = Object.entries(query) as [string, string | number | boolean | readonly string[] | undefined][];
+  for (const [key, value] of entries) {
     if (value === undefined) continue;
     if (Array.isArray(value)) {
-      for (const entry of value) params.append(key, entry);
+      const values = value as readonly string[];
+      for (const entry of values) params.append(key, entry);
     } else {
       params.set(key, String(value));
     }
@@ -205,4 +207,38 @@ export async function grocyBlob(path: readonly (string | number)[]): Promise<Blo
     );
   }
   return response.blob();
+}
+
+/**
+ * PUT with a raw binary body (file uploads). Grocy's FilesApiController writes
+ * the request body to disk AS-IS — no JSON wrapper, no base64 decoding (spec:
+ * application/octet-stream). The body must be the exact file bytes.
+ */
+export async function grocyRawUpload(
+  path: readonly (string | number)[],
+  body: Blob | ArrayBuffer,
+  contentType = "application/octet-stream",
+): Promise<undefined> {
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, undefined), {
+      method: "PUT",
+      headers: { accept: "application/json", "content-type": contentType },
+      body,
+    });
+  } catch {
+    throw new GrocyApiError("network", "Network request failed", 0);
+  }
+  if (response.status === 204) return;
+  if (!response.ok) {
+    const { serverMessage, bffCode } = await parseErrorBody(response);
+    const mapped = bffCode !== null ? BFF_ERROR_STATUS_MAP[bffCode] : undefined;
+    throw new GrocyApiError(
+      mapped?.code ?? statusToCode(response.status),
+      serverMessage ?? `Grocy API error (${response.status})`,
+      response.status,
+      serverMessage,
+    );
+  }
+  return;
 }

@@ -3,12 +3,13 @@
 import { Check, SkipForward, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { PeriodLabel, ScheduleBadge, UserChip } from "./household-ui";
+import { PeriodLabel, ScheduleBadge } from "./household-ui";
 import {
   formatAverageHours,
   scheduleStatus,
 } from "./household-logic";
 import {
+  useChoreDetail,
   useChoreLog,
   useChoreObjects,
   useExecuteChore,
@@ -21,7 +22,6 @@ import { formatDateTime } from "@/lib/format";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
 import { useProducts } from "@/modules/stock/use-stock";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -48,6 +48,7 @@ export function ChoreDetailDialog({
   const online = useOnlineStatus();
   const { data: choreObjects } = useChoreObjects();
   const { data: log, isLoading: logLoading } = useChoreLog(chore.chore_id);
+  const { data: detail } = useChoreDetail(chore.chore_id);
   const { data: users } = useUsers();
   const { data: products } = useProducts();
   const execute = useExecuteChore();
@@ -55,7 +56,6 @@ export function ChoreDetailDialog({
 
   const [customMode, setCustomMode] = useState(false);
   const [customTime, setCustomTime] = useState("");
-  const [skipped, setSkipped] = useState(false);
 
   const object = useMemo(
     () => (choreObjects ?? []).find((row) => row.id === chore.chore_id) ?? null,
@@ -74,7 +74,7 @@ export function ChoreDetailDialog({
 
   const status = scheduleStatus(chore.next_estimated_execution_time, new Date());
 
-  const submit = (): void => {
+  const submit = (skipped: boolean): void => {
     const trackedTime =
       customMode && customTime.length >= 16 ? customTime.replace("T", " ").padEnd(19, ":00").slice(0, 19) : undefined;
     void execute.mutateAsync({ choreId: chore.chore_id, choreName: chore.chore_name, trackedTime, skipped });
@@ -105,6 +105,14 @@ export function ChoreDetailDialog({
                 ? t("lastTracked", { when: formatDateTime(chore.last_tracked_time, locale) })
                 : t("neverTracked")}
             </p>
+            {detail !== undefined && detail.tracked_count > 0 && (
+              <p>
+                {t("trackedCount", { count: detail.tracked_count })}
+                {detail.average_execution_frequency_hours !== null &&
+                  detail.average_execution_frequency_hours > 0 &&
+                  ` · ${t("averageFrequency", { value: formatAverageHours(detail.average_execution_frequency_hours, locale) })}`}
+              </p>
+            )}
             {chore.next_execution_assigned_user !== null && (
               <p>{t("assignedTo", { name: chore.next_execution_assigned_user.display_name ?? chore.next_execution_assigned_user.username })}</p>
             )}
@@ -129,12 +137,12 @@ export function ChoreDetailDialog({
               </>
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" onClick={submit} disabled={execute.isPending}>
+              <Button size="sm" onClick={() => submit(false)} disabled={execute.isPending}>
                 <Check className="size-4" aria-hidden />
                 {customMode ? tCommon("done") : t("markDone")}
               </Button>
               {object !== null && object.period_type !== "manually" && (
-                <Button size="sm" variant="outline" onClick={() => { setSkipped(true); }} disabled={execute.isPending}>
+                <Button size="sm" variant="outline" onClick={() => submit(true)} disabled={execute.isPending}>
                   <SkipForward className="size-4" aria-hidden />
                   {t("skipChore")}
                 </Button>
@@ -144,10 +152,6 @@ export function ChoreDetailDialog({
                   {t("trackDialogCustom")}
                 </Button>
               )}
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox checked={skipped} onCheckedChange={(checked) => setSkipped(checked === true)} />
-                {t("trackDialogSkipped")}
-              </label>
             </div>
           </div>
 
@@ -193,7 +197,9 @@ export function ChoreDetailDialog({
 
           <div className="flex justify-between gap-2 border-t pt-3">
             <p className="self-center text-xs text-muted-foreground">
-              {object !== null && object.id > 0 ? t("trackedCount", { count: 20 }) : ""}
+              {detail !== undefined && detail.last_done_by !== null
+                ? `${t("doneByLast")}: ${detail.last_done_by.display_name ?? detail.last_done_by.username}`
+                : ""}
             </p>
             <Button size="sm" variant="outline" onClick={() => onEdit(object)}>
               {tCommon("edit")}
@@ -205,6 +211,3 @@ export function ChoreDetailDialog({
   );
 }
 
-export function choreAverageLine(hours: number | null, locale: string, t: (key: string, params?: Record<string, unknown>) => string): string {
-  return t("averageFrequency", { value: formatAverageHours(hours, locale) });
-}
