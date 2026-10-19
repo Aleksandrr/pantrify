@@ -63,3 +63,18 @@
 | A08 | Software or Data Integrity Failures | ✅ | IndexedDB-очередь: zod-граница на строках при чтении и на операциях при исполнении (unknown kind → discard); SHA256 архивов релиза |
 | A09 | Logging & Alerting Failures | ✅ | Без изменений; тосты синка не содержат PII |
 | A10 | Mishandling of Exceptional Conditions | ✅ | Регрессия networkMode закрыта тестом (мутация не зависает молча при офлайне); исполнение очереди изолирует сетевые/серверные ошибки по классам |
+
+## Самоаудит релиза 0.13.0 (2026-10-20)
+
+| Код | Категория | Статус | Детали |
+|-----|-----------|--------|--------|
+| A01 | Broken Access Control | ✅ | Без изменений 0.12.0: deny-by-default BFF, права Grocy гейтят UI-действия; новые мутации (инлайн-создание товара, инструкции оборудования) идут через те же проверенные эндпоинты с серверными гейтами Grocy |
+| A02 | Security Misconfiguration | ✅ | CSP nonce+strict-dynamic в проде (проверено на сборке 0.13.0); новых эндпоинтов BFF нет |
+| A03 | Supply Chain Failures | ✅ | Новых зависимостей НОЛЬ (графики — собственный CSS/SVG, без chart-библиотек); `npm audit --omit=dev` = 0; SBOM 704 |
+| A04 | Cryptographic Failures | ✅ | Без изменений: AES-256-GCM cookie |
+| A05 | Injection | ✅ | Загрузка PDF инструкций: raw-байты через существующий PUT /files (Content-Type octet-stream, имя b64, без интерпретации); файл инпут ограничен accept=application/pdf; размер — лимит BFF 5 МБ |
+| A06 | Insecure Design | ✅ | Manual-flow: строка пишется до файла (как аватар) — отказ загрузки оставляет консистентную ссылку отсутствующей (404 картинки-фолбэк), удаление старого файла — после успешной PUT |
+| A07 | Authentication Failures | ✅/N/A | Делегировано Grocy |
+| A08 | Software or Data Integrity Failures | ✅ | zod-границы без изменений; SHA256 архивов |
+| A09 | Logging & Alerting Failures | ✅ | Без изменений |
+| A10 | Mishandling of Exceptional Conditions | ✅ | Обнаружено и задокументировано: demo.grocy.info /stock/log может отдавать 200+text/html+пусто — клиент показывает «неожиданный формат» с retry (gotchas №38), MSW-тесты журнала независимы от стенда |

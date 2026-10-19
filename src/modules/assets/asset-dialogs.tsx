@@ -144,11 +144,13 @@ export function UserentityDialog({
 }
 
 export function UserfieldDialog({
-  entity,
+  entityKey,
   field,
   onClose,
 }: {
-  entity: Userentity;
+  /** The entity the field belongs to: a standard registry ("products",
+   *  "chores"…) or a custom section ("userentity-<name>"). */
+  entityKey: string;
   field: Userfield | null;
   onClose: () => void;
 }) {
@@ -162,8 +164,6 @@ export function UserfieldDialog({
   const [showAsColumn, setShowAsColumn] = useState(field?.show_as_column_in_tables === true);
   const [inputRequired, setInputRequired] = useState(field?.input_required === true);
   const [touched, setTouched] = useState(false);
-
-  const entityKey = userentityFieldKey(entity.name);
   // Native list types (config = one option per line). "dropdown-list" keeps
   // working for definitions created by older app releases.
   const needsOptions =

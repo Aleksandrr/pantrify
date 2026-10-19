@@ -107,7 +107,7 @@ describe("DashboardView (integration, MSW)", () => {
     const onNavigate = vi.fn();
     renderView(onNavigate);
 
-    const widget = await screen.findByRole("button", { name: /Истекает срок/ });
+    const widget = await screen.findByRole("button", { name: "Истекает срок" });
     fireEvent.click(widget);
 
     await waitFor(() =>

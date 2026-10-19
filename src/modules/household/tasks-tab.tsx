@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ListTodo, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { TaskFormDialog } from "./household-dialogs";
@@ -16,14 +16,13 @@ import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/
 import { ListView, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
+import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
-import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Tasks tab: quick capture, one-tap complete, collapsible done section
@@ -44,6 +43,7 @@ export function TasksTab() {
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "overdue" | "today">("all");
   const [quickName, setQuickName] = useState("");
   const [formTarget, setFormTarget] = useState<TaskObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
@@ -51,7 +51,7 @@ export function TasksTab() {
   const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("tasks");
-  const selection = useListSelection<TaskObject>((row) => row.id, `${search}|${categoryFilter}`);
+  const selection = useListSelection<TaskObject>((row) => row.id, `${search}|${categoryFilter}|${statusFilter}`);
   const canComplete = can("TASKS_MARK_COMPLETED");
   const canUndo = can("TASKS_UNDO_EXECUTION");
   const canEdit = can("MASTER_DATA_EDIT");
@@ -69,10 +69,13 @@ export function TasksTab() {
   }, [users]);
 
   const needle = search.trim().toLowerCase();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const matchesFilters = (row: TaskObject): boolean => {
     if (needle.length > 0 && !row.name.toLowerCase().includes(needle)) return false;
-    if (categoryFilter === "none") return row.category_id === null;
-    if (categoryFilter !== "all") return row.category_id === Number(categoryFilter);
+    if (categoryFilter === "none" && row.category_id !== null) return false;
+    if (categoryFilter !== "all" && categoryFilter !== "none" && row.category_id !== Number(categoryFilter)) return false;
+    if (statusFilter === "overdue" && !(row.due_date !== null && row.due_date < todayIso)) return false;
+    if (statusFilter === "today" && row.due_date !== todayIso) return false;
     return true;
   };
 
@@ -80,7 +83,7 @@ export function TasksTab() {
   const visibleOpen = open.filter(matchesFilters);
   const visibleDone = done.filter(matchesFilters);
   const counts = taskCounts(tasks ?? [], now);
-  const paged = usePagedItems(visibleOpen, prefs.pageSize, `${search}|${categoryFilter}`);
+  const paged = usePagedItems(visibleOpen, prefs.pageSize, `${search}|${categoryFilter}|${statusFilter}`);
 
   if (isError) {
     return (
@@ -121,30 +124,6 @@ export function TasksTab() {
 
   return (
     <div className="space-y-4">
-      {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatCard label={t("openTasks", { count: counts.total })} value={String(counts.total)} icon={ListTodo} />
-          <StatCard
-            label={t("overdueCount", { count: counts.overdue })}
-            value={String(counts.overdue)}
-            icon={AlertTriangle}
-            tone={counts.overdue > 0 ? "destructive" : "default"}
-          />
-          <StatCard
-            label={t("dueTodayCount", { count: counts.dueToday })}
-            value={String(counts.dueToday)}
-            icon={CalendarClock}
-            tone={counts.dueToday > 0 ? "warning" : "default"}
-          />
-        </div>
-      )}
-
       {canEdit && (
       <form
         className="flex items-center gap-2"
@@ -206,6 +185,17 @@ export function TasksTab() {
           </Button>
         )}
       </div>
+
+      <StatusChips
+        label={t("filterStatusLabel")}
+        value={statusFilter}
+        onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        chips={[
+          { value: "all", label: t("filterAll"), count: counts.total },
+          { value: "overdue", label: t("filterOverdue"), count: counts.overdue },
+          { value: "today", label: t("filterToday"), count: counts.dueToday },
+        ]}
+      />
 
       <BulkActionBar count={selection.count} onClear={selection.clear}>
         {canComplete && (

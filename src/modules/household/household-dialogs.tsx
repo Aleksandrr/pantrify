@@ -2,7 +2,8 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { FileUp } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -907,6 +908,12 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
   const save = useSaveEquipment();
   const { data: userfields } = useEntityUserfields("equipment");
   const [userfieldValues, setUserfieldValue] = useEntityUserfieldValues("equipment", equipment?.userfields);
+  // Instruction manual (iteration #13): pick a file, it uploads to the
+  // equipmentmanuals group on save; "remove" clears the reference.
+  const [manual, setManual] = useState<File | null>(null);
+  const [manualRemove, setManualRemove] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const hasManual = equipment?.instruction_manual_file_name !== null && equipment?.instruction_manual_file_name !== undefined;
 
   const form = useForm<EquipmentForm>({
     resolver: zodResolver(equipmentFormSchema),
@@ -922,6 +929,8 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
       name: values.name.trim(),
       description: values.description,
       userfieldValues: (userfields ?? []).length > 0 ? userfieldValues : null,
+      manual: manual !== null ? { mode: "replace", file: manual } : manualRemove ? { mode: "remove" } : null,
+      oldManualFileName: equipment?.instruction_manual_file_name ?? null,
     };
     save.mutate(payload, { onSuccess: onClose });
   };
@@ -961,6 +970,49 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
                 </FormItem>
               )}
             />
+            <div className="space-y-2">
+              <Label>{t("manualFieldLabel")}</Label>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="application/pdf"
+                className="sr-only"
+                aria-label={t("manualFileInput")}
+                onChange={(event) => {
+                  setManual(event.target.files?.[0] ?? null);
+                  setManualRemove(false);
+                  event.target.value = "";
+                }}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => fileInput.current?.click()}>
+                  <FileUp className="size-4" aria-hidden />
+                  {hasManual && manual === null && !manualRemove ? t("manualReplace") : t("manualUpload")}
+                </Button>
+                {manual !== null ? (
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{manual.name}</span>
+                ) : hasManual && !manualRemove ? (
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                    {equipment?.instruction_manual_file_name}
+                  </span>
+                ) : null}
+                {(manual !== null || (hasManual && !manualRemove)) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    disabled={save.isPending}
+                    onClick={() => {
+                      setManual(null);
+                      setManualRemove(true);
+                    }}
+                  >
+                    {t("manualRemove")}
+                  </Button>
+                )}
+              </div>
+            </div>
             <UserfieldSection
               fields={userfields ?? []}
               values={userfieldValues}

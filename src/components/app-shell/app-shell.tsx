@@ -594,16 +594,50 @@ function AppShellInner() {
           rail ? "w-14" : "w-64",
         )}
       >
-        {/* Brand — back at the top-left (iteration #11); the account avatar
-            moved to the header, top-right. Rail padding stays within w-14
-            (no horizontal scrollbar). */}
-        <div className={cn("flex items-center py-5", rail ? "justify-center px-1" : "gap-2.5 px-5")}>
-          <BrandMark className="size-9 shrink-0 rounded-xl text-primary" />
-          {!rail && (
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-bold">{t("app.name")}</p>
-              <p className="truncate text-xs text-muted-foreground">{t("app.tagline")}</p>
-            </div>
+        {/* Brand — top-left; the collapse button sits in the sidebar header,
+            right of the brand (iteration #13). In rail mode the header shows
+            the expand button itself — the logo returns on expand. */}
+        <div
+          className={cn(
+            "flex items-center py-5",
+            rail ? "justify-center px-1" : "gap-2.5 pl-5 pr-3",
+          )}
+        >
+          {rail ? (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={tCommon("expandSidebar")}
+              title={undefined}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors",
+                "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              )}
+            >
+              <PanelLeftOpen className="size-4.5" aria-hidden />
+            </button>
+          ) : (
+            <>
+              <BrandMark className="size-9 shrink-0 rounded-xl text-primary" />
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-sm font-bold">{t("app.name")}</p>
+                <p className="truncate text-xs text-muted-foreground">{t("app.tagline")}</p>
+              </div>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label={tCommon("collapseSidebar")}
+                title={undefined}
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors",
+                  "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                )}
+              >
+                <PanelLeftClose className="size-4.5" aria-hidden />
+              </button>
+            </>
           )}
         </div>
 
@@ -631,20 +665,6 @@ function AppShellInner() {
               onNavigateSettings={() => navigate("settings")}
               onNavigateJournal={() => navigate("history")}
             />
-            {/* Sidebar collapse — top-right, right of the account avatar
-                (iteration #12). */}
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={rail ? tCommon("expandSidebar") : tCommon("collapseSidebar")}
-              title={undefined}
-              className={cn(
-                "hidden size-9 items-center justify-center rounded-lg border bg-background text-muted-foreground transition-colors lg:flex",
-                "hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-              )}
-            >
-              {rail ? <PanelLeftOpen className="size-4.5" aria-hidden /> : <PanelLeftClose className="size-4.5" aria-hidden />}
-            </button>
           </div>
         </header>
 

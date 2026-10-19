@@ -217,6 +217,10 @@ async function main() {
       await api(`objects/userobjects/${object.id}`, "DELETE");
     }
     const fields = await api("objects/userfields");
+    for (const field of fields.filter((row) => row.caption === "Тест")) {
+      await api(`objects/userfields/${field.id}`, "DELETE");
+      console.log("Уборка: удалено тестовое поле «Тест»");
+    }
     for (const field of fields.filter((row) => row.entity === `userentity-${exampleEntity.name}`)) {
       await api(`objects/userfields/${field.id}`, "DELETE");
     }

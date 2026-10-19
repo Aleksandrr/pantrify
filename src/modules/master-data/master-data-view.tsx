@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -13,6 +13,10 @@ import {
   useProductConversions,
   type SimpleEntityKind,
 } from "./use-master-data";
+import { useDeleteUserentity, useDeleteUserfieldDefinition, useEntityUserfields, useUserentities } from "./use-custom-data";
+import { UserentityDialog, UserfieldDialog } from "@/modules/assets/asset-dialogs";
+import { AssetIcon } from "@/modules/assets/asset-icon";
+import { userentityFieldKey, type Userentity, type Userfield } from "@/lib/grocy/schemas/custom";
 import {
   useLocations,
   useProductGroups,
@@ -24,6 +28,7 @@ import {
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatAmount } from "@/lib/format";
 import { EmptyCatalogIllustration } from "@/components/illustrations/illustrations";
+import { LabeledSelect } from "@/components/list/list-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,6 +82,15 @@ function EntityRow({
   );
 }
 
+/** Small count badge inside a tab trigger (iteration #13). */
+function TabCount({ value }: { value: number }) {
+  return (
+    <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-medium leading-4 tabular-nums text-muted-foreground">
+      {value}
+    </span>
+  );
+}
+
 function MasterListShell({
   busy,
   count,
@@ -111,6 +125,8 @@ function MasterListShell({
 export function MasterDataView() {
   const t = useTranslations("masterData");
   const tCommon = useTranslations("common");
+  const tNav = useTranslations("nav");
+  const tHousehold = useTranslations("household");
 
   const { data: products, isLoading: productsLoading, isError, error, refetch } = useProducts();
   const { data: locations } = useLocations();
@@ -126,6 +142,32 @@ export function MasterDataView() {
     { kind: SimpleEntityKind; entity: Location | Store | ProductGroup | QuantityUnit | null } | null
   >(null);
   const [deleteTarget, setDeleteTarget] = useState<{ entity: "products" | SimpleEntityKind; id: number; name: string } | null>(null);
+
+  // Custom sections & fields (iteration #13): the canonical place to manage
+  // userentities and userfields — moved out of the assets view.
+  const { data: userentities } = useUserentities();
+  const [entityDialog, setEntityDialog] = useState<Userentity | null | undefined>(undefined);
+  const [fieldsEntityKey, setFieldsEntityKey] = useState<string>("products");
+  const { data: fields } = useEntityUserfields(fieldsEntityKey);
+  const [fieldDialog, setFieldDialog] = useState<{ field: Userfield | null } | null>(null);
+  const [deleteEntityTarget, setDeleteEntityTarget] = useState<Userentity | null>(null);
+  const [deleteFieldTarget, setDeleteFieldTarget] = useState<Userfield | null>(null);
+  const deleteUserentity = useDeleteUserentity();
+  const deleteUserfield = useDeleteUserfieldDefinition();
+
+  /** Standard entities that can carry userfields, plus custom sections. */
+  const fieldEntities: { key: string; label: string }[] = [
+    { key: "products", label: t("tabProducts") },
+    { key: "chores", label: tNav("household") + " · " + tHousehold("tabChores") },
+    { key: "batteries", label: tNav("household") + " · " + tHousehold("tabBatteries") },
+    { key: "equipment", label: tNav("household") + " · " + tHousehold("tabEquipment") },
+    { key: "tasks", label: tNav("household") + " · " + tHousehold("tabTasks") },
+    ...(userentities ?? []).map((entity) => ({
+      key: userentityFieldKey(entity.name),
+      label: entity.caption,
+    })),
+  ];
+  const fieldsEntityLabel = fieldEntities.find((item) => item.key === fieldsEntityKey)?.label ?? fieldsEntityKey;
 
   const deleteProduct = useDeleteEntity("products");
   const deleteLocation = useDeleteEntity("locations");
@@ -206,15 +248,32 @@ export function MasterDataView() {
       </div>
 
       <Tabs defaultValue="products">
-        <TabsList className="max-w-full overflow-x-auto">
+        <TabsList className="max-w-full flex-wrap justify-start">
           <TabsTrigger value="products">
-            <BookOpen className="mr-1.5 size-4" aria-hidden />
             {t("tabProducts")}
+            <TabCount value={filteredProducts.length} />
           </TabsTrigger>
-          <TabsTrigger value="locations">{t("tabLocations")}</TabsTrigger>
-          <TabsTrigger value="stores">{t("tabStores")}</TabsTrigger>
-          <TabsTrigger value="groups">{t("tabGroups")}</TabsTrigger>
-          <TabsTrigger value="units">{t("tabUnits")}</TabsTrigger>
+          <TabsTrigger value="locations">
+            {t("tabLocations")}
+            <TabCount value={(locations ?? []).length} />
+          </TabsTrigger>
+          <TabsTrigger value="stores">
+            {t("tabStores")}
+            <TabCount value={(stores ?? []).length} />
+          </TabsTrigger>
+          <TabsTrigger value="groups">
+            {t("tabGroups")}
+            <TabCount value={(groups ?? []).length} />
+          </TabsTrigger>
+          <TabsTrigger value="units">
+            {t("tabUnits")}
+            <TabCount value={(units ?? []).length} />
+          </TabsTrigger>
+          <TabsTrigger value="sections">
+            {t("tabSections")}
+            <TabCount value={(userentities ?? []).length} />
+          </TabsTrigger>
+          <TabsTrigger value="fields">{t("tabFields")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="products" className="space-y-3">
@@ -359,6 +418,81 @@ export function MasterDataView() {
           </MasterListShell>
         </TabsContent>
 
+        <TabsContent value="sections" className="space-y-3">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setEntityDialog(null)}>
+              <Plus className="size-4" aria-hidden />
+              {t("create")}
+            </Button>
+          </div>
+          <MasterListShell busy={userentities === undefined} count={(userentities ?? []).length} emptyLabel={t("sectionsEmpty")}>
+            {(userentities ?? []).map((entity) => (
+              <EntityRow
+                key={entity.id}
+                title={entity.caption}
+                meta={
+                  <span className="flex items-center gap-2">
+                    <AssetIcon cssClass={entity.icon_css_class} className="size-3.5" />
+                    {entity.show_in_sidebar_menu === true && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{t("sectionShowInSidebarBadge")}</span>
+                    )}
+                  </span>
+                }
+                actions={[
+                  { icon: Pencil, label: `${tCommon("edit")} — ${entity.caption}`, onClick: () => setEntityDialog(entity) },
+                  {
+                    icon: Trash2,
+                    label: `${tCommon("remove")} — ${entity.caption}`,
+                    onClick: () => setDeleteEntityTarget(entity),
+                  },
+                ]}
+              />
+            ))}
+          </MasterListShell>
+        </TabsContent>
+
+        <TabsContent value="fields" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <LabeledSelect
+              label={t("entityForFields")}
+              value={fieldsEntityKey}
+              onChange={setFieldsEntityKey}
+              options={fieldEntities.filter((item) => item.key !== "products").map((item) => ({ value: item.key, label: item.label }))}
+              allLabel={t("tabProducts")}
+            />
+            <Button size="sm" onClick={() => setFieldDialog({ field: null })}>
+              <Plus className="size-4" aria-hidden />
+              {t("create")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground" role="status">
+            {t("fieldsFor", { entity: fieldsEntityLabel })}
+          </p>
+          <MasterListShell busy={fields === undefined} count={(fields ?? []).length} emptyLabel={t("fieldsEmpty")}>
+            {(fields ?? []).map((field) => (
+              <EntityRow
+                key={field.id}
+                title={field.caption}
+                meta={
+                  <span className="flex items-center gap-2">
+                    <span className="text-[11px] uppercase tracking-wide text-muted-foreground/70">{field.type}</span>
+                    {field.input_required === true && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{t("fieldRequiredBadge")}</span>
+                    )}
+                  </span>
+                }
+                actions={[
+                  { icon: Pencil, label: `${tCommon("edit")} — ${field.caption}`, onClick: () => setFieldDialog({ field }) },
+                  {
+                    icon: Trash2,
+                    label: `${tCommon("remove")} — ${field.caption}`,
+                    onClick: () => setDeleteFieldTarget(field),
+                  },
+                ]}
+              />
+            ))}
+          </MasterListShell>
+        </TabsContent>
     </Tabs>
 
       {productDialog !== undefined && (
@@ -377,6 +511,34 @@ export function MasterDataView() {
           kind={simpleDialog.kind}
           entity={simpleDialog.entity}
           onClose={() => setSimpleDialog(null)}
+        />
+      )}
+
+      {entityDialog !== undefined && <UserentityDialog entity={entityDialog} onClose={() => setEntityDialog(undefined)} />}
+
+      {fieldDialog !== null && (
+        <UserfieldDialog entityKey={fieldsEntityKey} field={fieldDialog.field} onClose={() => setFieldDialog(null)} />
+      )}
+
+      {deleteEntityTarget !== null && (
+        <DeleteConfirmDialog
+          name={deleteEntityTarget.caption}
+          busy={deleteUserentity.isPending}
+          onClose={() => setDeleteEntityTarget(null)}
+          onConfirm={() => {
+            deleteUserentity.mutate(deleteEntityTarget.id, { onSettled: () => setDeleteEntityTarget(null) });
+          }}
+        />
+      )}
+
+      {deleteFieldTarget !== null && (
+        <DeleteConfirmDialog
+          name={deleteFieldTarget.caption}
+          busy={deleteUserfield.isPending}
+          onClose={() => setDeleteFieldTarget(null)}
+          onConfirm={() => {
+            deleteUserfield.mutate(deleteFieldTarget.id, { onSettled: () => setDeleteFieldTarget(null) });
+          }}
         />
       )}
 

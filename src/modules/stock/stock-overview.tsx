@@ -1,16 +1,15 @@
 "use client";
 
-import { AlertTriangle, Clock3, ListPlus, Minus, Package, Plus, Search, Wallet } from "lucide-react";
+import { ListPlus, PackagePlus, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
-  useAddStock,
-  useConsumeStock,
   useCurrency,
   useLocations,
   useProductGroups,
   useQuantityUnits,
   useStock,
+  useStockProduct,
   useVolatileStock,
 } from "./use-stock";
 import {
@@ -21,18 +20,18 @@ import {
   filterStock,
   sortStock,
 } from "@/lib/stock-logic";
-import { formatAmount, formatPrice } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
+import { useProductConversions } from "@/modules/master-data/use-master-data";
 import type { StockStatusParam } from "@/components/app-shell/view-router";
 import { LabeledSelect } from "@/components/list/list-filters";
+import { StatusChips } from "@/components/list/status-chips";
 import {
   BulkActionBar,
   pageSelectState,
-  RowCheckbox,
   togglePage,
   useListSelection,
 } from "@/components/list/list-selection";
@@ -41,10 +40,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { DueBadge, StatCard, ValueText } from "./stock-ui";
+import { StockCard, StockCompactRow, StockRow } from "./stock-rows";
 import { EmptyPantryIllustration } from "@/components/illustrations/illustrations";
+import { ProductFormDialog } from "@/modules/master-data/master-data-dialogs";
+import { PurchaseDialog } from "./stock-dialogs";
 
 interface StockOverviewProps {
   onOpenProduct: (productId: number) => void;
@@ -52,7 +53,7 @@ interface StockOverviewProps {
   initialStatus?: StockStatusParam;
 }
 
-interface StockItemView {
+export interface StockItemView {
   productId: number;
   name: string;
   amount: number;
@@ -81,8 +82,11 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const { data: locations } = useLocations();
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
+  const { data: conversions } = useProductConversions();
 
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [createName, setCreateName] = useState<string | null>(null);
   const [locationId, setLocationId] = useState<string>("all");
   const [groupId, setGroupId] = useState<string>("all");
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
@@ -143,6 +147,16 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
 
   const paged = usePagedItems(items, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}`);
 
+  // Chip counts: the old stat cards, now filters (iteration #13).
+  const vc = volatile !== undefined ? volatileCounts(volatile) : null;
+  const openedCount = useMemo(() => (stock ?? []).filter((item) => item.amount_opened > 0).length, [stock]);
+
+  // Inline product creation (iteration #13): «Создать продукт «имя»» right in
+  // the stock search — after saving, the purchase dialog opens so the product
+  // actually lands in the table.
+  const [purchaseTargetId, setPurchaseTargetId] = useState<number | null>(null);
+  const { data: purchaseProduct } = useStockProduct(purchaseTargetId ?? 0);
+
   // Bulk «В покупки»: one item per selected product into the first list
   // (the same destination as the product card's add-to-list action).
   const bulkAddToList = (): void => {
@@ -164,11 +178,6 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
     selection.clear();
   };
 
-  const totalValue = useMemo(
-    () => (stock ?? []).reduce((sum, item) => sum + (item.value ?? 0), 0),
-    [stock],
-  );
-
   if (isError) {
     const message = translateGrocyError(error, tCommon);
     return (
@@ -186,43 +195,42 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
 
   return (
     <div className="space-y-4">
-      <section aria-label={t("summaryValue")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label={t("summaryValue")} value={formatPrice(totalValue, currency, locale, decimals.prices)} icon={Wallet} />
-        <StatCard
-          label={t("summaryProducts", { count: stock?.length ?? 0 })}
-          value={String(stock?.length ?? 0)}
-          icon={Package}
-        />
-        <StatCard
-          label={t("summaryDue")}
-          value={String(volatile ? volatileCounts(volatile).due : 0)}
-          icon={Clock3}
-          tone={(volatile ? volatileCounts(volatile).due : 0) > 0 ? "warning" : "default"}
-        />
-        <StatCard
-          label={t("summaryOverdue")}
-          value={String(volatile ? volatileCounts(volatile).overdue : 0)}
-          icon={AlertTriangle}
-          tone={(volatile ? volatileCounts(volatile).overdue : 0) > 0 ? "destructive" : "default"}
-        />
-      </section>
-
-      <section aria-label={tCommon("search")} className="flex flex-col gap-2 lg:flex-row">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("searchPlaceholder")}
-            className="pl-9"
-            aria-label={t("searchPlaceholder")}
-            type="search"
-          />
+      <section aria-label={tCommon("search")} className="flex flex-col gap-2 lg:flex-row lg:items-end">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground" aria-hidden>
+            {tCommon("search")}
+          </span>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t("searchPlaceholder")}
+              className="pl-9"
+              aria-label={tCommon("search")}
+              type="search"
+              autoComplete="off"
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => window.setTimeout(() => setSearchOpen(false), 150)}
+            />
+            {searchOpen && search.trim().length > 0 && (
+              <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border bg-popover shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => setCreateName(search.trim())}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  <PackagePlus className="size-4 shrink-0" aria-hidden />
+                  {t("createProductInline", { name: search.trim() })}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5 lg:items-end">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:items-end">
           <LabeledSelect
             label={t("filterLocation")}
             value={locationId}
@@ -236,19 +244,6 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
             onChange={setGroupId}
             allLabel={tCommon("all")}
             options={(groups ?? []).map((group) => ({ value: String(group.id), label: group.name }))}
-          />
-          <LabeledSelect
-            label={t("filterStatus")}
-            value={status}
-            onChange={(value) => setStatus(value as StockFilterStatus)}
-            options={[
-              { value: "ok", label: t("statusOk") },
-              { value: "due_soon", label: t("statusDueSoon") },
-              { value: "overdue", label: t("statusOverdue") },
-              { value: "below_min", label: t("statusBelowMin") },
-              { value: "opened", label: t("statusOpened") },
-            ]}
-            allLabel={t("statusAll")}
           />
           <LabeledSelect
             label={t("sort")}
@@ -265,6 +260,21 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
           </div>
         </div>
       </section>
+
+      {/* Status quick filters with counts — the mini-dashboard replacement:
+          every number is now a filter chip (iteration #13). */}
+      <StatusChips
+        label={t("filterStatus")}
+        value={status}
+        onChange={(value) => setStatus(value as StockFilterStatus)}
+        chips={[
+          { value: "all", label: t("statusAll"), count: stock?.length ?? 0 },
+          { value: "due_soon", label: t("statusDueSoon"), count: vc?.due ?? 0 },
+          { value: "overdue", label: t("statusOverdue"), count: vc?.overdue ?? 0 },
+          { value: "below_min", label: t("statusBelowMin"), count: vc?.missing ?? 0 },
+          { value: "opened", label: t("statusOpened"), count: openedCount },
+        ]}
+      />
 
       <BulkActionBar count={selection.count} onClear={selection.clear}>
         {canAddToList && (
@@ -377,258 +387,30 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
           </p>
         </div>
       )}
+
+      {createName !== null && (
+        <ProductFormDialog
+          product={null}
+          defaultName={createName}
+          groups={groups ?? []}
+          locations={locations ?? []}
+          units={quantityUnits ?? []}
+          conversions={conversions ?? []}
+          onSaved={(productId) => {
+            // Chain: straight into the purchase dialog so the new product
+            // actually lands in the stock table.
+            setPurchaseTargetId(productId);
+          }}
+          onClose={() => setCreateName(null)}
+        />
+      )}
+      {purchaseTargetId !== null && purchaseProduct !== undefined && (
+        <PurchaseDialog
+          key={purchaseTargetId}
+          product={purchaseProduct}
+          onClose={() => setPurchaseTargetId(null)}
+        />
+      )}
     </div>
-  );
-}
-
-function useQuickActions(productId: number, name: string) {
-  const consume = useConsumeStock();
-  const add = useAddStock();
-  return {
-    consumeOne: () => consume.mutate({ productId, input: { amount: 1 }, productName: name }),
-    isConsuming: consume.isPending,
-    addOne: () => add.mutate({ productId, input: { amount: 1 }, productName: name }),
-    isAdding: add.isPending,
-  };
-}
-
-interface RowFormat {
-  locale: string;
-  decimals: { amounts: number; prices: number };
-}
-
-interface SelectionProps {
-  selected: boolean;
-  onToggle: () => void;
-}
-
-function StockRow({
-  item,
-  onOpen,
-  locale,
-  decimals,
-  selected,
-  onToggle,
-}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
-  const t = useTranslations("stock");
-  const { can } = usePermissions();
-  const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
-  const canConsume = can("STOCK_CONSUME");
-  const canPurchase = can("STOCK_PURCHASE");
-
-  return (
-    <TableRow
-      className="group cursor-pointer transition-colors hover:bg-muted/40"
-      onClick={() => onOpen(item.productId)}
-    >
-      <TableCell className="pl-4">
-        <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} />
-      </TableCell>
-      <TableCell className="max-w-64 font-medium">
-        <span className="block truncate">{item.name}</span>
-        {item.belowMin ? (
-          <span className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-            {t("belowMin")}
-          </span>
-        ) : item.amountOpened > 0 ? (
-          <span className="text-xs text-muted-foreground">
-            {t("opened")}: {formatAmount(item.amountOpened, locale, decimals.amounts)}
-          </span>
-        ) : null}
-      </TableCell>
-      <TableCell className="text-right font-semibold tabular-nums">
-        {formatAmount(item.amount, locale, decimals.amounts)}{" "}
-        <span className="text-xs font-normal text-muted-foreground">{item.qu}</span>
-      </TableCell>
-      <TableCell>
-        <DueBadge status={item.dueStatus} date={item.dueDate} />
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground md:table-cell">{item.location}</TableCell>
-      <TableCell className="hidden text-right lg:table-cell">
-        <ValueText value={item.value} currency={item.currency} locale={locale} decimals={decimals.prices} />
-      </TableCell>
-      <TableCell className="pr-3">
-        <div className="flex justify-end gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-          {canConsume && (
-            <Button
-              size="icon"
-              variant="outline"
-              className="size-8"
-              aria-label={t("quickConsume")}
-              disabled={isConsuming || item.amount <= 0}
-              onClick={(event) => {
-                event.stopPropagation();
-                consumeOne();
-              }}
-            >
-              <Minus className="size-4" aria-hidden />
-            </Button>
-          )}
-          {canPurchase && (
-            <Button
-              size="icon"
-              variant="outline"
-              className="size-8"
-              aria-label={t("quickPurchase")}
-              disabled={isAdding}
-              onClick={(event) => {
-                event.stopPropagation();
-                addOne();
-              }}
-            >
-              <Plus className="size-4" aria-hidden />
-            </Button>
-          )}
-        </div>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-function StockCard({
-  item,
-  onOpen,
-  locale,
-  decimals,
-  selected,
-  onToggle,
-}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
-  const t = useTranslations("stock");
-  const { can } = usePermissions();
-  const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
-  const canConsume = can("STOCK_CONSUME");
-  const canPurchase = can("STOCK_PURCHASE");
-
-  return (
-    <li className="rounded-xl border bg-card">
-      <div className="flex items-stretch">
-        <div className="flex items-center border-r pl-3">
-          <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} />
-        </div>
-        <button
-          type="button"
-          onClick={() => onOpen(item.productId)}
-          className="min-w-0 flex-1 p-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          aria-label={item.name}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="min-w-0 truncate font-medium">{item.name}</span>
-            <span className="shrink-0 text-lg font-bold tabular-nums">
-              {formatAmount(item.amount, locale, decimals.amounts)}
-              {item.qu.length > 0 && (
-                <span className="ml-1 text-xs font-normal text-muted-foreground">{item.qu}</span>
-              )}
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <DueBadge status={item.dueStatus} date={item.dueDate} />
-            {item.value !== null && (
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {formatPrice(item.value, item.currency, locale, decimals.prices)}
-              </span>
-            )}
-          </div>
-          {item.belowMin && (
-            <span className="mt-1 inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-              {t("belowMin")}
-            </span>
-          )}
-        </button>
-        {(canConsume || canPurchase) && (
-          <div className="flex flex-col justify-center gap-1 border-l p-2">
-            {canConsume && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-10 rounded-lg"
-                aria-label={t("quickConsume")}
-                disabled={isConsuming || item.amount <= 0}
-                onClick={consumeOne}
-              >
-                <Minus className="size-5" aria-hidden />
-              </Button>
-            )}
-            {canPurchase && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-10 rounded-lg text-primary"
-                aria-label={t("quickPurchase")}
-                disabled={isAdding}
-                onClick={addOne}
-              >
-                <Plus className="size-5" aria-hidden />
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** Compact mode: one dense line per product. */
-function StockCompactRow({
-  item,
-  onOpen,
-  locale,
-  decimals,
-  selected,
-  onToggle,
-}: { item: StockItemView; onOpen: (id: number) => void } & RowFormat & SelectionProps) {
-  const t = useTranslations("stock");
-  const { can } = usePermissions();
-  const { consumeOne, isConsuming, addOne, isAdding } = useQuickActions(item.productId, item.name);
-  const canConsume = can("STOCK_CONSUME");
-  const canPurchase = can("STOCK_PURCHASE");
-
-  return (
-    <li className="group flex items-center gap-3 px-3 py-1.5 transition-colors hover:bg-muted/30">
-      <RowCheckbox checked={selected} onToggle={onToggle} label={item.name} className="shrink-0" />
-      <button
-        type="button"
-        onClick={() => onOpen(item.productId)}
-        className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        aria-label={item.name}
-      >
-        {item.name}
-        {item.belowMin && (
-          <span className="ml-2 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
-            {t("belowMin")}
-          </span>
-        )}
-      </button>
-      <DueBadge status={item.dueStatus} date={item.dueDate} />
-      <span className="shrink-0 text-sm font-semibold tabular-nums">
-        {formatAmount(item.amount, locale, decimals.amounts)}
-        {item.qu.length > 0 && <span className="ml-1 text-[11px] font-normal text-muted-foreground">{item.qu}</span>}
-      </span>
-      <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
-        {canConsume && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-            aria-label={t("quickConsume")}
-            disabled={isConsuming || item.amount <= 0}
-            onClick={consumeOne}
-          >
-            <Minus className="size-3.5" aria-hidden />
-          </Button>
-        )}
-        {canPurchase && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-            aria-label={t("quickPurchase")}
-            disabled={isAdding}
-            onClick={addOne}
-          >
-            <Plus className="size-3.5" aria-hidden />
-          </Button>
-        )}
-      </div>
-    </li>
   );
 }

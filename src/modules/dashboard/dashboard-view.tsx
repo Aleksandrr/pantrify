@@ -15,34 +15,54 @@ import {
   Package,
   PackageOpen,
   Settings2,
+  ShoppingCart,
   ShoppingBasket,
   Wallet,
   Wrench,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import type { HouseholdTab, StockStatusParam, View } from "@/components/app-shell/view-router";
-import { useCurrency, useProducts, useStock, useVolatileStock } from "@/modules/stock/use-stock";
+import {
+  useCurrency,
+  useProductGroups,
+  useProducts,
+  useStock,
+  useStockLog,
+  useVolatileStock,
+} from "@/modules/stock/use-stock";
 import { useShoppingItems, useShoppingLists } from "@/modules/shopping/use-shopping";
 import { useBatteriesCurrent, useChoresCurrent, useEquipment, useTasks } from "@/modules/household/use-household";
-import { batteryCounts, choreCounts, scheduleStatus } from "@/modules/household/household-logic";
+import { batteryCounts, choreCounts, scheduleStatus, taskCounts } from "@/modules/household/household-logic";
 import { useMealPlanEntries, useRecipeFulfillments, useRecipes } from "@/modules/recipes/use-recipes";
 import { joinRecipeFulfillment } from "@/modules/recipes/recipes-logic";
 import { volatileCounts } from "@/lib/grocy";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { useCanHousehold, usePermissions } from "@/modules/user/use-permissions";
 import { formatPrice } from "@/lib/format";
+import { dueTimeline, stockValueByGroups, weeklyExpenses } from "./dashboard-logic";
+import { BarChart, HBarChart } from "./dashboard-charts";
+import {
+  DashboardSettingsDialog,
+  SECTION_ORDER,
+  WIDGETS,
+  useDashboardPrefs,
+  type WidgetDef,
+  type WidgetSize,
+} from "./dashboard-settings";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
- * Dashboard (iteration #12): every system indicator on one landing page.
- * Widgets come in exactly two sizes — small (1×1) and wide (2×1) — on a
- * strict grid; each card is clickable and drills into the module (stock
- * indicators act as filters via ?status=). Visibility is configured in a
+ * Dashboard (iteration #13): the ONE place with system indicators. Widgets
+ * come in exactly two sizes — small (1×1) and wide (2×1) — on a strict ruler
+ * (every card is the same height); sections group them so the page reads as
+ * chapters, not porridge, and each section's widget count is a multiple of
+ * the grid so rows never have holes (desktop 4 cols / mobile 2 cols).
+ * Three CSS bar charts (expenses per week, due timeline, value by group) add
+ * the "interesting" without a chart dependency. Stock indicators navigate
+ * with a pre-applied filter (?status=). Visibility is configured in the
  * settings dialog and persisted locally (per device).
  */
 
@@ -52,101 +72,12 @@ export type DashboardTarget =
   | { kind: "stockStatus"; status: StockStatusParam }
   | { kind: "mealPlan" };
 
-type WidgetId =
-  | "stockValue"
-  | "stockProducts"
-  | "stockDue"
-  | "stockOverdue"
-  | "stockBelowMin"
-  | "stockOpened"
-  | "shoppingOpen"
-  | "choresOverdue"
-  | "choresToday"
-  | "tasksOpen"
-  | "batteriesDue"
-  | "equipmentTotal"
-  | "recipesCookable"
-  | "mealPlanToday"
-  | "purchases"
-  | "calendarToday";
-
-type WidgetSize = "sm" | "wide";
-type WidgetGroup = "stock" | "shopping" | "household" | "recipes" | "calendar";
-
-interface WidgetDef {
-  id: WidgetId;
-  size: WidgetSize;
-  group: WidgetGroup;
-}
-
-const WIDGETS: readonly WidgetDef[] = [
-  { id: "stockValue", size: "sm", group: "stock" },
-  { id: "stockProducts", size: "sm", group: "stock" },
-  { id: "stockDue", size: "sm", group: "stock" },
-  { id: "stockOverdue", size: "sm", group: "stock" },
-  { id: "stockBelowMin", size: "sm", group: "stock" },
-  { id: "stockOpened", size: "sm", group: "stock" },
-  { id: "shoppingOpen", size: "sm", group: "shopping" },
-  { id: "choresOverdue", size: "sm", group: "household" },
-  { id: "choresToday", size: "sm", group: "household" },
-  { id: "tasksOpen", size: "sm", group: "household" },
-  { id: "batteriesDue", size: "sm", group: "household" },
-  { id: "equipmentTotal", size: "sm", group: "household" },
-  { id: "recipesCookable", size: "sm", group: "recipes" },
-  { id: "mealPlanToday", size: "wide", group: "recipes" },
-  { id: "purchases", size: "wide", group: "shopping" },
-  { id: "calendarToday", size: "wide", group: "calendar" },
-];
-
-// ── widget visibility prefs (localStorage, per device) ─────────────────────
-
-const DASH_STORAGE_KEY = "kladovaya-dashboard";
-const DASH_EVENT = "kladovaya-dashboard-change";
-
-function subscribeDash(callback: () => void): () => void {
-  window.addEventListener(DASH_EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(DASH_EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
-}
-
-function readHidden(): string[] {
-  try {
-    const raw = window.localStorage.getItem(DASH_STORAGE_KEY);
-    if (raw === null) return [];
-    const parsed = JSON.parse(raw) as { hidden?: unknown };
-    return Array.isArray(parsed.hidden) ? parsed.hidden.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function useDashboardPrefs(): { hidden: ReadonlySet<string>; toggle: (id: WidgetId) => void; showAll: () => void } {
-  const snapshot = useSyncExternalStore(subscribeDash, () => JSON.stringify(readHidden()), () => "[]");
-  const hidden = useMemo(() => new Set<string>(JSON.parse(snapshot) as string[]), [snapshot]);
-  const write = (next: string[]): void => {
-    window.localStorage.setItem(DASH_STORAGE_KEY, JSON.stringify({ hidden: next }));
-    window.dispatchEvent(new Event(DASH_EVENT));
-  };
-  return {
-    hidden,
-    toggle: (id) => {
-      const next = new Set(hidden);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      write([...next]);
-    },
-    showAll: () => write([]),
-  };
-}
-
 // ── card primitives: strict ruler — same height everywhere ─────────────────
 
 function WidgetCard({
   label,
   value,
+  sub,
   icon: Icon,
   tone = "default",
   onClick,
@@ -156,6 +87,7 @@ function WidgetCard({
 }: {
   label: string;
   value?: string;
+  sub?: string;
   icon: typeof Wallet;
   tone?: "default" | "warning" | "destructive" | "success";
   onClick: () => void;
@@ -168,7 +100,7 @@ function WidgetCard({
       type="button"
       onClick={onClick}
       className={cn(
-        "group flex h-28 w-full flex-col justify-between rounded-xl border bg-card p-4 text-left transition-colors",
+        "group flex h-32 w-full flex-col justify-between rounded-xl border bg-card p-4 text-left transition-colors",
         "hover:border-ring/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         span === "wide" && "col-span-2",
       )}
@@ -189,15 +121,20 @@ function WidgetCard({
         <span className="truncate text-xs font-medium text-muted-foreground group-hover:text-foreground">{label}</span>
       </span>
       {children ?? (
-        <span
-          className={cn(
-            "truncate text-2xl font-semibold leading-none tabular-nums",
-            tone === "warning" && "text-warning",
-            tone === "destructive" && "text-destructive",
-            tone === "success" && "text-success",
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span
+            className={cn(
+              "truncate text-2xl font-semibold leading-none tabular-nums",
+              tone === "warning" && "text-warning",
+              tone === "destructive" && "text-destructive",
+              tone === "success" && "text-success",
+            )}
+          >
+            {loading ? <Skeleton className="h-7 w-14" /> : (value ?? "—")}
+          </span>
+          {sub !== undefined && !loading && (
+            <span className="truncate text-[11px] text-muted-foreground">{sub}</span>
           )}
-        >
-          {loading ? <Skeleton className="h-7 w-14" /> : (value ?? "—")}
         </span>
       )}
     </button>
@@ -234,11 +171,11 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
   const canStock = can("STOCK");
   const canShopping = can("SHOPPINGLIST");
   const canRecipes = can("RECIPES");
-  const canCalendar = can("CALENDAR");
-  void dueSoonDays;
 
   const { data: stock, isLoading: stockLoading } = useStock();
   const { data: volatile, isLoading: volatileLoading } = useVolatileStock();
+  const { data: stockLog, isLoading: logLoading } = useStockLog();
+  const { data: groups } = useProductGroups();
   const { data: shoppingLists } = useShoppingLists();
   const { data: shoppingItems } = useShoppingItems();
   const { data: chores } = useChoresCurrent();
@@ -258,17 +195,34 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
     return `${y}-${m}-${d}`;
   }, [now]);
 
+  // ── aggregations ─────────────────────────────────────────────────────────
   const stockValue = useMemo(() => (stock ?? []).reduce((sum, item) => sum + (item.value ?? 0), 0), [stock]);
-  const volatileCountsValue = volatile !== undefined ? volatileCounts(volatile) : null;
+  const vc = volatile !== undefined ? volatileCounts(volatile) : null;
   const openedProducts = useMemo(() => (stock ?? []).filter((item) => item.amount_opened > 0).length, [stock]);
   const shoppingOpen = useMemo(() => (shoppingItems ?? []).filter((item) => !item.done).length, [shoppingItems]);
   const choresCount = chores !== undefined ? choreCounts(chores, now, choresDueSoonDays) : null;
+  const choresSoon = useMemo(
+    () => (chores ?? []).filter((row) => scheduleStatus(row.next_estimated_execution_time, now, choresDueSoonDays) === "dueSoon").length,
+    [chores, now, choresDueSoonDays],
+  );
+  const tasksCount = tasks !== undefined ? taskCounts(tasks, now) : null;
   const tasksOpenCount = useMemo(() => (tasks ?? []).filter((task) => !task.done).length, [tasks]);
   const batteriesCount = batteries !== undefined ? batteryCounts(batteries, now, batteriesDueSoonDays) : null;
-  const cookable = useMemo(() => {
-    const joined = joinRecipeFulfillment(recipes ?? [], fulfillments ?? []);
-    return joined.filter(({ fulfillment }) => fulfillment?.need_fulfilled === true).length;
-  }, [recipes, fulfillments]);
+  const joinedRecipes = useMemo(() => joinRecipeFulfillment(recipes ?? [], fulfillments ?? []), [recipes, fulfillments]);
+  const cookable = useMemo(() => joinedRecipes.filter(({ fulfillment }) => fulfillment?.need_fulfilled === true).length, [joinedRecipes]);
+  const afterPurchase = useMemo(
+    () =>
+      joinedRecipes.filter(
+        ({ fulfillment }) => fulfillment !== undefined && !fulfillment.need_fulfilled && fulfillment.need_fulfilled_with_shopping_list,
+      ).length,
+    [joinedRecipes],
+  );
+
+  const expenses = useMemo(() => weeklyExpenses(stockLog ?? [], now), [stockLog, now]);
+  const expensesTotal = useMemo(() => expenses.reduce((sum, week) => sum + week.total, 0), [expenses]);
+  const dueDays = useMemo(() => dueTimeline(stock ?? [], now), [stock, now]);
+  const dueTotal = useMemo(() => dueDays.reduce((sum, day) => sum + day.count, 0), [dueDays]);
+  const groupValues = useMemo(() => stockValueByGroups(stock ?? [], groups ?? []), [stock, groups]);
 
   const mealPlanToday = useMemo(() => (mealPlan ?? []).filter((entry) => entry.day === todayIso), [mealPlan, todayIso]);
   const mealPlanTitles = useMemo(() => {
@@ -317,15 +271,19 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
     return events;
   }, [chores, tasks, batteries, now, todayIso, choresDueSoonDays, batteriesDueSoonDays]);
 
-  const widgets: readonly WidgetDef[] = WIDGETS.filter((widget) => {
-    if (hidden.has(widget.id)) return false;
-    if (widget.group === "stock" && !canStock) return false;
-    if (widget.group === "shopping" && !canShopping) return false;
-    if (widget.group === "recipes" && !canRecipes) return false;
-    if (widget.group === "calendar" && !canCalendar) return false;
-    if (widget.group === "household" && !canHousehold) return false;
-    return true;
+  const sections = SECTION_ORDER.map(({ group, labelKey }) => ({
+    group,
+    labelKey,
+    widgets: WIDGETS.filter((widget) => widget.group === group && !hidden.has(widget.id)),
+  })).filter((section) => {
+    if (section.group === "stock" && !canStock) return false;
+    if (section.group === "shopping" && !canShopping) return false;
+    if (section.group === "recipes" && !canRecipes) return false;
+    if (section.group === "household" && !canHousehold) return false;
+    return section.widgets.length > 0;
   });
+
+  const price = (value: number): string => formatPrice(value, currency, locale, decimals.prices);
 
   const render = (widget: WidgetDef): React.ReactNode => {
     switch (widget.id) {
@@ -333,7 +291,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         return (
           <WidgetCard
             label={t("stockValue")}
-            value={formatPrice(stockValue, currency, locale, decimals.prices)}
+            value={price(stockValue)}
+            sub={t("stockValueSub", { count: stock?.length ?? 0 })}
             icon={Wallet}
             loading={stockLoading}
             onClick={() => onNavigate({ kind: "view", view: "stock" })}
@@ -345,6 +304,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           <WidgetCard
             label={t("stockProducts")}
             value={String(stock?.length ?? 0)}
+            sub={t("stockProductsSub", { count: groups?.length ?? 0 })}
             icon={Package}
             loading={stockLoading}
             onClick={() => onNavigate({ kind: "view", view: "stock" })}
@@ -355,9 +315,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         return (
           <WidgetCard
             label={t("stockDue")}
-            value={String(volatileCountsValue?.due ?? 0)}
+            value={String(vc?.due ?? 0)}
+            sub={t("stockDueSub", { days: dueSoonDays })}
             icon={CalendarClock}
-            tone={(volatileCountsValue?.due ?? 0) > 0 ? "warning" : "default"}
+            tone={(vc?.due ?? 0) > 0 ? "warning" : "default"}
             loading={volatileLoading}
             onClick={() => onNavigate({ kind: "stockStatus", status: "due_soon" })}
             span="sm"
@@ -367,9 +328,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         return (
           <WidgetCard
             label={t("stockOverdue")}
-            value={String(volatileCountsValue?.overdue ?? 0)}
+            value={String(vc?.overdue ?? 0)}
+            sub={t("stockOverdueSub", { count: vc?.expired ?? 0 })}
             icon={AlertTriangle}
-            tone={(volatileCountsValue?.overdue ?? 0) > 0 ? "destructive" : "default"}
+            tone={(vc?.overdue ?? 0) > 0 ? "destructive" : "default"}
             loading={volatileLoading}
             onClick={() => onNavigate({ kind: "stockStatus", status: "overdue" })}
             span="sm"
@@ -379,9 +341,9 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         return (
           <WidgetCard
             label={t("stockBelowMin")}
-            value={String(volatileCountsValue?.missing ?? 0)}
+            value={String(vc?.missing ?? 0)}
             icon={Boxes}
-            tone={(volatileCountsValue?.missing ?? 0) > 0 ? "warning" : "default"}
+            tone={(vc?.missing ?? 0) > 0 ? "warning" : "default"}
             loading={volatileLoading}
             onClick={() => onNavigate({ kind: "stockStatus", status: "below_min" })}
             span="sm"
@@ -398,22 +360,118 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
             span="sm"
           />
         );
+      case "dueChart":
+        return (
+          <WidgetCard label={t("dueChart", { days: 14 })} icon={CalendarClock} onClick={() => onNavigate({ kind: "stockStatus", status: "due_soon" })} span="wide" loading={stockLoading}>
+            <span className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>{t("dueChartSub", { days: 14 })}</span>
+                <span className="shrink-0 font-medium tabular-nums">{dueTotal}</span>
+              </span>
+              <BarChart
+                ariaLabel={`${t("dueChart", { days: 14 })}: ${dueTotal}`}
+                data={dueDays.map((day) => ({
+                  key: day.day,
+                  label: day.day.slice(8),
+                  value: day.count,
+                  displayValue: String(day.count),
+                  emphasize: day.isToday,
+                }))}
+              />
+            </span>
+          </WidgetCard>
+        );
+      case "expensesChart":
+        return (
+          <WidgetCard label={t("expensesChart", { weeks: 8 })} icon={ShoppingCart} onClick={() => onNavigate({ kind: "view", view: "history" })} span="wide" loading={logLoading}>
+            <span className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>{t("expensesChartSub", { weeks: 8 })}</span>
+                <span className="shrink-0 font-medium tabular-nums">{price(expensesTotal)}</span>
+              </span>
+              <BarChart
+                ariaLabel={`${t("expensesChart", { weeks: 8 })}: ${price(expensesTotal)}`}
+                data={expenses.map((week) => ({
+                  key: week.weekStart,
+                  label: week.label,
+                  value: week.total,
+                  displayValue: price(week.total),
+                }))}
+              />
+            </span>
+          </WidgetCard>
+        );
+      case "groupsChart":
+        return (
+          <WidgetCard label={t("groupsChart", { count: 5 })} icon={Boxes} onClick={() => onNavigate({ kind: "view", view: "master" })} span="wide" loading={stockLoading}>
+            <span className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
+              <span className="text-[11px] text-muted-foreground">{t("groupsChartSub", { count: 5 })}</span>
+              <HBarChart
+                ariaLabel={`${t("groupsChart", { count: 5 })}`}
+                data={groupValues.map((row) => ({ name: row.name, value: row.value, displayValue: price(row.value) }))}
+              />
+            </span>
+          </WidgetCard>
+        );
       case "shoppingOpen":
         return (
           <WidgetCard
             label={t("shoppingOpen")}
             value={String(shoppingOpen)}
+            sub={t("shoppingOpenSub", { count: shoppingLists?.length ?? 0 })}
             icon={ShoppingBasket}
             loading={shoppingItems === undefined}
             onClick={() => onNavigate({ kind: "view", view: "shopping" })}
             span="sm"
           />
         );
+      case "recipesAfterPurchase":
+        return (
+          <WidgetCard
+            label={t("afterPurchase")}
+            value={String(afterPurchase)}
+            icon={ShoppingCart}
+            tone={afterPurchase > 0 ? "success" : "default"}
+            loading={fulfillments === undefined}
+            onClick={() => onNavigate({ kind: "view", view: "recipes" })}
+            span="sm"
+          />
+        );
+      case "purchases":
+        return (
+          <WidgetCard
+            label={t("purchases")}
+            icon={ShoppingBasket}
+            onClick={() => onNavigate({ kind: "view", view: "shopping" })}
+            span="wide"
+            loading={shoppingLists === undefined}
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {purchases.length === 0 ? (
+                <WidgetRow icon={ShoppingBasket} text={t("purchasesEmpty")} />
+              ) : (
+                purchases.slice(0, 3).map((purchase) => (
+                  <span
+                    key={purchase.id}
+                    className="inline-flex max-w-44 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
+                  >
+                    <span className="truncate">{purchase.name}</span>
+                    <span className="shrink-0 rounded-full bg-primary/10 px-1.5 text-[11px] tabular-nums text-primary">
+                      {purchase.open}
+                    </span>
+                  </span>
+                ))
+              )}
+              {purchases.length > 3 && <span className="text-xs text-muted-foreground">+{purchases.length - 3}</span>}
+            </span>
+          </WidgetCard>
+        );
       case "choresOverdue":
         return (
           <WidgetCard
             label={t("choresOverdue")}
             value={String(choresCount?.overdue ?? 0)}
+            sub={t("choresOverdueSub", { count: choresCount?.total ?? 0 })}
             icon={AlertTriangle}
             tone={(choresCount?.overdue ?? 0) > 0 ? "destructive" : "default"}
             loading={chores === undefined}
@@ -426,6 +484,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           <WidgetCard
             label={t("choresToday")}
             value={String(choresCount?.dueToday ?? 0)}
+            sub={t("choresTodaySub", { count: choresSoon })}
             icon={House}
             tone={(choresCount?.dueToday ?? 0) > 0 ? "warning" : "default"}
             loading={chores === undefined}
@@ -438,7 +497,20 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           <WidgetCard
             label={t("tasksOpen")}
             value={String(tasksOpenCount)}
+            sub={t("tasksOpenSub", { count: tasksCount?.overdue ?? 0 })}
             icon={ListTodo}
+            loading={tasks === undefined}
+            onClick={() => onNavigate({ kind: "householdTab", tab: "tasks" })}
+            span="sm"
+          />
+        );
+      case "tasksOverdue":
+        return (
+          <WidgetCard
+            label={t("tasksOverdue")}
+            value={String(tasksCount?.overdue ?? 0)}
+            icon={AlertTriangle}
+            tone={(tasksCount?.overdue ?? 0) > 0 ? "destructive" : "default"}
             loading={tasks === undefined}
             onClick={() => onNavigate({ kind: "householdTab", tab: "tasks" })}
             span="sm"
@@ -449,6 +521,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           <WidgetCard
             label={t("batteriesDue")}
             value={String((batteriesCount?.overdue ?? 0) + (batteriesCount?.dueToday ?? 0))}
+            sub={t("batteriesDueSub", { count: batteriesCount?.total ?? 0 })}
             icon={BatteryCharging}
             tone={(batteriesCount?.overdue ?? 0) + (batteriesCount?.dueToday ?? 0) > 0 ? "warning" : "default"}
             loading={batteries === undefined}
@@ -467,13 +540,45 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
             span="sm"
           />
         );
+      case "calendarToday":
+        return (
+          <WidgetCard
+            label={t("calendarToday")}
+            icon={CalendarDays}
+            onClick={() => onNavigate({ kind: "view", view: "calendar" })}
+            span="wide"
+          >
+            <span className="flex min-w-0 flex-col gap-1">
+              {todayEvents.length === 0 ? (
+                <WidgetRow icon={CalendarDays} text={t("calendarEmpty")} />
+              ) : (
+                todayEvents.slice(0, 2).map((event, index) => (
+                  <WidgetRow key={index} icon={event.icon} text={event.text} strong />
+                ))
+              )}
+              {todayEvents.length > 2 && <span className="text-xs text-muted-foreground">+{todayEvents.length - 2}</span>}
+            </span>
+          </WidgetCard>
+        );
       case "recipesCookable":
         return (
           <WidgetCard
             label={t("recipesCookable")}
             value={String(cookable)}
+            sub={t("recipesCookableSub", { count: joinedRecipes.length })}
             icon={ChefHat}
             tone={cookable > 0 ? "success" : "default"}
+            loading={recipes === undefined}
+            onClick={() => onNavigate({ kind: "view", view: "recipes" })}
+            span="sm"
+          />
+        );
+      case "recipesTotal":
+        return (
+          <WidgetCard
+            label={t("recipesTotal")}
+            value={String(joinedRecipes.length)}
+            icon={ChefHat}
             loading={recipes === undefined}
             onClick={() => onNavigate({ kind: "view", view: "recipes" })}
             span="sm"
@@ -501,59 +606,20 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
             </span>
           </WidgetCard>
         );
-      case "purchases":
-        return (
-          <WidgetCard
-            label={t("purchases")}
-            icon={ShoppingBasket}
-            onClick={() => onNavigate({ kind: "view", view: "shopping" })}
-            span="wide"
-          >
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {purchases.length === 0 ? (
-                <WidgetRow icon={ShoppingBasket} text={t("purchasesEmpty")} />
-              ) : (
-                purchases.slice(0, 3).map((purchase) => (
-                  <span
-                    key={purchase.id}
-                    className="inline-flex max-w-44 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
-                  >
-                    <span className="truncate">{purchase.name}</span>
-                    <span className="shrink-0 rounded-full bg-primary/10 px-1.5 text-[11px] tabular-nums text-primary">
-                      {purchase.open}
-                    </span>
-                  </span>
-                ))
-              )}
-              {purchases.length > 3 && <span className="text-xs text-muted-foreground">+{purchases.length - 3}</span>}
-            </span>
-          </WidgetCard>
-        );
-      case "calendarToday":
-        return (
-          <WidgetCard
-            label={t("calendarToday")}
-            icon={CalendarDays}
-            onClick={() => onNavigate({ kind: "view", view: "calendar" })}
-            span="wide"
-          >
-            <span className="flex min-w-0 flex-col gap-1">
-              {todayEvents.length === 0 ? (
-                <WidgetRow icon={CalendarDays} text={t("calendarEmpty")} />
-              ) : (
-                todayEvents.slice(0, 2).map((event, index) => (
-                  <WidgetRow key={index} icon={event.icon} text={event.text} strong />
-                ))
-              )}
-              {todayEvents.length > 2 && <span className="text-xs text-muted-foreground">+{todayEvents.length - 2}</span>}
-            </span>
-          </WidgetCard>
-        );
     }
   };
 
+  const anyVisible = WIDGETS.some(
+    (widget) =>
+      !hidden.has(widget.id) &&
+      ((widget.group === "stock" && canStock) ||
+        (widget.group === "shopping" && canShopping) ||
+        (widget.group === "recipes" && canRecipes) ||
+        (widget.group === "household" && canHousehold)),
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground" role="status">
           {t("subtitle")}
@@ -564,7 +630,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         </Button>
       </div>
 
-      {widgets.length === 0 ? (
+      {!anyVisible ? (
         <div className="space-y-3 rounded-xl border border-dashed py-12 text-center">
           <LayoutGrid className="mx-auto size-8 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium">{t("allHidden")}</p>
@@ -574,13 +640,20 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {widgets.map((widget) => (
-            <div key={widget.id} className={cn("contents", widget.size === "wide" && "col-span-2")}>
-              {render(widget)}
+        sections.map(({ group, labelKey, widgets }) => (
+          <section key={group} aria-label={t(labelKey)} className="space-y-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              {t(labelKey)}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {widgets.map((widget) => (
+                <div key={widget.id} className="contents">
+                  {render(widget)}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </section>
+        ))
       )}
 
       {settingsOpen && (
@@ -588,112 +661,4 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
       )}
     </div>
   );
-}
-
-const GROUP_LABEL: Record<WidgetGroup, "groupStock" | "groupShopping" | "groupHousehold" | "groupRecipes" | "groupCalendar"> = {
-  stock: "groupStock",
-  shopping: "groupShopping",
-  household: "groupHousehold",
-  recipes: "groupRecipes",
-  calendar: "groupCalendar",
-};
-
-/** Widget visibility dialog: toggle each indicator, bring everything back. */
-function DashboardSettingsDialog({
-  hidden,
-  toggle,
-  showAll,
-  onClose,
-}: {
-  hidden: ReadonlySet<string>;
-  toggle: (id: WidgetId) => void;
-  showAll: () => void;
-  onClose: () => void;
-}) {
-  const t = useTranslations("dashboard");
-  const tCommon = useTranslations("common");
-  const { can } = usePermissions();
-  const canHousehold = useCanHousehold();
-
-  const allowed = (widget: WidgetDef): boolean => {
-    if (widget.group === "stock") return can("STOCK");
-    if (widget.group === "shopping") return can("SHOPPINGLIST");
-    if (widget.group === "recipes") return can("RECIPES");
-    if (widget.group === "calendar") return can("CALENDAR");
-    return canHousehold;
-  };
-
-  const groups = (["stock", "shopping", "household", "recipes", "calendar"] as const).map((group) => ({
-    group,
-    widgets: WIDGETS.filter((widget) => widget.group === group && allowed(widget)),
-  }));
-
-  return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("settingsTitle")}</DialogTitle>
-        </DialogHeader>
-        <div className="max-h-[60vh] space-y-4 overflow-y-auto">
-          {groups.map(({ group, widgets }) =>
-            widgets.length === 0 ? null : (
-              <section key={group} className="space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t(GROUP_LABEL[group])}
-                </p>
-                <ul className="space-y-0.5">
-                  {widgets.map((widget) => (
-                    <li key={widget.id}>
-                      <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/50">
-                        <Checkbox
-                          checked={!hidden.has(widget.id)}
-                          onCheckedChange={() => toggle(widget.id)}
-                          aria-label={widgetTitle(widget.id, t)}
-                        />
-                        <span className="min-w-0 flex-1">{widgetTitle(widget.id, t)}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {widget.size === "wide" ? t("sizeWide") : t("sizeSmall")}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ),
-          )}
-        </div>
-        <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="outline" size="sm" onClick={showAll}>
-            <Eye className="size-4" aria-hidden />
-            {t("showAll")}
-          </Button>
-          <Button type="button" onClick={onClose}>
-            {tCommon("done")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function widgetTitle(id: WidgetId, t: ReturnType<typeof useTranslations>): string {
-  const map: Record<WidgetId, string> = {
-    stockValue: t("stockValue"),
-    stockProducts: t("stockProducts"),
-    stockDue: t("stockDue"),
-    stockOverdue: t("stockOverdue"),
-    stockBelowMin: t("stockBelowMin"),
-    stockOpened: t("stockOpened"),
-    shoppingOpen: t("shoppingOpen"),
-    choresOverdue: t("choresOverdue"),
-    choresToday: t("choresToday"),
-    tasksOpen: t("tasksOpen"),
-    batteriesDue: t("batteriesDue"),
-    equipmentTotal: t("equipmentTotal"),
-    recipesCookable: t("recipesCookable"),
-    mealPlanToday: t("mealPlanToday"),
-    purchases: t("purchases"),
-    calendarToday: t("calendarToday"),
-  };
-  return map[id];
 }

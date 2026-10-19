@@ -15,14 +15,12 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
-import { LabeledSelect } from "@/components/list/list-filters";
+import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
-import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Batteries tab: urgency-first overview with one-tap charging (plans/005);
@@ -82,7 +80,10 @@ export function BatteriesTab({
 
   const paged = usePagedItems(visible, prefs.pageSize, `${search}|${statusFilter}`);
 
-  const counts = batteryCounts(batteries ?? [], now);
+  const counts = batteryCounts(batteries ?? [], now, dueSoonDays);
+  const soonCount = (batteries ?? []).filter(
+    (row) => scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays) === "dueSoon",
+  ).length;
 
   if (isError) {
     return (
@@ -117,34 +118,6 @@ export function BatteriesTab({
 
   return (
     <div className="space-y-4">
-      {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatCard
-            label={t("batteriesTotal", { count: counts.total })}
-            value={String(counts.total)}
-            icon={BatteryCharging}
-          />
-          <StatCard
-            label={t("overdueCount", { count: counts.overdue })}
-            value={String(counts.overdue)}
-            icon={AlertTriangle}
-            tone={counts.overdue > 0 ? "destructive" : "default"}
-          />
-          <StatCard
-            label={t("dueTodayCount", { count: counts.dueToday })}
-            value={String(counts.dueToday)}
-            icon={CalendarClock}
-            tone={counts.dueToday > 0 ? "warning" : "default"}
-          />
-        </div>
-      )}
-
       <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-44 flex-1">
           <Search
@@ -160,19 +133,6 @@ export function BatteriesTab({
             type="search"
           />
         </div>
-        <LabeledSelect
-          label={t("filterStatusLabel")}
-          value={statusFilter}
-          onChange={(value) => setStatusFilter(value as typeof statusFilter)}
-          options={[
-            { value: "overdue", label: t("batteryFilterOverdue") },
-            { value: "today", label: t("batteryFilterToday") },
-            { value: "soon", label: t("batteryFilterSoon") },
-            { value: "ok", label: t("batteryFilterOk") },
-          ]}
-          allLabel={t("batteryFilterAll")}
-          className="w-36"
-        />
         <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canEdit && (
           <Button size="sm" onClick={() => setFormTarget(null)}>
@@ -181,6 +141,18 @@ export function BatteriesTab({
           </Button>
         )}
       </div>
+
+      <StatusChips
+        label={t("filterStatusLabel")}
+        value={statusFilter}
+        onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        chips={[
+          { value: "all", label: t("batteryFilterAll"), count: counts.total },
+          { value: "overdue", label: t("batteryFilterOverdue"), count: counts.overdue },
+          { value: "today", label: t("batteryFilterToday"), count: counts.dueToday },
+          { value: "soon", label: t("batteryFilterSoon"), count: soonCount },
+        ]}
+      />
 
       <BulkActionBar count={selection.count} onClear={selection.clear}>
         {canCharge && (

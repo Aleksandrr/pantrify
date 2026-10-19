@@ -269,7 +269,7 @@ describe("ChoresTab (integration, MSW)", () => {
     expect(await screen.findByText("Вынести мусор")).toBeInTheDocument();
     expect(await screen.findByText("Помыть пол")).toBeInTheDocument();
     expect(await screen.findByText(/просрочено:/)).toBeInTheDocument();
-    expect(await screen.findByText("Без расписания")).toBeInTheDocument();
+    expect((await screen.findAllByText("Без расписания")).length).toBeGreaterThan(0);
 
     await userEvent.click(screen.getByRole("button", { name: /Отметить — Вынести мусор/i }));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));

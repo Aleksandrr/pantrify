@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
-import { AssetDeleteDialog, UserentityDialog, UserfieldDialog, UserobjectDialog, type AssetDeleteTarget } from "./asset-dialogs";
+import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, type AssetDeleteTarget } from "./asset-dialogs";
 import { AssetIcon } from "./asset-icon";
 import {
   useDeleteUserobject,
@@ -36,7 +36,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -244,7 +243,6 @@ export function AssetView({
 
   const [search, setSearch] = useState("");
   const [entityDialog, setEntityDialog] = useState<Userentity | null | undefined>(undefined);
-  const [fieldDialog, setFieldDialog] = useState<{ entity: Userentity; field: Userfield | null } | null>(null);
   const [objectDialog, setObjectDialog] = useState<{ entity: Userentity; object: UserobjectRow | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
@@ -395,15 +393,7 @@ export function AssetView({
                   <Pencil className="size-4" aria-hidden />
                   {t("entityEdit")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setFieldDialog({ entity, field: null })}>
-                  <Settings2 className="size-4" aria-hidden />
-                  {t("newField")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() => setDeleteTarget({ kind: "entity", id: entity.id, name: entity.caption })}
-                >
+                <DropdownMenuItem onSelect={() => setDeleteTarget({ kind: "entity", id: entity.id, name: entity.caption })}>
                   <Trash2 className="size-4" aria-hidden />
                   {t("entityDelete")}
                 </DropdownMenuItem>
@@ -415,31 +405,6 @@ export function AssetView({
 
       {entity.description !== null && entity.description.length > 0 && (
         <p className="max-w-2xl text-sm text-muted-foreground">{entity.description}</p>
-      )}
-
-      {(fields ?? []).length > 0 && canEdit && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(fields ?? []).map((field) => (
-            <button
-              key={field.id}
-              type="button"
-              onClick={() => setFieldDialog({ entity, field })}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              aria-label={`${tCommon("edit")} — ${field.caption}`}
-            >
-              {field.caption}
-              <Pencil className="size-3" aria-hidden />
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setFieldDialog({ entity, field: null })}
-            className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-1 text-xs text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <Plus className="size-3" aria-hidden />
-            {t("newField")}
-          </button>
-        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -549,13 +514,6 @@ export function AssetView({
 
       {entityDialog !== undefined && (
         <UserentityDialog entity={entityDialog} onClose={() => setEntityDialog(undefined)} />
-      )}
-      {fieldDialog !== null && (
-        <UserfieldDialog
-          entity={fieldDialog.entity}
-          field={fieldDialog.field}
-          onClose={() => setFieldDialog(null)}
-        />
       )}
       {objectDialog !== null && (
         <UserobjectDialog

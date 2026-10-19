@@ -33,8 +33,9 @@ describe("StockOverview (integration, MSW)", () => {
     expect(await screen.findAllByText("Cookies")).not.toHaveLength(0);
     expect(screen.getAllByText("12").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Piece").length).toBeGreaterThan(0);
+    // Iteration #13: the stat row is gone; the counts live in filter chips.
     await waitFor(() => {
-      expect(screen.getByText("1 позиция")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Все/i })).toBeInTheDocument();
     });
   });
 

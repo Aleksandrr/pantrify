@@ -24,14 +24,13 @@ import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/
 import { ListView, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
+import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
-import { StatCard } from "@/modules/stock/stock-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { ListChecks, CalendarClock, AlertTriangle } from "lucide-react";
 
 /** Chores tab: urgent-first overview with one-tap tracking (plans/005);
  *  three display layouts + pagination since iteration #11. */
@@ -93,7 +92,11 @@ export function ChoresTab({
 
   const paged = usePagedItems(visible, prefs.pageSize, `${search}|${filter}|${sort}`);
 
-  const counts = choreCounts(chores ?? [], now);
+  const counts = choreCounts(chores ?? [], now, dueSoonDays);
+  const soonCount = (chores ?? []).filter(
+    (row) => scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays) === "dueSoon",
+  ).length;
+  const noScheduleCount = (chores ?? []).filter((row) => row.next_estimated_execution_time === null).length;
 
   if (isError) {
     return (
@@ -188,30 +191,6 @@ export function ChoresTab({
 
   return (
     <div className="space-y-4">
-      {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatCard label={t("choresTotal", { count: counts.total })} value={String(counts.total)} icon={ListChecks} />
-          <StatCard
-            label={t("overdueCount", { count: counts.overdue })}
-            value={String(counts.overdue)}
-            icon={AlertTriangle}
-            tone={counts.overdue > 0 ? "destructive" : "default"}
-          />
-          <StatCard
-            label={t("dueTodayCount", { count: counts.dueToday })}
-            value={String(counts.dueToday)}
-            icon={CalendarClock}
-            tone={counts.dueToday > 0 ? "warning" : "default"}
-          />
-        </div>
-      )}
-
       <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-44 flex-1">
           <Search
@@ -227,19 +206,6 @@ export function ChoresTab({
             type="search"
           />
         </div>
-        <LabeledSelect
-          label={t("filterStatusLabel")}
-          value={filter}
-          onChange={(value) => setFilter(value as ChoreFilter)}
-          options={[
-            { value: "overdue", label: t("filterOverdue") },
-            { value: "today", label: t("filterToday") },
-            { value: "soon", label: t("filterSoon") },
-            { value: "noSchedule", label: t("filterNoSchedule") },
-          ]}
-          allLabel={t("filterAll")}
-          className="w-36"
-        />
         <LabeledSelect
           label={t("filterSortLabel")}
           value={sort}
@@ -258,6 +224,19 @@ export function ChoresTab({
           </Button>
         )}
       </div>
+
+      <StatusChips
+        label={t("filterStatusLabel")}
+        value={filter}
+        onChange={(value) => setFilter(value as ChoreFilter)}
+        chips={[
+          { value: "all", label: t("filterAll"), count: counts.total },
+          { value: "overdue", label: t("filterOverdue"), count: counts.overdue },
+          { value: "today", label: t("filterToday"), count: counts.dueToday },
+          { value: "soon", label: t("filterSoon"), count: soonCount },
+          { value: "noSchedule", label: t("filterNoSchedule"), count: noScheduleCount },
+        ]}
+      />
 
       <BulkActionBar count={selection.count} onClear={selection.clear}>
         {canTrack && (

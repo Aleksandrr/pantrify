@@ -39,6 +39,8 @@ import {
   updateTask,
   updateTaskCategory,
   getUsers,
+  deleteFile,
+  putFile,
 } from "@/lib/grocy";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { grocyKeys } from "@/lib/grocy/query-keys";
@@ -389,6 +391,10 @@ export interface EquipmentFormValues {
   name: string;
   description: string;
   userfieldValues: Record<string, string> | null;
+  /** Instruction manual change (iteration #13): null = keep as-is. */
+  manual: { mode: "replace"; file: File } | { mode: "remove" } | null;
+  /** The manual file name currently referenced by the row (for replacement). */
+  oldManualFileName: string | null;
 }
 
 export function useSaveEquipment() {
@@ -400,12 +406,31 @@ export function useSaveEquipment() {
         name: values.name,
         description: values.description.trim().length > 0 ? values.description : null,
       };
+      // Row first — Grocy's own order (the file column is written after the
+      // row exists, mirroring the avatar flow).
       let equipmentId = values.id;
       if (values.id === null) {
         const created = await createEquipment(body);
         equipmentId = created.created_object_id;
       } else {
         await updateEquipment(values.id, body);
+      }
+      // Instruction manual bytes → the equipmentmanuals file group. PUT fails
+      // with 400 when the file exists (fopen 'xb'), so a replacement deletes
+      // the superseded file first; failures to delete are swallowed (orphan
+      // files are harmless).
+      if (values.manual !== null) {
+        const fileName = values.manual.mode === "replace" ? buildManualFileName(values.manual.file) : null;
+        if (equipmentId !== null) {
+          await updateEquipment(equipmentId, { instruction_manual_file_name: fileName });
+        }
+        if (values.manual.mode === "replace") {
+          const oldName = values.oldManualFileName;
+          if (oldName !== null && oldName.length > 0) {
+            await deleteFile("equipmentmanuals", oldName).catch(() => undefined);
+          }
+          await putFile("equipmentmanuals", fileName as string, await values.manual.file.arrayBuffer());
+        }
       }
       if (values.userfieldValues !== null && equipmentId !== null) {
         await setUserfieldValues("equipment", equipmentId, values.userfieldValues);
@@ -415,6 +440,17 @@ export function useSaveEquipment() {
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });
+}
+
+/** Stored file name for a newly picked manual (slugified, keeps .pdf). */
+function buildManualFileName(file: File): string {
+  const base = file.name
+    .replace(/\.[^.]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, "-")
+    .replace(/^-+|-+$/g, "");
+  const safeBase = base.length > 0 ? base : "manual";
+  return `${safeBase}.pdf`;
 }
 
 export function useDeleteEquipment() {

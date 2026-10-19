@@ -18,7 +18,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useRef, useState } from "react";
-import { getSystemInfo } from "@/lib/grocy";
+import { getSystemConfig, getSystemInfo } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { accentSwatches, accents, type Accent } from "@/lib/accent";
 import { useAccentSwitch, useActiveAccent } from "@/lib/hooks/use-accent-switch";
@@ -379,6 +379,13 @@ export function SettingsView() {
     enabled: connected,
     staleTime: 5 * 60_000,
   });
+  const { data: systemConfig } = useQuery({
+    queryKey: grocyKeys.systemConfig,
+    queryFn: getSystemConfig,
+    enabled: connected,
+    staleTime: 5 * 60_000,
+  });
+  const currency = systemConfig?.CURRENCY;
 
   const currentLocale = useLocale();
 
@@ -439,26 +446,6 @@ export function SettingsView() {
             </Select>
           </section>
 
-          <section className="space-y-2 rounded-xl border bg-card p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <HardDrive className="size-4 text-muted-foreground" aria-hidden />
-              {t("storageTitle")}
-            </h2>
-            <ul className="space-y-2 text-sm">
-              <li className="flex flex-col gap-0.5">
-                <span className="font-medium">{t("storageDeviceTitle")}</span>
-                <span className="text-xs text-muted-foreground">{t("storageDeviceBody")}</span>
-              </li>
-              <li className="flex flex-col gap-0.5">
-                <span className="font-medium">{t("storageGrocyTitle")}</span>
-                <span className="text-xs text-muted-foreground">{t("storageGrocyBody")}</span>
-              </li>
-              <li className="flex flex-col gap-0.5">
-                <span className="font-medium">{t("storageConnectionTitle")}</span>
-                <span className="text-xs text-muted-foreground">{t("storageConnectionBody")}</span>
-              </li>
-            </ul>
-          </section>
         </TabsContent>
 
         {/* ── Склад: настройки Grocy для склада ───────────────────────────── */}
@@ -560,6 +547,10 @@ export function SettingsView() {
                 <dd className="tabular-nums">{systemInfo?.grocy_version.Version ?? "—"}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">{t("currencyLabel")}</dt>
+                <dd>{currency ?? "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-muted-foreground">{t("offlineReady")}</dt>
                 <dd>
                   <span className="inline-flex items-center gap-1 text-success">
@@ -569,6 +560,26 @@ export function SettingsView() {
                 </dd>
               </div>
             </dl>
+          </section>
+          <section className="space-y-2 rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <HardDrive className="size-4 text-muted-foreground" aria-hidden />
+              {t("storageTitle")}
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageDeviceTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageDeviceBody")}</span>
+              </li>
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageGrocyTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageGrocyBody")}</span>
+              </li>
+              <li className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("storageConnectionTitle")}</span>
+                <span className="text-xs text-muted-foreground">{t("storageConnectionBody")}</span>
+              </li>
+            </ul>
           </section>
 
           <PendingOperations />

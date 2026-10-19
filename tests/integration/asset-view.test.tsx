@@ -114,9 +114,8 @@ describe("AssetView (integration, MSW)", () => {
 
     expect(await screen.findByRole("heading", { name: "Домашний инвентарь" })).toBeInTheDocument();
     expect(await screen.findByText("Где лежит: Гостиная")).toBeInTheDocument();
-    // Field management chips (aria-labelled with the edit action).
-    expect(screen.getByRole("button", { name: "Изменить — Название" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Новое поле" })).toBeInTheDocument();
+    // Field definitions moved to Справочники (iteration #13): no editing chips here.
+    expect(screen.queryByRole("button", { name: "Новое поле" })).not.toBeInTheDocument();
   });
 
   it("opens the record detail page with rich values", async () => {
