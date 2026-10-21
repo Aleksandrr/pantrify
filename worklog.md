@@ -454,3 +454,38 @@ Stage Summary:
 - Ключевые артефакты: download/deploy-0.13.0.zip, download/github-0.13.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-13/, docs/plans/013-dashboard-v2-rules-audit.md.
 - SHA256: deploy 402c786b6e917abf8aa690514948c97b16edff0aab7534dca628b93cdcf72375; github aa8810c29fd8df712f88260e7e518a2cd0a3229675b2e3c6246cb1546ef0ba31.
 - Превью-сервер (bun run dev, :3000) оставлен работающим по требованию человека.
+
+---
+Task ID: 24
+Agent: main (Z.ai)
+Task: Итерация #23 — 12 пунктов обратной связи по 0.22.0 + восстановление потерянного кода из архива
+
+Work Log:
+- ИНЦИДЕНТ: песочница откатила /home/z/my-project к коммиту 0.13.0 — несохранённые итерации #14–#22 (QR, настройки нижней панели, свайпы, lifecycle) отсутствовали в рабочем дереве. Код найден по требованию человека: /tmp/my-project (PolarFS) содержал снимок и релизные архивы; github-0.22.0.zip (build.58) — источник правды. Восстановление: src/tests/public/конфиги из архива, docs/scripts/инфраструктура из /tmp, .env на demo.grocy.info, bun install (+uqr). Гейты: 314/314, tsc 0, eslint 0 — коммит «Восстановление итераций #14–#22».
+- П1 Редактор вариантов: options-editor.tsx (FieldOptionsEditor) — элементы с переименованием/«−»/«+»/Enter, переключатель «По одному»/«Текстом» (массовый ввод), splitOptions; UserfieldDialog хранит массив, config собирается на сейве. Оба list-типа (+legacy dropdown-list).
+- П2 Отчёты: reports-dialog.tsx (меню аккаунта → «Отчёты…»): склад/покупки/журнал/свои разделы; XLSX через собственный writer lib/xlsx.ts (zip из local headers + central directory + EOCD на CompressionStream deflate-raw, CRC32, inlineStr; 0 зависимостей — npm «xlsx» имеет advisory); PDF — печатная вьюха #print-report + @media print (window.print → «Сохранить как PDF»). БАГА НАЙДЕНА И ПОЧИНЕНА в процессе: лишний u16 в обоих zip-заголовках смещал поля — python zipfile валидация (testzip OK) + раунд-трип тесты.
+- П3 Экспорт/импорт: BulkActionBar + onExport («XLSX») — склад/задачи/дела/активы; ImportProductsDialog (Справочники → Товары): lib/xlsx-reader.ts (central directory + DecompressionStream + DOMParser; inlineStr/sharedStrings/числа), маппинг колонок по заголовкам, матчинг единиц/мест/групп по имени, дубли по имени, предпросмотр, массовое создание POST /objects/products.
+- П4 Checkout: видимые подписи «Позиция/Кол-во/Цена» над списком.
+- П5 «В список покупок…»: add-to-list-dialog.tsx — радио-список + инлайн создание (POST shopping_lists → сразу добавление позиции); product-detail кнопка открывает модалку.
+- П6 Акценты: корень «потёкших» цветов — свотчи красились style=var(--primary) (одна переменная документа → все 7 одним цветом). Фикс: .accent-swatch[data-accent-swatch] классы в globals.css (light/dark, значения зеркалят палитры). Численная верификация: 7 свотчей → 7 уникальных computed цветов, 0 inline-стилей.
+- П7 Вкладка «Навигация»: TabsTrigger lg:hidden (настройка нижней панели — только мобилки).
+- П8 «Дела» → «Хозяйство» (nav/household.title/dashboard group/settings section; en Errands→Household); вкладки внутри раздела остались «Дела»/«Задачи» — конфликта нет.
+- П9 Журнал кастомного актива — ответ человеку (см. Вопросы): записи пишет переход статуса в карточке записи (жизненный цикл, вариант B итерации #14): авто-сущность «Журнал · <раздел>» (в навигации скрыта), поля Запись/Дата/Из/В/Комментарий/Кто; UI — таймлайн в карточке записи + включение журнала в настройках раздела.
+- П10 Журнал операций: стенд demo.grocy.info отдаёт 200 + пустой text/html на /objects/stock_log (gotchas №38, с 2026-10-19). Клиентский guard в grocyRequest: ok + content-type ≠ JSON → GrocyApiError("server") → «Ошибка сервера Grocy» + повтор (было «неожиданный формат данных», читалось как баг клиента). На момент QA стенд частично восстановился — журнал отдаёт данные.
+- П11 Фильтры столбцов: ListColumn.filterText + ColumnFiltersState + useColumnFilters (AND, case-insensitive, whitespace-игнор) + вторая строка thead с инпутами (hiddenOnMobile уважается); подключено: журнал (Товар/Тип), задачи (Задача/Категория/Исполнитель), дела (Название/Исполнитель), батарейки (Название/Где), оборудование (Название/Описание), активы (титул + колонки-поля). Склад оставлен со своими 4 фильтрами (собственная таблица).
+- П12 Десктоп-проход: VLM 13 скриншотов (vision-qa-23) — наложений/обрезаний нет; шапка склада spread=0 (контролы на одной линии).
+- Тесты 334 (+20): xlsx 4 (zip-структура/inflate/round-trip/A1), column-filters 5, options-editor 7, reports-dialog 2 (права + hint при битом журнале), checkout-labels 1, settings-view +accent-swatches (7 уникальных тегов, 0 inline) и фикс «Хозяйство»; хуки вынесены до isError-return (rules-of-hooks, batteries/chores).
+- Гейты: tsc 0; eslint 0 ошибок (9 известных предупреждений RHF+img); vitest 334/334; QA: VLM 13 скринов (десктоп+мобайл) чисто; МАТЕМАТИКА: свотчи 7/7 цветов, инпуты внутри ячеек, main paddingBottom 80 ≥ nav 57, docOverflowX=false, журнал fits=true, колоночный фильтр «Task3» → 1 строка.
+- Релиз 0.23.0+build.37: VERSION, CHANGELOG (12 пунктов + восстановление), архивы deploy/github + SHA256SUMS (sha256sum -c OK).
+
+Итерация #23 — 12 пунктов + восстановление
+Сделано:  Код #14–#22 возвращён из github-0.22.0.zip; редактор вариантов (элементы +/−, «по одному»/«текстом»); отчёты XLSX/печать из меню аккаунта (writer 0 зависимостей, zip-фиксы, python-валидация); экспорт выделенных XLSX ×4 списка; импорт товаров из XLSX; «В список покупок…» с выбором списка и инлайн-созданием; подписи колонок в «Оформить покупку»; фикс акцентов (per-accent CSS, 7/7 цветов); «Навигация» только мобилки; «Дела»→«Хозяйство»; понятная ошибка журнала (guard content-type); фильтры столбцов ×6 списков
+Ворота:   unit/integration 334/334 · tsc 0 · eslint 0 ошибок (9 предупреждений) · vision: 13 скриншотов VLM чисто · math: 7/7 цветов свотчей, инпуты в ячейках, паддинги/панель 80≥57, фильтр Task3→1 строка · архивы sha256 OK
+Уровни:   L2 (направление человека: 12 пунктов) — детали (структура zip, маппинг колонок импорта, состав колоночных фильтров) автономно; XLSX/PDF без новых зависимостей (RULES.md 4.2)
+Вопросы:  П9 (журнал активов) — отвечен в чате: записи пишет переход статуса (lifecycle), UI — таймлайн карточки; П10 — стенд бит частично, guard добавлен, при полном восстановлении всё работает
+Дальше:  Сопровождение; кандидаты: экспорт XLSX остальных списков (батарейки/оборудование/рецепты), фильтры столбцов склада (в собственную таблицу), CSV-импорт
+
+Stage Summary:
+- Релиз 0.23.0+build.37 собран и проверен: все 12 пунктов обратной связи закрыты, потерянный код восстановлен из архива, ворота зелёные (334 теста, VLM + математика).
+- Ключевые артефакты: download/deploy-0.23.0.zip, download/github-0.23.0.zip, download/SHA256SUMS.txt, docs/project/vision-qa-23/, scripts/vision-qa-23.sh, scripts/math-qa-23*.sh, src/lib/xlsx.ts, src/lib/xlsx-reader.ts, src/modules/reports/, src/modules/shopping/add-to-list-dialog.tsx, src/modules/assets/options-editor.tsx, src/modules/master-data/import-products-dialog.tsx.
+- Превью-сервер (bun run dev, :3000) оставлен работающим по требованию человека.
