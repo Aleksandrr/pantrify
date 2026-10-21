@@ -38,6 +38,7 @@ import { useSaveTask, useTasks, useChoresCurrent, useChoreObjects, useBatteriesC
 import { useMealPlanEntries, useMealPlanSections, useRecipes } from "@/modules/recipes/use-recipes";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,9 +46,11 @@ import { cn } from "@/lib/utils";
 
 /** Calendar view (plans/008 + iterations #10–#11): standalone aggregation of
  *  the five Grocy event sources with Grocy's four view modes — month, week,
- *  day and list — plus the day card (schedule + quick task creation) and
- *  iCal export/subscription. Event colors come from the user's Grocy
- *  settings (calendar_color_*, editable in settings → calendar). */
+ *  day and list — plus the day card (schedule + quick task creation) and iCal
+ *  export/subscription. Event colors come from the user's Grocy settings
+ *  (calendar_color_*, editable in settings → calendar). The client-only
+ *  warranty (#15) and all-dates asset (#17) sources were removed by the
+ *  person's explicit call — custom-asset dates are NOT calendar events. */
 
 type SourceIcon = typeof Package;
 type ViewMode = "month" | "week" | "day" | "list";
@@ -83,6 +86,8 @@ const VIEW_MODES: { value: ViewMode; labelKey: "viewMonth" | "viewWeek" | "viewD
   { value: "day", labelKey: "viewDay" },
   { value: "list", labelKey: "viewList" },
 ];
+
+const VIEW_MODE_VALUES = VIEW_MODES.map((mode) => mode.value);
 
 /** Monday-first weekday initials/short names from a fixed ISO week. */
 function weekdayLabels(locale: string, style: "short" | "long" = "short"): string[] {
@@ -225,7 +230,7 @@ function DayCard({
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CalendarDays className="size-5 text-primary" aria-hidden />
@@ -282,6 +287,16 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
   const locale = useLocale();
 
   const [viewMode, setViewMode] = useState<ViewMode>("month");
+  // The view-mode switcher is this view's primary segmented control — the
+  // swipe target (iteration #20).
+  useSwipeTabs({
+    values: VIEW_MODE_VALUES,
+    current: viewMode,
+    step: (delta) => {
+      const next = VIEW_MODE_VALUES[VIEW_MODE_VALUES.indexOf(viewMode) + delta];
+      if (next !== undefined) setViewMode(next);
+    },
+  });
   const [anchor, setAnchor] = useState<Date>(() => new Date());
   const [disabledSources, setDisabledSources] = useState<ReadonlySet<CalendarSource>>(new Set());
   const [dayDialog, setDayDialog] = useState<string | null>(null);
@@ -313,7 +328,9 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
   // Product names for meal-plan product events (stock may lack a product row).
   const productsQuery = useProducts();
 
-  const failed = [stockQuery, tasksQuery, choresQuery, batteriesQuery, mealPlanQuery].find((query) => query.isError);
+  const failed = [stockQuery, tasksQuery, choresQuery, batteriesQuery, mealPlanQuery].find(
+    (query) => query.isError,
+  );
   const loading =
     stockQuery.isLoading || tasksQuery.isLoading || choresQuery.isLoading || batteriesQuery.isLoading || mealPlanQuery.isLoading;
 
@@ -490,7 +507,7 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
           <Button
             variant="outline"
             size="icon"
-            className="size-9"
+            className="size-11"
             onClick={() => step(-1)}
             aria-label={t("prevPeriod")}
           >
@@ -499,7 +516,7 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
           <Button
             variant="outline"
             size="icon"
-            className="size-9"
+            className="size-11"
             onClick={() => step(1)}
             aria-label={t("nextPeriod")}
           >
@@ -533,7 +550,7 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                 onClick={() => setViewMode(mode.value)}
                 aria-pressed={viewMode === mode.value}
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "min-h-11 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   viewMode === mode.value
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -623,7 +640,7 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                         className={cn(
                           "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                           isToday && "bg-primary text-primary-foreground",
-                          !isToday && (inMonth ? "text-foreground hover:bg-muted" : "text-muted-foreground/60 hover:bg-muted/60"),
+                          !isToday && (inMonth ? "text-foreground hover:bg-muted" : "text-muted-foreground/70 hover:bg-muted/60"),
                         )}
                         aria-label={t("openDayCard", { day: dayLabel(day) })}
                       >
@@ -659,6 +676,9 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                 const dayEvents = byDay.get(day) ?? [];
                 const isToday = day === todayIso;
                 const dots = dayEvents.slice(0, 3).map((event) => colors[event.source]);
+                // E1 (plans/016): more than three events fold into a «+N» hint
+                // instead of overflowing the cell.
+                const moreCount = dayEvents.length - dots.length;
                 return (
                   <button
                     key={day}
@@ -674,15 +694,20 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
                       className={cn(
                         "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
                         isToday && "bg-primary text-primary-foreground",
-                        !isToday && (inMonth ? "text-foreground" : "text-muted-foreground/60"),
+                        !isToday && (inMonth ? "text-foreground" : "text-muted-foreground/70"),
                       )}
                     >
                       {Number(day.slice(8, 10))}
                     </span>
-                    <span className="flex h-1.5 items-center gap-0.5" aria-hidden>
+                    <span className="flex h-3 items-center gap-0.5" aria-hidden>
                       {dots.map((dot, index) => (
                         <span key={index} className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
                       ))}
+                      {moreCount > 0 && (
+                        <span className="text-[9px] font-semibold leading-none text-muted-foreground">
+                          +{moreCount}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );

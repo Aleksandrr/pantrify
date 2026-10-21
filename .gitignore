@@ -54,3 +54,4 @@ server.log
 # Skills directory
 /skills/
 .grocy-src/
+tool-results/

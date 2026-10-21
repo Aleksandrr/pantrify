@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CalendarOff, CircleOff, Sparkles } from "lucide-react";
+import { CalendarClock, CalendarOff, CircleOff, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { formatRelativeDays, formatShortDate } from "@/lib/format";
@@ -39,8 +39,11 @@ export function ScheduleBadge({ status, time }: { status: ScheduleStatus; time: 
   if (status === "overdue") {
     const relative = formatRelativeDays(daysUntilDb(time, new Date()), locale);
     return (
+      // CalendarClock, not AlertTriangle: the date stays a date — the
+      // destructive color and «Просрочено» carry the urgency, and the
+      // calendar glyph no longer "disappears" the moment a chore runs late.
       <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-        <AlertTriangle className="size-3.5" aria-hidden />
+        <CalendarClock className="size-3.5" aria-hidden />
         {t("overdueBadge")}: {relative}
       </span>
     );
@@ -145,8 +148,9 @@ export function TaskDueBadge({ status, dueDate }: { status: TaskDueStatus; dueDa
   if (status === "overdue") {
     const relative = formatRelativeDays(daysUntil(dueDate?.slice(0, 10) ?? "", new Date()), locale);
     return (
+      // CalendarClock, not AlertTriangle — see ScheduleBadge.
       <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-        <AlertTriangle className="size-3.5" aria-hidden />
+        <CalendarClock className="size-3.5" aria-hidden />
         {t("overdueBadge")}: {relative}
       </span>
     );

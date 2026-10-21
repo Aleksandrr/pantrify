@@ -173,7 +173,6 @@ function registerCalendarHandlers(): void {
     http.get(`${ORIGIN}/api/grocy/objects/meal_plan_sections`, () => HttpResponse.json(sectionsFixture)),
     http.get(`${ORIGIN}/api/grocy/objects/meal_plan`, () => HttpResponse.json(mealPlanFixture)),
     http.get(`${ORIGIN}/api/grocy/users`, () => HttpResponse.json([])),
-    http.get(`${ORIGIN}/api/grocy/objects/userfields`, () => HttpResponse.json([])),
     http.get(`${ORIGIN}/api/grocy/calendar/ical/sharing-link`, () => HttpResponse.json({ url: "https://demo.example/api/calendar/ical?secret=abc" })),
   );
 }

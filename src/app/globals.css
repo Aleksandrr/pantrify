@@ -280,4 +280,76 @@
   [data-slot="dialog-content"]:focus-visible {
     outline: none;
   }
+  /* Drag-to-dismiss (iteration #21): a flung sheet must vanish from its
+     dragged position — the exit slide-out animation would first snap it back
+     to the top (animations override the inline drag transform). */
+  [data-slot="dialog-content"][data-drag-dismiss="true"] {
+    animation: none !important;
+  }
+}
+
+/* Segmented tabs (plans/016 B1): the tab row scrolls horizontally when
+   narrow — a visible scrollbar would double the row's height, so hide it
+   (the sliding pill + scrollIntoView keep position perceivable). */
+[data-slot="tabs-list"] {
+  scrollbar-width: none;
+}
+[data-slot="tabs-list"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* Status filter chips (plans/016 E1): same scrolling-row treatment as the
+   tab strip — no scrollbar doubling, the filled pill marks the position. */
+[data-slot="status-chips"] {
+  scrollbar-width: none;
+}
+[data-slot="status-chips"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* Finger zones (plans/016 D3, audit iteration #19): a bare checkbox is a
+   ~16px control — too small for a thumb. The visual size stays compact; an
+   invisible ::after plate grows the pointer hit area to 44px without
+   shifting the row layout. Applied by RowCheckbox / SelectAllCheckbox. */
+.tap-zone {
+  position: relative;
+}
+.tap-zone::after {
+  content: "";
+  position: absolute;
+  inset: -0.875rem;
+}
+
+/* QR labels (plans/020, iteration #22): the embedded uqr SVG scales with its
+   wrapper — no fixed pixel size to keep it crisp at any density. */
+.qr-label svg {
+  width: 100%;
+  height: auto;
+}
+
+/* Printing a QR label (window.print from the label dialog): everything on
+   the page is hidden except the label itself — buttons, dialog chrome and
+   the app shell never reach the paper. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: fixed;
+    left: 0;
+    top: 0;
+    box-sizing: border-box;
+    width: 100%;
+    border-style: none;
+    background: white;
+    color: black;
+  }
+  .print-area svg {
+    width: 50mm;
+    height: 50mm;
+  }
 }

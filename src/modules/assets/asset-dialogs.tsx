@@ -1,25 +1,26 @@
 "use client";
 
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import {
-  useDeleteUserentity,
   useDeleteUserfieldDefinition,
-  useDeleteUserobject,
   useEntityUserfieldValues,
-  useSaveUserentity,
   useSaveUserfieldDefinition,
   useSaveUserobject,
   useEntityUserfields,
+  useSetUserfieldOrder,
 } from "@/modules/master-data/use-custom-data";
+import { useDeleteAssetRecord, useDeleteSection } from "./use-lifecycle";
 import { UserfieldControl, userfieldTypeLabels } from "@/modules/master-data/userfield-controls";
-import { IconPicker } from "./icon-picker";
 import { autoSlug } from "@/lib/slug";
 import {
   USERFIELD_TYPES,
+  sortUserfields,
   userentityFieldKey,
   type Userentity,
   type Userfield,
+  type UserfieldType,
   type UserobjectRow,
 } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
@@ -35,123 +36,27 @@ import { Textarea } from "@/components/ui/textarea";
 /**
  * Asset dialogs (moved from master data, iteration #10; iteration #11 — no
  * technical fields): the entity editor (caption / icon picker / sidebar
- * visibility), the field editor and the record editor. The technical names
- * (latin slugs) are auto-generated from the captions via transliteration —
- * the user never types an identifier. Forms stay dialogs — details are full
- * pages (asset-view).
+ * visibility), the section FIELDS editor (list + order, iteration #22) and
+ * the record editor. The technical names (latin slugs) are auto-generated
+ * from the captions via transliteration — the user never types an
+ * identifier. Forms stay dialogs — details are full pages (asset-view).
  */
 
-export function UserentityDialog({
-  entity,
-  onClose,
-}: {
-  entity: Userentity | null;
-  onClose: () => void;
-}) {
-  const t = useTranslations("assets");
-  const tCommon = useTranslations("common");
-  const save = useSaveUserentity();
-  const [caption, setCaption] = useState(entity?.caption ?? "");
-  const [description, setDescription] = useState(entity?.description ?? "");
-  const [iconCssClass, setIconCssClass] = useState(entity?.icon_css_class ?? "");
-  const [showInSidebar, setShowInSidebar] = useState<boolean>(entity?.show_in_sidebar_menu ?? true);
-  const [touched, setTouched] = useState(false);
-
-  const captionInvalid = touched && caption.trim().length === 0;
-
-  const submit = (): void => {
-    const trimmed = caption.trim();
-    if (trimmed.length === 0) {
-      setTouched(true);
-      return;
-    }
-    save.mutate(
-      {
-        id: entity?.id ?? null,
-        // Technical name: transliterated caption for new sections, immutable after that.
-        name: entity?.name ?? autoSlug(trimmed, "razdel"),
-        caption: trimmed,
-        description: description.trim(),
-        showInSidebar,
-        iconCssClass: iconCssClass.trim().length > 0 ? iconCssClass.trim() : null,
-      },
-      { onSuccess: onClose },
-    );
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {entity === null ? t("newEntity") : `${tCommon("edit")} · ${entity.caption}`}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="userentity-name">{t("entityCaption")}</Label>
-            <Input
-              id="userentity-name"
-              value={caption}
-              onChange={(event) => setCaption(event.target.value)}
-              onBlur={() => setTouched(true)}
-              autoFocus
-            />
-            {captionInvalid && (
-              <p className="text-sm text-destructive" role="alert">
-                {t("entityCaptionRequired")}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label>{t("entityIcon")}</Label>
-            <IconPicker
-              value={iconCssClass.length > 0 ? iconCssClass : null}
-              onChange={(next) => setIconCssClass(next ?? "")}
-              disabled={save.isPending}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="userentity-desc">{t("entityDescription")}</Label>
-            <Textarea
-              id="userentity-desc"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className="min-h-20"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={showInSidebar} onCheckedChange={(checked) => setShowInSidebar(checked === true)} />
-            {t("entityShowInSidebar")}
-          </label>
-          {save.isError && (
-            <p className="text-sm text-destructive" role="alert">
-              {translateGrocyError(save.error, tCommon)}
-            </p>
-          )}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
-            {tCommon("cancel")}
-          </Button>
-          <Button type="button" onClick={submit} disabled={save.isPending}>
-            {tCommon("save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+export { UserentityDialog } from "./entity-dialog";
 
 export function UserfieldDialog({
   entityKey,
   field,
+  createSortNumber,
   onClose,
 }: {
   /** The entity the field belongs to: a standard registry ("products",
    *  "chores"…) or a custom section ("userentity-<name>"). */
   entityKey: string;
   field: Userfield | null;
+  /** Explicit sort_number for a NEW field so it lands below the existing
+   *  ones (sortUserfields orders NULLs first). */
+  createSortNumber?: number | undefined;
   onClose: () => void;
 }) {
   const t = useTranslations("assets");
@@ -186,6 +91,7 @@ export function UserfieldDialog({
         config: needsOptions ? config : "",
         showAsColumn,
         inputRequired,
+        ...(field === null && createSortNumber !== undefined ? { sortNumber: createSortNumber } : {}),
       },
       { onSuccess: onClose },
     );
@@ -218,7 +124,7 @@ export function UserfieldDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="userfield-type">{t("fieldType")}</Label>
-              <Select value={type} onValueChange={setType} disabled={field !== null}>
+              <Select value={type} onValueChange={setType}>
                 <SelectTrigger id="userfield-type">
                   <SelectValue />
                 </SelectTrigger>
@@ -232,10 +138,9 @@ export function UserfieldDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="userfield-required" className="sr-only">
-                {t("fieldRequired")}
-              </Label>
-              <label className="flex h-9.5 items-center gap-2 text-sm">
+              {/* The wrapping <label> already names the checkbox — an extra
+                  sr-only Label made screen readers announce it twice. */}
+              <label htmlFor="userfield-required" className="flex h-9.5 items-center gap-2 text-sm">
                 <Checkbox
                   id="userfield-required"
                   checked={inputRequired}
@@ -279,6 +184,153 @@ export function UserfieldDialog({
   );
 }
 
+/** Label for a field type in the fields list; legacy non-native types
+ *  ("dropdown-list" from old seeds) fall back to the raw value. */
+function fieldTypeName(type: string, tMaster: ReturnType<typeof useTranslations>): string {
+  const known = (USERFIELD_TYPES as readonly string[]).includes(type);
+  return known ? tMaster(userfieldTypeLabels[type as UserfieldType]) : type;
+}
+
+/**
+ * Section fields editor (iteration #22 — restores the full-field-list modal
+ * that degraded into scattered "add field" chips): every field of the
+ * section in one list — rename/retype (the field dialog), delete (confirmed),
+ * add, and manual ORDER via up/down (sort_number, Grocy's native column).
+ */
+export function SectionFieldsDialog({
+  entity,
+  fields,
+  onClose,
+}: {
+  entity: Userentity;
+  fields: Userfield[];
+  onClose: () => void;
+}) {
+  const t = useTranslations("assets");
+  const tCommon = useTranslations("common");
+  const tMaster = useTranslations("masterData");
+  const reorder = useSetUserfieldOrder();
+  const deleteField = useDeleteUserfieldDefinition();
+  // undefined — nested editor closed; null — creating; a field — editing it.
+  const [editing, setEditing] = useState<Userfield | null | undefined>(undefined);
+  const [deleteTarget, setDeleteTarget] = useState<Userfield | null>(null);
+
+  const entityKey = userentityFieldKey(entity.name);
+  const sorted = sortUserfields(fields);
+  const busy = reorder.isPending || deleteField.isPending;
+  // A new field lands below everything: NULLs sort first, so an explicit
+  // number beyond the current maximum always puts it last.
+  const nextSortNumber = sorted.reduce((max, field) => Math.max(max, field.sort_number ?? 0), 0) + 1;
+
+  const move = (index: number, direction: -1 | 1): void => {
+    const target = index + direction;
+    if (target < 0 || target >= sorted.length || reorder.isPending) return;
+    const moved = sorted[index]?.id;
+    if (moved === undefined) return;
+    const ids = sorted.filter((_, position) => position !== index).map((field) => field.id);
+    ids.splice(target, 0, moved);
+    reorder.mutate(ids);
+  };
+
+  return (
+    <>
+      <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("fieldsManagerTitle", { section: entity.caption })}</DialogTitle>
+          </DialogHeader>
+          {sorted.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
+          ) : (
+            /* min-w-0: the list is a grid child of the dialog scroll zone —
+               without it min-width:auto sizes the rows by their nowrap
+               min-content and pushes the row actions off-screen (measured:
+               trash right=426 at viewport 390). */
+            <ul className="min-w-0 space-y-1.5">
+              {sorted.map((field, index) => (
+                <li key={field.id} className="flex items-center gap-2 rounded-lg border bg-card p-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{field.caption}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {fieldTypeName(field.type, tMaster)}
+                      {field.input_required === true && ` · ${t("fieldRequiredBadge")}`}
+                      {field.show_as_column_in_tables === true && ` · ${t("fieldColumnBadge")}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="size-11 rounded-lg"
+                      aria-label={t("fieldMoveUp")}
+                      disabled={index === 0 || busy}
+                      onClick={() => move(index, -1)}
+                    >
+                      <ArrowUp className="size-4" aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="size-11 rounded-lg"
+                      aria-label={t("fieldMoveDown")}
+                      disabled={index === sorted.length - 1 || busy}
+                      onClick={() => move(index, 1)}
+                    >
+                      <ArrowDown className="size-4" aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="size-11 rounded-lg"
+                      aria-label={`${tCommon("edit")} — ${field.caption}`}
+                      disabled={busy}
+                      onClick={() => setEditing(field)}
+                    >
+                      <Pencil className="size-4" aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="size-11 rounded-lg text-muted-foreground hover:text-destructive"
+                      aria-label={`${tCommon("remove")} — ${field.caption}`}
+                      disabled={busy}
+                      onClick={() => setDeleteTarget(field)}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setEditing(null)} disabled={busy}>
+              <Plus className="size-4" aria-hidden />
+              {t("newField")}
+            </Button>
+            <Button type="button" onClick={onClose}>{tCommon("close")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {editing !== undefined && (
+        <UserfieldDialog
+          entityKey={entityKey}
+          field={editing}
+          createSortNumber={editing === null ? nextSortNumber : undefined}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {deleteTarget !== null && (
+        <AssetDeleteDialog
+          target={{ kind: "field", id: deleteTarget.id, name: deleteTarget.caption }}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
+    </>
+  );
+}
+
 export function UserobjectDialog({
   entity,
   object,
@@ -311,7 +363,7 @@ export function UserobjectDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {object === null
@@ -354,11 +406,13 @@ export function UserobjectDialog({
 }
 
 export type AssetDeleteTarget =
-  | { kind: "entity"; id: number; name: string }
+  | { kind: "entity"; id: number; name: string; entity: Userentity; hasJournal: boolean }
   | { kind: "field"; id: number; name: string }
-  | { kind: "object"; id: number; name: string };
+  | { kind: "object"; id: number; name: string; journal: Userentity | null };
 
-/** Delete confirmation for entity / field / record (destructive, aria-labelled). */
+/** Delete confirmation for entity / field / record (destructive, aria-labelled).
+ *  Entity deletion cascades explicitly — the server deletes nothing on its
+ *  own (gotcha №40): records, field definitions and the journal go first. */
 export function AssetDeleteDialog({
   target,
   onClose,
@@ -367,20 +421,36 @@ export function AssetDeleteDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("assets");
-  const deleteEntity = useDeleteUserentity();
+  const deleteSection = useDeleteSection();
   const deleteField = useDeleteUserfieldDefinition();
-  const deleteObject = useDeleteUserobject();
-  const busy = target.kind === "entity" ? deleteEntity.isPending : target.kind === "field" ? deleteField.isPending : deleteObject.isPending;
-  const mutation = target.kind === "entity" ? deleteEntity : target.kind === "field" ? deleteField : deleteObject;
+  const deleteRecord = useDeleteAssetRecord();
+  const busy =
+    target.kind === "entity" ? deleteSection.isPending : target.kind === "field" ? deleteField.isPending : deleteRecord.isPending;
 
   return (
     <DeleteConfirmDialog
       name={target.name}
-      title={target.kind === "entity" ? t("deleteEntityTitle") : undefined}
-      hint={target.kind === "entity" ? t("deleteEntityHint") : target.kind === "field" ? t("deleteFieldHint") : undefined}
+      title={target.kind === "entity" ? t("deleteEntityTitle", { name: target.name }) : undefined}
+      hint={
+        target.kind === "entity"
+          ? target.hasJournal
+            ? t("deleteEntityHintJournal")
+            : t("deleteEntityHint")
+          : target.kind === "field"
+            ? t("deleteFieldHint")
+            : undefined
+      }
       busy={busy}
       onClose={onClose}
-      onConfirm={() => mutation.mutate(target.id, { onSettled: onClose })}
+      onConfirm={() => {
+        if (target.kind === "entity") {
+          deleteSection.mutate(target.entity, { onSettled: onClose });
+        } else if (target.kind === "field") {
+          deleteField.mutate(target.id, { onSettled: onClose });
+        } else {
+          deleteRecord.mutate({ recordId: target.id, journal: target.journal }, { onSettled: onClose });
+        }
+      }}
     />
   );
 }

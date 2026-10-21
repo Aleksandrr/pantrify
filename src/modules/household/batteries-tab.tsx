@@ -244,7 +244,6 @@ export function BatteriesTab({
                     onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
                     canCharge={canCharge}
                     canEdit={canEdit}
-                    compact
                   />
                 ),
               },
@@ -300,7 +299,6 @@ export function BatteriesTab({
                   onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
                   canCharge={canCharge}
                   canEdit={canEdit}
-                  compact
                 />
               </>
             )}
@@ -369,7 +367,6 @@ function BatteryActions({
   onDelete,
   canCharge,
   canEdit,
-  compact = false,
 }: {
   row: BatteryCurrent;
   onCharge: (row: BatteryCurrent) => void;
@@ -377,7 +374,6 @@ function BatteryActions({
   onDelete: () => void;
   canCharge: boolean;
   canEdit: boolean;
-  compact?: boolean;
 }) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
@@ -403,7 +399,7 @@ function BatteryActions({
           variant="ghost"
           className={cn(
             "text-muted-foreground hover:text-foreground",
-            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "size-11 rounded-lg",
             "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
           )}
           onClick={onEdit}
@@ -418,7 +414,7 @@ function BatteryActions({
           variant="ghost"
           className={cn(
             "text-muted-foreground hover:text-destructive",
-            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "size-11 rounded-lg",
             "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
           )}
           onClick={onDelete}

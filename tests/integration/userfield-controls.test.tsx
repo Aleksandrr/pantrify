@@ -163,3 +163,24 @@ describe("UserfieldControl — inline add (integration, MSW)", () => {
     expect(onChange).toHaveBeenLastCalledWith('{"title":"Инструкция","link":"https://x.io"}');
   });
 });
+
+describe("UserfieldControl — native simple types (iteration #22 regression)", () => {
+  // The user hit "тип поля не распознан" on a field whose type WAS set:
+  // text-single-line had no switch branch and fell into the unknown-type
+  // fallback (the placeholder text). It must render as a plain text input.
+  it("text-single-line renders a text input, not the unknown-type fallback", () => {
+    const onChange = vi.fn();
+    renderControl(makeField({ type: "text-single-line" }), onChange);
+    const input = screen.getByRole("textbox", { name: "Состояние" });
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.queryByPlaceholderText("Значение (тип поля не распознан)")).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "Гостиная" } });
+    expect(onChange).toHaveBeenCalledWith("Гостиная");
+  });
+
+  it("truly unknown types keep the editable fallback (data from other clients)", () => {
+    const onChange = vi.fn();
+    renderControl(makeField({ type: "some-future-type" }), onChange);
+    expect(screen.getByPlaceholderText("Значение (тип поля не распознан)")).toBeInTheDocument();
+  });
+});

@@ -148,7 +148,7 @@ export function RecipeFormDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{recipe === null ? t("create") : `${t("edit")} — ${recipe.name}`}</DialogTitle>
         </DialogHeader>

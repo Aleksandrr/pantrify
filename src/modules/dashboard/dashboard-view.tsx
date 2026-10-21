@@ -100,7 +100,10 @@ function WidgetCard({
       type="button"
       onClick={onClick}
       className={cn(
-        "group flex h-32 w-full flex-col justify-between rounded-xl border bg-card p-4 text-left transition-colors",
+        // Adaptive height (iteration #16, audit C1): min-h instead of a fixed
+        // h-32 so two-line labels grow the card instead of being cut with an
+        // ellipsis; grid rows keep equal heights within a row.
+        "group flex min-h-32 w-full flex-col justify-between gap-2 rounded-xl border bg-card p-4 text-left transition-colors",
         "hover:border-ring/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         span === "wide" && "col-span-2",
       )}
@@ -118,7 +121,7 @@ function WidgetCard({
         >
           <Icon className="size-4" />
         </span>
-        <span className="truncate text-xs font-medium text-muted-foreground group-hover:text-foreground">{label}</span>
+        <span className="break-words text-right text-xs font-medium leading-snug line-clamp-2 text-muted-foreground group-hover:text-foreground">{label}</span>
       </span>
       {children ?? (
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -133,7 +136,7 @@ function WidgetCard({
             {loading ? <Skeleton className="h-7 w-14" /> : (value ?? "—")}
           </span>
           {sub !== undefined && !loading && (
-            <span className="truncate text-[11px] text-muted-foreground">{sub}</span>
+            <span className="break-words text-[11px] leading-snug line-clamp-2 text-muted-foreground">{sub}</span>
           )}
         </span>
       )}
@@ -342,6 +345,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
           <WidgetCard
             label={t("stockBelowMin")}
             value={String(vc?.missing ?? 0)}
+            sub={t("stockBelowMinSub")}
             icon={Boxes}
             tone={(vc?.missing ?? 0) > 0 ? "warning" : "default"}
             loading={volatileLoading}
@@ -462,7 +466,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
                   </span>
                 ))
               )}
-              {purchases.length > 3 && <span className="text-xs text-muted-foreground">+{purchases.length - 3}</span>}
+              {purchases.length > 3 && <span className="text-xs text-muted-foreground">{t("purchasesMore", { count: purchases.length - 3 })}</span>}
             </span>
           </WidgetCard>
         );
@@ -556,7 +560,9 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
                   <WidgetRow key={index} icon={event.icon} text={event.text} strong />
                 ))
               )}
-              {todayEvents.length > 2 && <span className="text-xs text-muted-foreground">+{todayEvents.length - 2}</span>}
+              {todayEvents.length > 2 && (
+                <span className="text-xs text-muted-foreground">{t("calendarMoreEvents", { count: todayEvents.length - 2 })}</span>
+              )}
             </span>
           </WidgetCard>
         );
@@ -601,7 +607,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
                 ))
               )}
               {mealPlanTitles.length > 2 && (
-                <span className="text-xs text-muted-foreground">+{mealPlanTitles.length - 2}</span>
+                <span className="text-xs text-muted-foreground">{t("mealPlanMore", { count: mealPlanTitles.length - 2 })}</span>
               )}
             </span>
           </WidgetCard>

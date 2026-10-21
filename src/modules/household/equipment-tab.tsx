@@ -45,7 +45,7 @@ function EquipmentDetailDialog({ item, onClose, onEdit }: { item: Equipment; onC
       : null;
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="pr-6">{item.name}</DialogTitle>
         </DialogHeader>
@@ -147,7 +147,7 @@ export function EquipmentTab() {
     {
       header: "",
       className: "w-20",
-      cell: (row) => <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} compact />,
+      cell: (row) => <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} />,
     },
   ];
 
@@ -267,7 +267,7 @@ export function EquipmentTab() {
                 >
                   {row.name}
                 </button>
-                <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} compact />
+                <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} />
               </>
             )}
           />
@@ -331,13 +331,11 @@ function EquipmentActions({
   onEdit,
   onDelete,
   canEdit,
-  compact = false,
 }: {
   row: Equipment;
   onEdit: () => void;
   onDelete: () => void;
   canEdit: boolean;
-  compact?: boolean;
 }) {
   const tCommon = useTranslations("common");
   if (!canEdit) return null;
@@ -348,7 +346,7 @@ function EquipmentActions({
         variant="ghost"
         className={cn(
           "text-muted-foreground hover:text-foreground",
-          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+          "size-11 rounded-lg",
         )}
         onClick={onEdit}
         aria-label={`${tCommon("edit")} — ${row.name}`}
@@ -360,7 +358,7 @@ function EquipmentActions({
         variant="ghost"
         className={cn(
           "text-muted-foreground hover:text-destructive",
-          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+          "size-11 rounded-lg",
         )}
         onClick={onDelete}
         aria-label={`${tCommon("remove")} — ${row.name}`}

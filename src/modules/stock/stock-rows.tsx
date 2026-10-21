@@ -248,7 +248,7 @@ export function StockCompactRow({
           <Button
             size="icon"
             variant="ghost"
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            className="size-9 rounded-md text-muted-foreground hover:text-foreground"
             aria-label={t("quickConsume")}
             disabled={isConsuming || item.amount <= 0}
             onClick={consumeOne}
@@ -260,7 +260,7 @@ export function StockCompactRow({
           <Button
             size="icon"
             variant="ghost"
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            className="size-9 rounded-md text-muted-foreground hover:text-foreground"
             aria-label={t("quickPurchase")}
             disabled={isAdding}
             onClick={addOne}

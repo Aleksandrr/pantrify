@@ -13,6 +13,7 @@ import {
   Link2,
   Package,
   Palette,
+  PanelBottom,
   UserRound,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -20,13 +21,18 @@ import { useTheme } from "next-themes";
 import { useRef, useState } from "react";
 import { getSystemConfig, getSystemInfo } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
-import { accentSwatches, accents, type Accent } from "@/lib/accent";
+import { accents, type Accent } from "@/lib/accent";
 import { useAccentSwitch, useActiveAccent } from "@/lib/hooks/use-accent-switch";
 import { localeLabels, locales, type Locale } from "@/i18n/config";
 import { useLocaleSwitch } from "@/i18n/use-locale-switch";
+import { navKey } from "@/components/app-shell/view-router";
+import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
+import { TABBAR_POOL, parseTabSlot, resetTabbar, saveTabbar, tabItemAllowed, useTabbar, type TabSlot, type TabView } from "@/components/app-shell/tabbar";
+import { useUserentities } from "@/modules/master-data/use-custom-data";
 import { useConnectionStatus } from "@/modules/connection/use-connection";
 import { PendingOperations } from "@/modules/offline/pending-operations";
 import { useShoppingLists } from "@/modules/shopping/use-shopping";
+import { useCanHousehold } from "@/modules/user/use-permissions";
 import {
   settingBoolean,
   settingNumber,
@@ -38,7 +44,7 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { ConnectionSection } from "./connection-section";
 import { UserAvatar } from "@/modules/user/user-avatar";
 import { avatarFileName, useCurrentUser, useSaveAvatar, userDisplayName } from "@/modules/user/use-current-user";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -71,14 +77,12 @@ function accentLabelKey(accent: Accent): (typeof accentLabelKeys)[Accent] {
 
 function AccentPicker() {
   const t = useTranslations("settings");
-  const { resolvedTheme } = useTheme();
   const switchAccent = useAccentSwitch();
   const active = useActiveAccent();
 
   return (
     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("accent")}>
       {accents.map((accent) => {
-        const color = resolvedTheme === "dark" ? accentSwatches[accent].dark : accentSwatches[accent].light;
         const selected = active === accent;
         return (
           <button
@@ -99,7 +103,11 @@ function AccentPicker() {
                 "size-7 rounded-full transition-shadow",
                 selected && "ring-2 ring-ring ring-offset-2 ring-offset-card",
               )}
-              style={{ backgroundColor: color }}
+              // A CSS variable (not a computed color) keeps the swatch
+              // hydration-safe: server and client render the same string,
+              // and the value follows [data-accent] + .dark automatically —
+              // the JS mirror drifted from SSR and reddened Turbopack's badge.
+              style={{ backgroundColor: "var(--primary)" }}
               aria-hidden
             />
             <span className={cn("truncate text-[11px] leading-tight", selected ? "font-medium" : "text-muted-foreground")}>
@@ -354,6 +362,111 @@ function ShoppingListSetting() {
   );
 }
 
+/** Bottom bar slots (iteration #18 + #20): the four mobile navigation slots
+ *  and their order. Besides the pool views, a CUSTOM ASSET SECTION can be
+ *  pinned to a slot («Своё» group in each select) — one tap from the bar
+ *  straight into that section, no detour through «Ещё». Selecting a value
+ *  that already occupies another slot swaps the two — ordering without
+ *  drag-and-drop. Stored per-device (localStorage), unlike the Grocy-synced
+ *  settings above. */
+function TabbarSection() {
+  const t = useTranslations("settings");
+  const tNav = useTranslations("nav");
+  const tabbar = useTabbar();
+  const { can } = usePermissions();
+  const canHousehold = useCanHousehold();
+  const { data: userentities } = useUserentities();
+  const available = TABBAR_POOL.filter((item) => tabItemAllowed(item, can, canHousehold));
+  // The pinnable sections — the same show_in-sidebar gate as the sidebar and
+  // the «Ещё» sheet, so the three surfaces always agree.
+  const sidebarEntities = (userentities ?? []).filter(
+    (entity) => entity.show_in_sidebar_menu === true && can("MASTER_DATA_EDIT"),
+  );
+
+  const setSlot = (index: number, next: TabSlot): void => {
+    const currentSlots = [...tabbar];
+    // Resolve the occupied slot BEFORE overwriting — indexOf afterwards would
+    // find the just-assigned slot itself.
+    const other = next === currentSlots[index] ? -1 : currentSlots.indexOf(next);
+    const displaced = currentSlots[index] ?? next;
+    currentSlots[index] = next;
+    if (other !== -1 && other !== index) currentSlots[other] = displaced;
+    saveTabbar(currentSlots);
+  };
+
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <PanelBottom className="size-4 text-muted-foreground" aria-hidden />
+        {t("sectionTabbar")}
+      </h2>
+      <div>
+        {tabbar.map((slot, index) => {
+          // A view outside the permission scope keeps its slot visible but
+          // is not offered as a choice anywhere (same gate as the bar).
+          const options = available.some((item) => item.view === slot)
+            ? available
+            : // Only a VIEW outside the permission scope joins the root
+              // options (so its slot keeps a label). An entity slot must
+              // never land here — it duplicated the «Своё» group entry: two
+              // SelectItems with one value, both checked, the trigger glueing
+              // both labels (one an untranslated nav.entity key).
+              [...available, ...(slot.startsWith("entity:") ? [] : [{ view: slot as TabView }])];
+          const currentEntity = slot.startsWith("entity:")
+            ? sidebarEntities.find((entity) => `entity:${entity.name}` === slot)
+            : undefined;
+          return (
+            <div
+              key={index}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b pb-3 last:border-b-0 last:pb-0"
+            >
+              <Label htmlFor={`tabbar-slot-${index}`} className="text-sm font-normal">
+                {t("tabbarSlot", { n: index + 1 })}
+              </Label>
+              <Select value={slot} onValueChange={(next) => setSlot(index, parseTabSlot(next) ?? slot)}>
+                <SelectTrigger id={`tabbar-slot-${index}`} className="h-9 w-44" aria-label={t("tabbarSlot", { n: index + 1 })}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((item) => (
+                    <SelectItem key={item.view} value={item.view}>
+                      {tNav(navKey(item.view))}
+                    </SelectItem>
+                  ))}
+                  {/* Custom asset sections — a separate group, in list form. */}
+                  {sidebarEntities.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>{tNav("assets")}</SelectLabel>
+                      {sidebarEntities.map((entity) => (
+                        <SelectItem key={entity.name} value={`entity:${entity.name}`}>
+                          {entity.caption}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {/* A dangling entity slot (its userentity vanished) stays
+                      selectable so the user can reassign it — labelled with a
+                      clear localized string, never the raw slug. Known
+                      entities live ONLY in the «Своё» group above. */}
+                  {slot.startsWith("entity:") && currentEntity === undefined && (
+                    <SelectItem value={slot}>{t("tabbarMissingSection", { slug: slot.slice("entity:".length) })}</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">{t("tabbarHint")}</p>
+        <Button variant="outline" size="sm" onClick={resetTabbar} className="shrink-0">
+          {t("tabbarReset")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 /** Hint shown above the Grocy-backed setting groups. */
 function GrocySettingsHint({ connected }: { connected: boolean }) {
   const t = useTranslations("settings");
@@ -367,8 +480,32 @@ function GrocySettingsHint({ connected }: { connected: boolean }) {
   return <p className="text-xs text-muted-foreground">{t("grocySettingsHint")}</p>;
 }
 
+/** Settings tab values, in strip order (the primary strip is the swipe
+ *  target — iteration #20). */
+const SETTINGS_TABS = [
+  "general",
+  "navigation",
+  "stock",
+  "household",
+  "recipes",
+  "calendar",
+  "profile",
+  "connection",
+] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 export function SettingsView() {
   const t = useTranslations("settings");
+  const [tab, setTab] = useState<SettingsTab>("general");
+  // The primary strip is the swipe target (iteration #20).
+  useSwipeTabs({
+    values: SETTINGS_TABS,
+    current: tab,
+    step: (delta) => {
+      const next = SETTINGS_TABS[SETTINGS_TABS.indexOf(tab) + delta];
+      if (next !== undefined) setTab(next);
+    },
+  });
   const { theme, setTheme } = useTheme();
   const switchLocale = useLocaleSwitch();
   const { data: connection } = useConnectionStatus();
@@ -391,9 +528,15 @@ export function SettingsView() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Tabs defaultValue="general">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          if (SETTINGS_TABS.includes(next as SettingsTab)) setTab(next as SettingsTab);
+        }}
+      >
+        <TabsList>
           <TabsTrigger value="general">{t("tabGeneral")}</TabsTrigger>
+          <TabsTrigger value="navigation">{t("tabNavigation")}</TabsTrigger>
           <TabsTrigger value="stock">{t("tabStock")}</TabsTrigger>
           <TabsTrigger value="household">{t("tabHousehold")}</TabsTrigger>
           <TabsTrigger value="recipes">{t("tabRecipes")}</TabsTrigger>
@@ -446,6 +589,11 @@ export function SettingsView() {
             </Select>
           </section>
 
+        </TabsContent>
+
+        {/* ── Навигация: слоты нижней панели (локально, устройство) ─────── */}
+        <TabsContent value="navigation" className="mt-4 space-y-4">
+          <TabbarSection />
         </TabsContent>
 
         {/* ── Склад: настройки Grocy для склада ───────────────────────────── */}

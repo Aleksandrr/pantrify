@@ -16,13 +16,19 @@ import {
   saveUserentity,
   saveUserfieldDefinition,
   saveUserobject,
+  setUserfieldOrder,
   type UserentityInput,
   type UserfieldInput,
   type UserobjectInput,
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { userentityFieldKey, userfieldInitialValue, type Userentity } from "@/lib/grocy/schemas/custom";
+import {
+  sortUserfields,
+  userentityFieldKey,
+  userfieldInitialValue,
+  type Userentity,
+} from "@/lib/grocy/schemas/custom";
 
 /**
  * Hooks for Grocy customization data (design.md §8.7): userfield
@@ -44,10 +50,11 @@ export function useUserfieldDefinitions() {
   });
 }
 
-/** Definitions filtered to one entity key (built-in or userentity-*). */
+/** Definitions filtered to one entity key (built-in or userentity-*),
+ *  in Grocy's display order (sort_number, then a stable id tiebreak). */
 export function useEntityUserfields(entityKey: string) {
   const { data, ...rest } = useUserfieldDefinitions();
-  return { ...rest, data: (data ?? []).filter((field) => field.entity === entityKey) };
+  return { ...rest, data: sortUserfields((data ?? []).filter((field) => field.entity === entityKey)) };
 }
 
 /**
@@ -135,6 +142,17 @@ export function useDeleteUserfieldDefinition() {
   const invalidate = useCustomInvalidation();
   return useMutation({
     mutationFn: (id: number) => deleteUserfieldDefinition(id),
+    onSuccess: () => invalidate(),
+    onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
+  });
+}
+
+/** Manual field order from the section fields editor: renumbers 1..N. */
+export function useSetUserfieldOrder() {
+  const tCommon = useTranslations("common");
+  const invalidate = useCustomInvalidation();
+  return useMutation({
+    mutationFn: (orderedIds: readonly number[]) => setUserfieldOrder(orderedIds),
     onSuccess: () => invalidate(),
     onError: (error: unknown) => toast.error(translateGrocyError(error, tCommon)),
   });

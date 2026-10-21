@@ -16,6 +16,9 @@ import { isNeverSentinel } from "@/modules/household/household-logic";
  *             |                                     | (all-day when track_date_only)
  *  battery    | active batteries only               | next_estimated_charge_time
  *  mealplan   | every entry (recipe/product/note)   | day + section time_info when set
+ * History: the client-only «warranty» source (iteration #15) and the
+ * all-dates «asset» source (iteration #17) were both removed by the person's
+ * explicit call — custom-asset dates are NOT calendar events.
  *
  * Deviations from Grocy (documented in gotchas №30): 2999-12-31 "no schedule"
  * sentinels are dropped instead of becoming year-2999 events, and meal plan

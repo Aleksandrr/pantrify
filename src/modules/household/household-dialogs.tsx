@@ -220,7 +220,7 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {chore === null ? tCommon("add") : tCommon("edit")} · {t("choreFormTitle")}
@@ -333,7 +333,7 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
                   return (
                     <FormItem>
                       <FormLabel>{t("periodWeeklyDays")}</FormLabel>
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("periodWeeklyDays")}>
+                      <div className="flex gap-1 overflow-x-auto" role="group" aria-label={t("periodWeeklyDays")}>
                         {WEEKDAY_NUMBERS.map((day, index) => {
                           const selected = field.value.includes(day);
                           return (
@@ -343,7 +343,7 @@ export function ChoreFormDialog({ chore, onClose }: { chore: ChoreObject | null;
                               onClick={() => toggle(day)}
                               aria-pressed={selected}
                               className={cn(
-                                "h-8 min-w-9 rounded-lg border px-2 text-xs font-medium transition-colors",
+                                "h-10 min-w-10 shrink-0 rounded-lg border px-1.5 text-xs font-medium transition-colors",
                                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                                 selected
                                   ? "border-primary bg-primary text-primary-foreground"
@@ -801,7 +801,7 @@ export function BatteryFormDialog({ battery, onClose }: { battery: BatteryObject
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {battery === null ? tCommon("add") : tCommon("edit")} · {t("batteryFormTitle")}
@@ -937,7 +937,7 @@ export function EquipmentFormDialog({ equipment, onClose }: { equipment: Equipme
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {equipment === null ? tCommon("add") : tCommon("edit")} · {t("equipmentFormTitle")}
@@ -1086,7 +1086,7 @@ export function TaskFormDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {task === null ? tCommon("add") : tCommon("edit")} · {t("taskFormTitle")}

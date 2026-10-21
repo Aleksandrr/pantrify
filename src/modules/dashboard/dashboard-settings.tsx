@@ -51,10 +51,22 @@ export interface WidgetDef {
  * Section layout arithmetic (why this exact order): the desktop grid is
  * 4 columns, mobile is 2. Small = 1 cell, wide = 2. A section renders rows
  * without holes when its cells sum to a multiple of 4 (and every "sm" count
- * is even for mobile). Склад: 6 sm + due(2) → 4+4, then 2 wide charts = 4.
- * Покупки: 2 sm + wide = 4. Дом: 6 sm + wide = 4+4. Рецепты: 2 sm + wide = 4.
+ * is even for mobile). Дом: wide + 6 sm → 4+4. Покупки: 2 sm + wide = 4.
+ * Склад: 6 sm + due(2) → 4+4, then 2 wide charts = 4. Рецепты: 2 sm + wide = 4.
+ * Group order (iteration #16, the user's call): дом → покупки → склад → рецепты;
+ * «Сегодня» leads its group.
  */
 export const WIDGETS: readonly WidgetDef[] = [
+  { id: "calendarToday", size: "wide", group: "household" },
+  { id: "choresOverdue", size: "sm", group: "household" },
+  { id: "choresToday", size: "sm", group: "household" },
+  { id: "tasksOpen", size: "sm", group: "household" },
+  { id: "tasksOverdue", size: "sm", group: "household" },
+  { id: "batteriesDue", size: "sm", group: "household" },
+  { id: "equipmentTotal", size: "sm", group: "household" },
+  { id: "shoppingOpen", size: "sm", group: "shopping" },
+  { id: "recipesAfterPurchase", size: "sm", group: "shopping" },
+  { id: "purchases", size: "wide", group: "shopping" },
   { id: "stockValue", size: "sm", group: "stock" },
   { id: "stockProducts", size: "sm", group: "stock" },
   { id: "stockDue", size: "sm", group: "stock" },
@@ -64,25 +76,15 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: "dueChart", size: "wide", group: "stock" },
   { id: "expensesChart", size: "wide", group: "stock" },
   { id: "groupsChart", size: "wide", group: "stock" },
-  { id: "shoppingOpen", size: "sm", group: "shopping" },
-  { id: "recipesAfterPurchase", size: "sm", group: "shopping" },
-  { id: "purchases", size: "wide", group: "shopping" },
-  { id: "choresOverdue", size: "sm", group: "household" },
-  { id: "choresToday", size: "sm", group: "household" },
-  { id: "tasksOpen", size: "sm", group: "household" },
-  { id: "tasksOverdue", size: "sm", group: "household" },
-  { id: "batteriesDue", size: "sm", group: "household" },
-  { id: "equipmentTotal", size: "sm", group: "household" },
-  { id: "calendarToday", size: "wide", group: "household" },
   { id: "recipesCookable", size: "sm", group: "recipes" },
   { id: "recipesTotal", size: "sm", group: "recipes" },
   { id: "mealPlanToday", size: "wide", group: "recipes" },
 ];
 
 export const SECTION_ORDER: readonly { group: WidgetGroup; labelKey: "groupStock" | "groupShopping" | "groupHousehold" | "groupRecipes" }[] = [
-  { group: "stock", labelKey: "groupStock" },
-  { group: "shopping", labelKey: "groupShopping" },
   { group: "household", labelKey: "groupHousehold" },
+  { group: "shopping", labelKey: "groupShopping" },
+  { group: "stock", labelKey: "groupStock" },
   { group: "recipes", labelKey: "groupRecipes" },
 ];
 

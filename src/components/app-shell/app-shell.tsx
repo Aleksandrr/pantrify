@@ -15,9 +15,11 @@ import {
   ShoppingBasket,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
-import { useViewRouter, type View } from "./view-router";
+import { navKey, useViewRouter, type View } from "./view-router";
+import { TABBAR_POOL, tabItemAllowed, useTabbar, type TabView } from "./tabbar";
+import { getSwipeTabTarget } from "./swipe-tabs";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SwRegister } from "@/components/pwa/sw-register";
@@ -26,6 +28,7 @@ import { QueueSyncController } from "@/modules/offline/queue-sync-controller";
 import { useOfflineQueue } from "@/modules/offline/use-offline-queue";
 import { UserMenuButton } from "@/modules/user/user-menu";
 import { usePermissions, useCanHousehold } from "@/modules/user/use-permissions";
+import type { PermissionName } from "@/lib/grocy/permissions";
 import { useUserentities } from "@/modules/master-data/use-custom-data";
 import { UserentityDialog } from "@/modules/assets/asset-dialogs";
 import { AssetIcon } from "@/modules/assets/asset-icon";
@@ -74,7 +77,7 @@ const SettingsView = lazy(() =>
 interface NavItem {
   view: View;
   icon: typeof Package;
-  permission?: import("@/lib/grocy/permissions").PermissionName;
+  permission?: PermissionName;
   household?: boolean;
 }
 
@@ -94,29 +97,18 @@ const NAV_ITEMS: NavItem[] = [
   { view: "master", icon: BookOpen, permission: "MASTER_DATA_EDIT" },
 ];
 
-/** Mobile bottom bar: 5 core views + center scanner + «Ещё» overflow sheet. */
-const TAB_ITEMS: NavItem[] = [
-  { view: "stock", icon: Package, permission: "STOCK" },
-  { view: "shopping", icon: ShoppingBasket, permission: "SHOPPINGLIST" },
-  { view: "recipes", icon: ChefHat, permission: "RECIPES" },
-  { view: "household", icon: House, household: true },
-  { view: "calendar", icon: CalendarDays, permission: "CALENDAR" },
-];
-
-function navKey(
-  view: View,
-): "dashboard" | "stock" | "shopping" | "recipes" | "household" | "calendar" | "assets" | "transactions" | "master" | "scanner" | "settings" {
-  switch (view) {
-    case "history":
-      return "transactions";
-    case "product":
-      return "stock";
-    case "recipe":
-      return "recipes";
-    default:
-      return view;
-  }
-}
+/** Icons for the assignable bottom bar pool (iteration #18): the scanner
+ *  lost its fixed center FAB (audit A4) and became a regular slot item. */
+const TAB_ICONS: Record<TabView, typeof Package> = {
+  dashboard: LayoutDashboard,
+  stock: Package,
+  shopping: ShoppingBasket,
+  recipes: ChefHat,
+  household: House,
+  calendar: CalendarDays,
+  scanner: ScanBarcode,
+  master: BookOpen,
+};
 
 const SIDEBAR_STORAGE_KEY = "kladovaya-sidebar";
 const SIDEBAR_EVENT = "kladovaya-sidebar-change";
@@ -288,50 +280,140 @@ function SidebarNav({
   );
 }
 
+/** Content-level swipe (plan 016 phase 2, A3 — corrected in iteration #20):
+ *  a horizontal swipe over the content switches the CURRENT view's primary
+ *  segmented control (see swipe-tabs.ts) — NOT the bottom bar views. Strictly
+ *  passive listeners — no preventDefault, no programmatic scrolling — so
+ *  vertical page scrolling and scrollable rows are never hijacked. Swipes
+ *  starting inside horizontally scrollable elements (chip rows, tab strips,
+ *  tables) are ignored: those pan themselves. Views without a registered
+ *  tab strip ignore horizontal swipes entirely. */
+function useSwipeNavigation(container: React.RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const el = container.current;
+    if (el === null) return;
+    const THRESHOLD_PX = 64;
+    const MAX_MS = 800;
+    let startX = 0;
+    let startY = 0;
+    let startedAt = 0;
+    let cancelled = false;
+    let fired = false;
+
+    const insideHorizontalScroller = (target: EventTarget | null): boolean => {
+      let node = target instanceof Element ? target : null;
+      while (node !== null && node !== el) {
+        const overflowX = window.getComputedStyle(node).overflowX;
+        if (overflowX === "auto" || overflowX === "scroll") return true;
+        node = node.parentElement;
+      }
+      return false;
+    };
+
+    const onTouchStart = (event: TouchEvent): void => {
+      fired = false;
+      if (event.touches.length !== 1) {
+        cancelled = true;
+        return;
+      }
+      cancelled = insideHorizontalScroller(event.target);
+      startX = event.touches[0]?.clientX ?? 0;
+      startY = event.touches[0]?.clientY ?? 0;
+      startedAt = Date.now();
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      if (cancelled || fired) return;
+      const dx = (event.touches[0]?.clientX ?? 0) - startX;
+      const dy = (event.touches[0]?.clientY ?? 0) - startY;
+      // A clear vertical intent cancels — the user is scrolling the page.
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) cancelled = true;
+    };
+    const onTouchEnd = (event: TouchEvent): void => {
+      if (cancelled || fired) return;
+      const touch = event.changedTouches[0];
+      if (touch === undefined) return;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (Math.abs(dx) < THRESHOLD_PX || Math.abs(dx) <= Math.abs(dy) * 2 || Date.now() - startedAt > MAX_MS) return;
+      const target = getSwipeTabTarget();
+      if (target === null) return;
+      const index = target.values.indexOf(target.current);
+      if (index === -1) return;
+      // Swipe left = the right-hand neighbour, like turning a page.
+      const delta = dx < 0 ? 1 : -1;
+      const nextIndex = index + delta;
+      if (nextIndex < 0 || nextIndex >= target.values.length) return;
+      fired = true;
+      target.step(delta);
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [container]);
+}
+
+/** One rendered bar button: either a pool view or a pinned custom asset
+ *  section (iteration #20) — both get the pill active marker. */
+type BottomNavItem =
+  | { kind: "view"; view: TabView; icon: typeof Package; label: string }
+  | { kind: "entity"; name: string; iconCssClass: string | null; label: string };
+
 function BottomNav({
   current,
+  currentEntityName,
+  entities,
   onNavigate,
   onOpenMore,
 }: {
   current: View;
-  onNavigate: (view: View) => void;
+  currentEntityName: string | null;
+  entities: Userentity[];
+  onNavigate: (view: View, entityName?: string) => void;
   onOpenMore: () => void;
 }) {
   const t = useTranslations("nav");
   const { can } = usePermissions();
   const canHousehold = useCanHousehold();
-  const moreActive = current === "dashboard" || current === "master" || current === "assets" || current === "settings";
-  const tabs = TAB_ITEMS.filter(
-    (item) => (item.permission === undefined || can(item.permission)) && (!item.household || canHousehold),
-  );
+  const tabbar = useTabbar();
+  const items: BottomNavItem[] = tabbar.flatMap((slot): BottomNavItem[] => {
+    if (slot.startsWith("entity:")) {
+      // A pinned section renders only while its userentity exists AND keeps
+      // show_in_sidebar_menu (the same flag the sidebar and «Ещё» follow).
+      const entity = entities.find(
+        (item) => item.name === slot.slice("entity:".length) && item.show_in_sidebar_menu === true,
+      );
+      return entity === undefined
+        ? []
+        : [{ kind: "entity", name: entity.name, iconCssClass: entity.icon_css_class, label: entity.caption }];
+    }
+    const pool = TABBAR_POOL.find((item) => item.view === slot);
+    if (pool === undefined || !tabItemAllowed(pool, can, canHousehold)) return [];
+    return [{ kind: "view", view: pool.view, icon: TAB_ICONS[pool.view], label: t(navKey(pool.view)) }];
+  });
+  const isItemActive = (item: BottomNavItem): boolean =>
+    item.kind === "view"
+      ? navKey(current) === item.view
+      : current === "assets" && currentEntityName === item.name;
+  // «Ещё» is active whenever the open view/section is not one of the bar's own.
+  const moreActive = !items.some(isItemActive);
   return (
     <nav
       aria-label={t("stock")}
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="grid grid-cols-7 items-end px-1.5">
-        {tabs.slice(0, 2).map(({ view, icon: Icon }) => (
-          <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
-        ))}
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => onNavigate("scanner")}
-            aria-current={current === "scanner" ? "page" : undefined}
-            aria-label={t("scanner")}
-            className={cn(
-              "-mt-5 flex size-14 items-center justify-center rounded-full shadow-lg transition-transform",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95",
-              current === "scanner" ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:scale-105",
-              "bg-primary text-primary-foreground",
-            )}
-          >
-            <ScanBarcode className="size-6" aria-hidden />
-          </button>
-        </div>
-        {tabs.slice(2).map(({ view, icon: Icon }) => (
-          <BottomTab key={view} view={view} icon={Icon} label={t(navKey(view))} active={current === view} onNavigate={onNavigate} />
+      <div
+        className="grid items-end px-1.5"
+        style={{ gridTemplateColumns: `repeat(${Math.max(items.length, 1) + 1}, minmax(0, 1fr))` }}
+      >
+        {items.map((item) => (
+          <BottomTab key={item.kind === "view" ? item.view : `entity:${item.name}`} item={item} active={isItemActive(item)} onNavigate={onNavigate} />
         ))}
         <button
           type="button"
@@ -339,12 +421,17 @@ function BottomNav({
           aria-current={moreActive ? "page" : undefined}
           aria-label={t("more")}
           className={cn(
-            "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium",
+            "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-2 text-[10px] font-medium leading-none tracking-tight",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             moreActive ? "text-primary" : "text-muted-foreground",
           )}
         >
-          <Menu className="size-5" aria-hidden />
+          <span
+            className={cn("flex size-7 items-center justify-center rounded-full transition-colors", moreActive && "bg-primary/15")}
+            aria-hidden
+          >
+            <Menu className={cn("size-5 transition-colors", moreActive && "text-primary")} />
+          </span>
           <span className="w-full truncate text-center">{t("more")}</span>
         </button>
       </div>
@@ -353,43 +440,61 @@ function BottomNav({
 }
 
 function BottomTab({
-  view,
-  icon: Icon,
-  label,
+  item,
   active,
   onNavigate,
 }: {
-  view: View;
-  icon: typeof Package;
-  label: string;
+  item: BottomNavItem;
   active: boolean;
-  onNavigate: (view: View) => void;
+  onNavigate: (view: View, entityName?: string) => void;
 }) {
+  const label = item.label;
   return (
     <button
       type="button"
-      onClick={() => onNavigate(view)}
+      onClick={() =>
+        item.kind === "view" ? onNavigate(item.view) : onNavigate("assets", item.name)
+      }
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium",
+        // 10px + tight tracking so the longest pool label («Справочники»,
+        // «Catalogs») fits a 5-slot bar even on 360px — the 0.17 audit's
+        // «Покуп…» truncation must never come back. truncate stays as a
+        // last-resort guard for hypothetical longer locales.
+        "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-2 text-[10px] font-medium leading-none tracking-tight",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         active ? "text-primary" : "text-muted-foreground",
       )}
     >
-      <Icon className="size-5" aria-hidden />
+      {/* Active marker: a Material-style pill behind the icon — color alone
+       * was too subtle on the 0.18 audit (plans/016 phase 3 leftover). */}
+      <span
+        className={cn("flex size-7 items-center justify-center rounded-full transition-colors", active && "bg-primary/15")}
+        aria-hidden
+      >
+        {item.kind === "view" ? (
+          <item.icon className={cn("size-5 shrink-0 transition-colors", active && "text-primary")} />
+        ) : (
+          <AssetIcon cssClass={item.iconCssClass} className={cn("size-5 shrink-0 transition-colors", active && "text-primary")} />
+        )}
+      </span>
       <span className="w-full truncate text-center">{label}</span>
     </button>
   );
 }
 
-/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): the dashboard,
- *  master data, custom assets and creating a new asset type. The journal
- *  lives in the account menu (header avatar), like on desktop. */
+/** Mobile «Ещё» overflow sheet (bottom-positioned dialog): every pool view
+ *  that is NOT on the bottom bar right now (so assigning a slot reshuffles
+ *  the sheet too), custom assets and creating a new asset type. The journal
+ *  lives in the account menu (header avatar), like on desktop. Custom
+ *  sections highlight only the OPEN one (mirrors the desktop sidebar's
+ *  currentEntityName check). */
 function MoreSheet({
   open,
   onClose,
   current,
   entities,
+  currentEntityName,
   onNavigate,
   onNewEntity,
 }: {
@@ -397,12 +502,18 @@ function MoreSheet({
   onClose: () => void;
   current: View;
   entities: Userentity[];
+  currentEntityName: string | null;
   onNavigate: (view: View, entityName?: string) => void;
   onNewEntity: () => void;
 }) {
   const t = useTranslations("nav");
   const { can } = usePermissions();
+  const canHousehold = useCanHousehold();
+  const tabbar = useTabbar();
   const sidebarEntities = entities.filter((entity) => entity.show_in_sidebar_menu === true);
+  const overflowViews = TABBAR_POOL.filter(
+    (item) => !tabbar.includes(item.view) && tabItemAllowed(item, can, canHousehold),
+  );
   const go = (view: View, entityName?: string): void => {
     onClose();
     onNavigate(view, entityName);
@@ -411,45 +522,32 @@ function MoreSheet({
     <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <DialogContent
         showCloseButton={false}
-        className="top-auto bottom-0 left-1/2 translate-x-[-50%] translate-y-0 rounded-b-none rounded-t-2xl border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] duration-200 sm:max-w-md"
+        className="rounded-b-none rounded-t-2xl border-t sm:top-auto sm:bottom-0 sm:max-w-md sm:translate-y-0 sm:rounded-b-none sm:rounded-t-2xl"
+        bodyClassName="gap-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted" aria-hidden />
-        <ul className="space-y-0.5">
-          {[{ view: "dashboard" as View, label: t("dashboard"), icon: LayoutDashboard }].map(({ view, label, icon: Icon }) => (
-            <li key={view}>
-              <button
-                type="button"
-                onClick={() => go(view)}
-                aria-current={current === view ? "page" : undefined}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4.5" aria-hidden />
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {can("MASTER_DATA_EDIT") && (
-          <ul className="space-y-0.5">
-            {[{ view: "master" as View, label: t("master"), icon: BookOpen }].map(({ view, label, icon: Icon }) => (
-              <li key={view}>
-                <button
-                  type="button"
-                  onClick={() => go(view)}
-                  aria-current={current === view ? "page" : undefined}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    current === view ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  )}
-                >
-                  <Icon className="size-4.5" aria-hidden />
-                  {label}
-                </button>
-              </li>
-            ))}
+        <div className="mx-auto mb-3 hidden h-1 w-10 rounded-full bg-muted sm:block" aria-hidden />
+        {overflowViews.length > 0 && (
+          <ul className="max-h-[70dvh] space-y-0.5 overflow-y-auto">
+            {overflowViews.map(({ view }) => {
+              const Icon = TAB_ICONS[view];
+              const active = navKey(current) === view;
+              return (
+                <li key={view}>
+                  <button
+                    type="button"
+                    onClick={() => go(view)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="size-4.5" aria-hidden />
+                    {t(navKey(view))}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
 
@@ -458,20 +556,21 @@ function MoreSheet({
             <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
               {t("assets")}
             </p>
-            <ul className="mt-1 space-y-0.5">
+            <ul className="mt-1 max-h-[40dvh] space-y-0.5 overflow-y-auto">
               {sidebarEntities.map((entity) => {
-                const active = current === "assets";
+                const active = current === "assets" && currentEntityName === entity.name;
                 return (
                   <li key={entity.id}>
                     <button
                       type="button"
                       onClick={() => go("assets", entity.name)}
+                      aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                         active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                       )}
                     >
-                      <AssetIcon cssClass={entity.icon_css_class} className="size-4.5" />
+                      <AssetIcon cssClass={entity.icon_css_class} className={cn("size-4.5", active && "text-primary")} />
                       <span className="truncate">{entity.caption}</span>
                     </button>
                   </li>
@@ -484,7 +583,7 @@ function MoreSheet({
                     onClose();
                     onNewEntity();
                   }}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <span className="flex size-4.5 items-center justify-center rounded-full border border-dashed border-primary/60">
                     <Plus className="size-3" aria-hidden />
@@ -532,6 +631,10 @@ function AppShellInner() {
   const { data: userentities } = useUserentities();
   const [moreOpen, setMoreOpen] = useState(false);
   const [newEntityDialog, setNewEntityDialog] = useState(false);
+
+  // A horizontal swipe steps the current view's segmented control (swipe-tabs).
+  const mainRef = useRef<HTMLElement>(null);
+  useSwipeNavigation(mainRef);
 
   const activeEntity = useMemo(
     () => (userentities ?? []).find((item) => item.name === entity) ?? null,
@@ -652,7 +755,7 @@ function AppShellInner() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <header className="sticky top-0 z-30 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <OfflineBanner />
           <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
             {/* Mobile: the brand lives in the header (top-left). */}
@@ -668,7 +771,7 @@ function AppShellInner() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10" id="main">
+        <main ref={mainRef} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-20 pt-4 lg:px-8 lg:pb-10" id="main">
           <Suspense fallback={<ViewFallback />}>
             {view === "dashboard" && <DashboardView onNavigate={goDashboard} />}
             {view === "stock" && (
@@ -742,14 +845,20 @@ function AppShellInner() {
               ))}
             {view === "history" && <TransactionsView onOpenProduct={(id) => navigate("product", id)} />}
             {view === "master" && <MasterDataView />}
-            {view === "scanner" && <ScannerView />}
+            {view === "scanner" && (
+              <ScannerView
+                onOpenAsset={(entityName, recordId) => navigate("assets", recordId, undefined, entityName)}
+              />
+            )}
             {view === "settings" && <SettingsView />}
           </Suspense>
         </main>
 
         <BottomNav
           current={view}
-          onNavigate={(nextView) => navigate(nextView)}
+          currentEntityName={entity}
+          entities={userentities ?? []}
+          onNavigate={(nextView, entityName) => navigate(nextView, undefined, undefined, entityName)}
           onOpenMore={() => setMoreOpen(true)}
         />
       </div>
@@ -759,6 +868,7 @@ function AppShellInner() {
         onClose={() => setMoreOpen(false)}
         current={view}
         entities={userentities ?? []}
+        currentEntityName={entity}
         onNavigate={(nextView, entityName) => navigate(nextView, undefined, undefined, entityName)}
         onNewEntity={() => setNewEntityDialog(true)}
       />

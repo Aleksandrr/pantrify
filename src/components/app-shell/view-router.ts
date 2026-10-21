@@ -40,6 +40,24 @@ export function parseView(value: string | null | undefined): View {
   return views.includes(value as View) ? (value as View) : "dashboard";
 }
 
+/** Map any view to the nav item that highlights for it (product → stock,
+ *  recipe → recipes, history → transactions). Used by the desktop sidebar,
+ *  the bottom bar and the «Ещё» sheet — one place, one convention. */
+export function navKey(
+  view: View,
+): "dashboard" | "stock" | "shopping" | "recipes" | "household" | "calendar" | "assets" | "transactions" | "master" | "scanner" | "settings" {
+  switch (view) {
+    case "history":
+      return "transactions";
+    case "product":
+      return "stock";
+    case "recipe":
+      return "recipes";
+    default:
+      return view;
+  }
+}
+
 export function parseStockStatus(value: string | null | undefined, view: View): StockStatusParam {
   if (view !== "stock") return "all";
   return STOCK_STATUSES.includes(value as StockStatusParam) ? (value as StockStatusParam) : "all";

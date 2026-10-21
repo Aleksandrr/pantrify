@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "Это латинская буква **N** (две вертикальные линии, соединённые диагональной линией слева направо сверху вниз).",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1792506950,
+  "id": "20261020223549d9a6c0e52f2647db",
+  "model": "glm-5v-turbo",
+  "object": "chat.completion",
+  "request_id": "20261020223549d9a6c0e52f2647db",
+  "usage": {
+    "completion_tokens": 36,
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "prompt_tokens": 679,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 715
+  }
+}

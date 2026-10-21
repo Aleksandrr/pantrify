@@ -182,7 +182,6 @@ export function ChoresTab({
             onDelete={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
             canTrack={canTrack}
             canEdit={canEdit}
-            compact
           />
         );
       },
@@ -351,7 +350,6 @@ export function ChoresTab({
                     onDelete={() => setDeleteTarget({ id: row.chore_id, name: row.chore_name })}
                     canTrack={canTrack}
                     canEdit={canEdit}
-                    compact
                   />
                 </>
               );
@@ -421,7 +419,6 @@ function ChoreActions({
   onDelete,
   canTrack,
   canEdit,
-  compact = false,
 }: {
   row: ChoreCurrent;
   object: ChoreObject | null;
@@ -430,7 +427,6 @@ function ChoreActions({
   onDelete: () => void;
   canTrack: boolean;
   canEdit: boolean;
-  compact?: boolean;
 }) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
@@ -456,7 +452,7 @@ function ChoreActions({
           variant="ghost"
           className={cn(
             "text-muted-foreground hover:text-foreground",
-            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "size-11 rounded-lg",
             "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
           )}
           onClick={onEdit}
@@ -472,7 +468,7 @@ function ChoreActions({
           variant="ghost"
           className={cn(
             "text-muted-foreground hover:text-destructive",
-            compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+            "size-11 rounded-lg",
             "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
           )}
           onClick={onDelete}

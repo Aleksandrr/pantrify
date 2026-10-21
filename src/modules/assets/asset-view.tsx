@@ -1,12 +1,21 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
-import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, type AssetDeleteTarget } from "./asset-dialogs";
+import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, SectionFieldsDialog, type AssetDeleteTarget } from "./asset-dialogs";
+import { RecordDetail, recordTitle } from "./asset-record";
+import { useJournalEntity, useDeleteAssetRecord } from "./use-lifecycle";
+import {
+  applyStatusFilter,
+  countByStatus,
+  findStatusField,
+  isInactiveStatus,
+  STATUS_FILTER_ACTIVE,
+  STATUS_FILTER_ALL,
+} from "./lifecycle-logic";
 import { AssetIcon } from "./asset-icon";
 import {
-  useDeleteUserobject,
   useEntityUserfields,
   useUserentities,
   useUserobjectRows,
@@ -16,19 +25,17 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
+import { StatusChips, type FilterChip } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-  parseFileValue,
-  parseLinkValue,
-  splitChecklistValue,
   userentityFieldKey,
+  userfieldOptions,
   type Userentity,
   type Userfield,
   type UserobjectRow,
 } from "@/lib/grocy/schemas/custom";
-import { grocyFileUrl } from "@/lib/grocy/file-url";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,184 +43,21 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Asset view (iteration #10): each Grocy userentity gets its own sidebar
- * entry and a full page — records list with search, record detail with rich
- * values, plus entity/field management. The lifecycle stays inside one place:
- * create the type from the sidebar "+", manage fields from the chips strip,
- * create/edit/delete records from the list.
+ * Asset view: each Grocy userentity gets its own sidebar entry and a full
+ * page — records list with search, chips and pagination, record detail with
+ * rich values and the lifecycle layer (iteration #14: status transitions,
+ * journal timeline, «Активные» default filter). Entity management lives in
+ * the section dialog; the section's own fields are managed right here —
+ * the field-chips strip and «Новое поле» in the section menu (restored in
+ * iteration #16 after disappearing in #13's reshuffle).
  */
-
-function recordTitle(
-  columns: Userfield[],
-  row: UserobjectRow,
-  fallbackTitle: (id: number) => string,
-): string {
-  const first = columns[0];
-  if (first !== undefined && first.type !== "checkbox") {
-    const rendered = formatUserfieldValue(first, row.values[first.name] ?? "");
-    if (rendered.length > 0) return rendered;
-  }
-  return fallbackTitle(row.id);
-}
-
-/** Rich read-only value for the record detail page. */
-function AssetValue({ field, value }: { field: Userfield; value: string }) {
-  const tCommon = useTranslations("common");
-  if (value.length === 0) return <span className="text-muted-foreground">—</span>;
-  if (field.type === "checkbox") {
-    return <span>{value === "1" ? tCommon("yes") : tCommon("no")}</span>;
-  }
-  if (field.type === "preset-checklist") {
-    const selected = splitChecklistValue(value);
-    if (selected.length === 0) return <span className="text-muted-foreground">—</span>;
-    return (
-      <span className="flex flex-wrap gap-1">
-        {selected.map((item) => (
-          <span key={item} className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-            {item}
-          </span>
-        ))}
-      </span>
-    );
-  }
-  if (field.type === "link" || field.type === "link-with-title") {
-    const link = parseLinkValue(value);
-    const href = link.link;
-    const label = field.type === "link-with-title" && link.title.length > 0 ? link.title : href;
-    if (href.length === 0) return <span className="text-muted-foreground">—</span>;
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer noopener"
-        className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        {label}
-      </a>
-    );
-  }
-  if (field.type === "file" || field.type === "image") {
-    const file = parseFileValue(value);
-    if (file === null) return <span className="text-muted-foreground">—</span>;
-    return (
-      <span className="flex items-center gap-2">
-        {field.type === "image" && (
-          <img
-            src={grocyFileUrl("userfiles", file.storedName)}
-            alt=""
-            className="size-10 rounded-md border object-cover"
-          />
-        )}
-        <a
-          href={grocyFileUrl("userfiles", file.storedName)}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          {file.displayName}
-        </a>
-      </span>
-    );
-  }
-  return <span className="font-medium">{formatUserfieldValue(field, value)}</span>;
-}
-
-function RecordDetail({
-  entity,
-  row,
-  fields,
-  onBack,
-  onEdit,
-}: {
-  entity: Userentity;
-  row: UserobjectRow;
-  fields: Userfield[];
-  onBack: () => void;
-  onEdit: () => void;
-}) {
-  const t = useTranslations("assets");
-  const tCommon = useTranslations("common");
-  const locale = useLocale();
-  const remove = useDeleteUserobject();
-  const { can } = usePermissions();
-  const canEdit = can("MASTER_DATA_EDIT");
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const columns = useMemo(() => fields.filter((field) => field.show_as_column_in_tables === true), [fields]);
-  const title = recordTitle(columns, row, (id) => t("recordFallbackTitle", { id }));
-
-  return (
-    <div className="space-y-4">
-      <Button variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
-        <ArrowLeft className="size-4" aria-hidden />
-        {t("backToList", { entity: entity.caption })}
-      </Button>
-
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold">{title}</h2>
-          <p className="text-xs text-muted-foreground">
-            {t("recordCreated", { when: formatDateTime(row.row_created_timestamp, locale) })}
-          </p>
-        </div>
-        <div className="flex gap-1.5">
-          {canEdit && (
-            <Button variant="outline" size="sm" onClick={onEdit}>
-              <Pencil className="size-4" aria-hidden />
-              {tCommon("edit")}
-            </Button>
-          )}
-          {canEdit && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 className="size-4" aria-hidden />
-              {tCommon("remove")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <section className="rounded-xl border bg-card p-4">
-        <h3 className="mb-3 text-sm font-semibold">{t("recordFields")}</h3>
-        {fields.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
-        ) : (
-          <dl className="space-y-2.5">
-            {fields.map((field) => (
-              <div key={field.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2.5 last:border-b-0 last:pb-0">
-                <dt className="shrink-0 text-sm text-muted-foreground">{field.caption}</dt>
-                <dd className="min-w-0 text-right text-sm">
-                  <AssetValue field={field} value={row.values[field.name] ?? ""} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
-
-      {remove.isError && (
-        <p className="text-sm text-destructive" role="alert">
-          {translateGrocyError(remove.error, tCommon)}
-        </p>
-      )}
-      {deleteOpen && (
-        <AssetDeleteDialog
-          target={{ kind: "object", id: row.id, name: title }}
-          onClose={() => setDeleteOpen(false)}
-        />
-      )}
-    </div>
-  );
-}
 
 export function AssetView({
   entityName,
@@ -240,21 +84,35 @@ export function AssetView({
 
   const { data: rows, isLoading: rowsLoading } = useUserobjectRows(entity);
   const { data: fields } = useEntityUserfields(entity !== null ? userentityFieldKey(entity.name) : "");
+  const journal = useJournalEntity(entity);
 
   const [search, setSearch] = useState("");
   const [entityDialog, setEntityDialog] = useState<Userentity | null | undefined>(undefined);
   const [objectDialog, setObjectDialog] = useState<{ entity: Userentity; object: UserobjectRow | null } | null>(null);
+  const [fieldsManager, setFieldsManager] = useState<Userentity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
-  const removeRecord = useDeleteUserobject();
+  const removeRecord = useDeleteAssetRecord();
 
   const prefs = useListPrefs("assets");
   const tList = useTranslations("list");
   const selection = useListSelection<UserobjectRow>((row) => row.id, search);
 
-  // Filtered + paged records (hooks must run before the early returns below).
+  // Searched rows first, then the status chip filter on top of them.
+  // The filter is stored per entity — switching sections reads its own value
+  // (or the default) without reset effects.
+  const statusField = useMemo(() => findStatusField(fields ?? []), [fields]);
+  const [statusFilterState, setStatusFilterState] = useState<{
+    entityId: number | null;
+    value: string;
+  }>({ entityId: null, value: STATUS_FILTER_ACTIVE });
+  const entityId = entity?.id ?? null;
+  const statusFilter =
+    statusFilterState.entityId === entityId ? statusFilterState.value : STATUS_FILTER_ACTIVE;
+  const setStatusFilter = (value: string): void => setStatusFilterState({ entityId, value });
+
   const needle = search.trim().toLowerCase();
-  const visibleRows = useMemo(
+  const searchedRows = useMemo(
     () =>
       (rows ?? []).filter((row) => {
         if (needle.length === 0) return true;
@@ -267,8 +125,29 @@ export function AssetView({
       }),
     [rows, fields, needle],
   );
+  const visibleRows = useMemo(
+    () => applyStatusFilter(searchedRows, statusField, statusFilter),
+    [searchedRows, statusField, statusFilter],
+  );
   const pagedRows = usePagedItems(visibleRows, prefs.pageSize, search);
   const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
+
+  const statusChips = useMemo<FilterChip[]>(() => {
+    if (statusField === null) return [];
+    const counts = countByStatus(searchedRows, statusField);
+    const activeCount = searchedRows.filter(
+      (row) => !isInactiveStatus(row.values[statusField.name] ?? ""),
+    ).length;
+    return [
+      { value: STATUS_FILTER_ACTIVE, label: t("statusActive"), count: activeCount },
+      { value: STATUS_FILTER_ALL, label: t("statusAll"), count: searchedRows.length },
+      ...userfieldOptions(statusField).map((option) => ({
+        value: option,
+        label: option,
+        count: counts.get(option) ?? 0,
+      })),
+    ];
+  }, [searchedRows, statusField, t]);
 
   const columns = useMemo(
     () => (fields ?? []).filter((field) => field.show_as_column_in_tables === true).slice(0, 4),
@@ -343,6 +222,7 @@ export function AssetView({
           entity={entity}
           row={row}
           fields={fields ?? []}
+          journal={journal}
           onBack={() => onOpenRecord(null)}
           onEdit={() => setObjectDialog({ entity, object: row })}
         />
@@ -366,12 +246,12 @@ export function AssetView({
           <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <AssetIcon cssClass={entity.icon_css_class} className="size-5.5" />
           </span>
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold">{entity.caption}</h2>
-            <p className="text-xs text-muted-foreground" role="status">
-              {t("recordCount", { count: visibleRows.length })}
-            </p>
-          </div>
+          {/* The section NAME lives in the app bar (h1) — repeating it here
+              showed the caption twice in a row on mobile. The count + icon
+              keep the body header meaningful on its own. */}
+          <p className="min-w-0 text-xs text-muted-foreground" role="status">
+            {t("recordCount", { count: visibleRows.length })}
+          </p>
         </div>
         <div className="flex items-center gap-1.5">
           {canEdit && (
@@ -393,7 +273,23 @@ export function AssetView({
                   <Pencil className="size-4" aria-hidden />
                   {t("entityEdit")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setDeleteTarget({ kind: "entity", id: entity.id, name: entity.caption })}>
+                <DropdownMenuItem onSelect={() => setFieldsManager(entity)}>
+                  <Settings2 className="size-4" aria-hidden />
+                  {t("manageFields")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={() =>
+                    setDeleteTarget({
+                      kind: "entity",
+                      id: entity.id,
+                      name: entity.caption,
+                      entity,
+                      hasJournal: journal !== null,
+                    })
+                  }
+                >
                   <Trash2 className="size-4" aria-hidden />
                   {t("entityDelete")}
                 </DropdownMenuItem>
@@ -405,6 +301,22 @@ export function AssetView({
 
       {entity.description !== null && entity.description.length > 0 && (
         <p className="max-w-2xl text-sm text-muted-foreground">{entity.description}</p>
+      )}
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Visible even with zero fields — a new section needs its first
+              field without hunting through the menu (the «Хухня» case). */}
+          <button
+            type="button"
+            onClick={() => setFieldsManager(entity)}
+            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            aria-label={t("manageFields")}
+          >
+            <Settings2 className="size-3" aria-hidden />
+            {t("manageFieldsCount", { count: (fields ?? []).length })}
+          </button>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -424,6 +336,15 @@ export function AssetView({
         </div>
         <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
       </div>
+
+      {statusField !== null && (
+        <StatusChips
+          label={t("statusFilterLabel")}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          chips={statusChips}
+        />
+      )}
 
       <BulkActionBar count={selection.count} onClear={selection.clear}>
         {canEdit && (
@@ -450,12 +371,6 @@ export function AssetView({
       ) : visibleRows.length === 0 ? (
         <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
           <p className="text-sm font-medium">{(rows ?? []).length === 0 ? t("recordsEmpty") : t("recordsNotFound")}</p>
-          {(rows ?? []).length === 0 && canEdit && (
-            <Button size="sm" variant="outline" onClick={() => setObjectDialog({ entity, object: null })}>
-              <Plus className="size-4" aria-hidden />
-              {t("newRecord")}
-            </Button>
-          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -470,7 +385,7 @@ export function AssetView({
               rowLabel: (row) => recordTitle(columns, row, fallbackTitle),
               selectAllLabel: tList("selectAll"),
             }}
-            columns={assetColumns({ entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget })}
+            columns={assetColumns({ entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget, journal })}
             renderCard={(row) => (
               <AssetRowContent
                 entity={entity}
@@ -482,6 +397,7 @@ export function AssetView({
                 onOpenRecord={onOpenRecord}
                 setObjectDialog={setObjectDialog}
                 setDeleteTarget={setDeleteTarget}
+                journal={journal}
               />
             )}
             renderCompact={(row) => (
@@ -495,6 +411,7 @@ export function AssetView({
                 onOpenRecord={onOpenRecord}
                 setObjectDialog={setObjectDialog}
                 setDeleteTarget={setDeleteTarget}
+                journal={journal}
                 compact
               />
             )}
@@ -515,6 +432,13 @@ export function AssetView({
       {entityDialog !== undefined && (
         <UserentityDialog entity={entityDialog} onClose={() => setEntityDialog(undefined)} />
       )}
+      {fieldsManager !== null && (
+        <SectionFieldsDialog
+          entity={fieldsManager}
+          fields={fields ?? []}
+          onClose={() => setFieldsManager(null)}
+        />
+      )}
       {objectDialog !== null && (
         <UserobjectDialog
           entity={objectDialog.entity}
@@ -529,7 +453,7 @@ export function AssetView({
           busy={removeRecord.isPending}
           onConfirm={() => {
             for (const row of bulkDeleteIds) {
-              removeRecord.mutate(row.id);
+              removeRecord.mutate({ recordId: row.id, journal });
             }
             selection.clear();
             setBulkDelete(false);
@@ -551,6 +475,7 @@ function assetColumns({
   onOpenRecord,
   setObjectDialog,
   setDeleteTarget,
+  journal,
 }: {
   entity: Userentity;
   columns: Userfield[];
@@ -559,6 +484,7 @@ function assetColumns({
   onOpenRecord: (recordId: number) => void;
   setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
   setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
 }): ListColumn<UserobjectRow>[] {
   return [
     {
@@ -605,11 +531,10 @@ function assetColumns({
           entity={entity}
           row={row}
           title={recordTitle(columns, row, fallbackTitle)}
-          columns={columns}
-          fallbackTitle={fallbackTitle}
           canEdit={canEdit}
           setObjectDialog={setObjectDialog}
           setDeleteTarget={setDeleteTarget}
+          journal={journal}
           compact
         />
       ),
@@ -625,16 +550,16 @@ function AssetRowActions({
   canEdit,
   setObjectDialog,
   setDeleteTarget,
+  journal,
   compact = false,
 }: {
   entity: Userentity;
   row: UserobjectRow;
   title: string;
-  columns: Userfield[];
-  fallbackTitle: (id: number) => string;
   canEdit: boolean;
   setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
   setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
   compact?: boolean;
 }) {
   const tCommon = useTranslations("common");
@@ -646,7 +571,7 @@ function AssetRowActions({
         variant="ghost"
         className={cn(
           "text-muted-foreground hover:text-foreground",
-          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+          "size-11 rounded-lg",
         )}
         aria-label={`${tCommon("edit")} — ${title}`}
         onClick={() => setObjectDialog({ entity, object: row })}
@@ -658,10 +583,10 @@ function AssetRowActions({
         variant="ghost"
         className={cn(
           "text-muted-foreground hover:text-destructive",
-          compact ? "size-7 rounded-md" : "size-8 rounded-lg",
+          "size-11 rounded-lg",
         )}
         aria-label={`${tCommon("remove")} — ${title}`}
-        onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title })}
+        onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title, journal })}
       >
         <Trash2 className="size-4" aria-hidden />
       </Button>
@@ -680,6 +605,7 @@ function AssetRowContent({
   onOpenRecord,
   setObjectDialog,
   setDeleteTarget,
+  journal,
   compact = false,
 }: {
   entity: Userentity;
@@ -691,6 +617,7 @@ function AssetRowContent({
   onOpenRecord: (recordId: number) => void;
   setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
   setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
   compact?: boolean;
 }) {
   const title = recordTitle(columns, row, fallbackTitle);
@@ -719,11 +646,10 @@ function AssetRowContent({
           entity={entity}
           row={row}
           title={title}
-          columns={columns}
-          fallbackTitle={fallbackTitle}
           canEdit={canEdit}
           setObjectDialog={setObjectDialog}
           setDeleteTarget={setDeleteTarget}
+          journal={journal}
           compact
         />
       </>
@@ -738,7 +664,9 @@ function AssetRowContent({
           aria-label={title}
           className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <span className="truncate">{title}</span>
+          {/* block — an inline span ignores truncate's overflow, letting the
+              title run under the row's action icons (36px measured overlap). */}
+          <span className="block truncate">{title}</span>
         </button>
         {columns.length > 0 && (
           <p className="truncate text-xs text-muted-foreground">
@@ -761,11 +689,10 @@ function AssetRowContent({
         entity={entity}
         row={row}
         title={title}
-        columns={columns}
-        fallbackTitle={fallbackTitle}
         canEdit={canEdit}
         setObjectDialog={setObjectDialog}
         setDeleteTarget={setDeleteTarget}
+        journal={journal}
       />
     </>
   );

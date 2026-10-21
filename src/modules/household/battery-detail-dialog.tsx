@@ -53,7 +53,7 @@ export function BatteryDetailDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2 pr-6">
             <span className="min-w-0 truncate">{battery.battery.name}</span>
@@ -131,7 +131,7 @@ export function BatteryDetailDialog({
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="size-8 rounded-lg text-muted-foreground hover:text-foreground"
+                        className="size-9 rounded-lg text-muted-foreground hover:text-foreground"
                         onClick={() => undoCycle.mutate(entry.id)}
                         disabled={!online || undoCycle.isPending}
                         aria-label={t("undoCharge")}

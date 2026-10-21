@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   USERFIELD_TYPES,
   formatFileValue,
+  sortUserfields,
   formatLinkValue,
   isChecklistUserfield,
   isFileUserfield,
@@ -197,5 +198,35 @@ describe("addUserfieldListValue (inline add)", () => {
   it("resolves to an empty string for whitespace-only input", async () => {
     const option = await addUserfieldListValue(6, "   ");
     expect(option).toBe("");
+  });
+});
+
+/** Display order (iteration #22): mirrors Grocy's UserfieldsService::GetFields
+ *  — orderBy sort_number with SQLite NULLs FIRST, stable id tiebreak. */
+describe("sortUserfields", () => {
+  it("orders by sort_number, NULLs first (SQLite ASC semantics)", () => {
+    const unnumbered = makeField({ id: 5, sort_number: null });
+    const numbered = makeField({ id: 6, sort_number: 2 });
+    const first = makeField({ id: 7, sort_number: 1 });
+    expect(sortUserfields([numbered, unnumbered, first]).map((f) => f.id)).toEqual([5, 7, 6]);
+  });
+
+  it("falls back to id order when no field is numbered", () => {
+    const a = makeField({ id: 12, sort_number: null });
+    const b = makeField({ id: 10, sort_number: null });
+    const c = makeField({ id: 11, sort_number: null });
+    expect(sortUserfields([a, b, c]).map((f) => f.id)).toEqual([10, 11, 12]);
+  });
+
+  it("breaks equal sort numbers by id and never mutates the input", () => {
+    const a = makeField({ id: 20, sort_number: 1 });
+    const b = makeField({ id: 19, sort_number: 1 });
+    const input = [a, b];
+    expect(sortUserfields(input).map((f) => f.id)).toEqual([19, 20]);
+    expect(input.map((f) => f.id)).toEqual([20, 19]);
+  });
+
+  it("handles an empty list", () => {
+    expect(sortUserfields([])).toEqual([]);
   });
 });

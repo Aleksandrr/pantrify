@@ -137,7 +137,12 @@ function ShoppingRow({
         view.done && "bg-muted/20",
       )}
     >
-      <div className="flex items-center gap-3 px-3.5 py-3">
+      {/* Mobile-first row (iteration #16): the name keeps its own full-width
+       *  line and wraps up to two lines — the amount stepper and actions wrap
+       *  onto a second right-aligned line instead of squeezing the name into
+       *  ~100px with a hard truncate. On roomy screens it collapses back to
+       *  one line (grow fills the free space, ml-auto becomes a no-op). */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3">
         <button
           type="button"
           role="checkbox"
@@ -160,26 +165,26 @@ function ShoppingRow({
           )}
         </button>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 grow basis-40">
           <p
             className={cn(
-              "truncate text-sm font-medium transition-all",
+              "break-words text-sm font-medium leading-snug line-clamp-2 transition-all",
               view.done && "text-muted-foreground line-through decoration-muted-foreground/60",
             )}
           >
             {view.name}
           </p>
           {view.productId !== null && view.note !== null && view.note !== view.name && (
-            <p className="truncate text-xs text-muted-foreground">{view.note}</p>
+            <p className="break-words text-xs text-muted-foreground line-clamp-2">{view.note}</p>
           )}
         </div>
 
         {view.productId !== null ? (
-          <div className="flex shrink-0 items-center gap-0.5" aria-label={t("itemsTotal", { count: 1 })}>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={t("itemsTotal", { count: 1 })}>
             <Button
               size="icon"
               variant="ghost"
-              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+              className="size-9 rounded-md text-muted-foreground hover:text-foreground"
               aria-label={t("decreaseAmount")}
               disabled={setAmount.isPending || !canEditItems}
               onClick={() => commitAmount(Math.max(0, view.amount - 1))}
@@ -209,7 +214,7 @@ function ShoppingRow({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+              className="size-9 rounded-md text-muted-foreground hover:text-foreground"
               aria-label={t("increaseAmount")}
               disabled={setAmount.isPending}
               onClick={() => commitAmount(view.amount + 1)}
@@ -221,7 +226,7 @@ function ShoppingRow({
             )}
           </div>
         ) : (
-          <p className="shrink-0 text-sm font-semibold tabular-nums">{formatAmount(view.amount)}</p>
+          <p className="ml-auto shrink-0 text-sm font-semibold tabular-nums">{formatAmount(view.amount)}</p>
         )}
 
         <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover/row:opacity-100 md:focus-within:opacity-100">
@@ -229,7 +234,7 @@ function ShoppingRow({
             <Button
               size="icon"
               variant="ghost"
-              className="size-8 rounded-lg text-primary"
+              className="size-11 rounded-lg text-primary"
               aria-label={t("purchaseTitle")}
               onClick={() => onPurchase(view)}
             >
@@ -240,7 +245,7 @@ function ShoppingRow({
             <Button
               size="icon"
               variant="ghost"
-              className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
+              className="size-11 rounded-lg text-muted-foreground hover:text-destructive"
               aria-label={t("remove")}
               disabled={remove.isPending}
               onClick={() => remove.mutate({ row })}
@@ -270,7 +275,7 @@ function PurchaseChips({
 }) {
   const t = useTranslations("shopping");
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 grow items-center gap-2">
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={t("listLabel")}>
         {lists.map((list) => {
           const active = list.id === activeId;
@@ -439,11 +444,11 @@ export function ShoppingView() {
   const showEmptyState = items !== undefined && views.length === 0 && search.trim().length === 0;
 
   const management = activeList !== null && (
-    <div className="flex gap-1">
+    <div className="flex shrink-0 gap-1">
       <Button
         size="icon"
         variant="ghost"
-        className="size-8 rounded-lg text-muted-foreground hover:text-foreground"
+        className="size-11 rounded-lg text-muted-foreground hover:text-foreground"
         aria-label={t("renamePurchase")}
         onClick={() => setNameDialog(activeList)}
       >
@@ -452,7 +457,7 @@ export function ShoppingView() {
       <Button
         size="icon"
         variant="ghost"
-        className="size-8 rounded-lg text-muted-foreground hover:text-destructive"
+        className="size-11 rounded-lg text-muted-foreground hover:text-destructive"
         aria-label={t("deletePurchase")}
         onClick={() => setDeleteList(activeList)}
       >

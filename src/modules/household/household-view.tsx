@@ -7,6 +7,7 @@ import { ChoresTab } from "./chores-tab";
 import { EquipmentTab } from "./equipment-tab";
 import { TasksTab } from "./tasks-tab";
 import type { HouseholdTab } from "@/components/app-shell/view-router";
+import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -50,6 +51,27 @@ export function HouseholdView({
           ? allowed.batteries
           : allowed.equipment;
 
+  // The primary strip is the swipe target: a horizontal swipe over the
+  // content steps to the neighbouring tab (iteration #20).
+  const tabValues = useMemo<HouseholdTab[]>(
+    () =>
+      [
+        allowed.chores ? "chores" : null,
+        allowed.tasks ? "tasks" : null,
+        allowed.batteries ? "batteries" : null,
+        allowed.equipment ? "equipment" : null,
+      ].filter((value): value is HouseholdTab => value !== null),
+    [allowed],
+  );
+  useSwipeTabs({
+    values: tabValues,
+    current: tab,
+    step: (delta) => {
+      const next = tabValues[tabValues.indexOf(tab) + delta];
+      if (next !== undefined) setTab(next);
+    },
+  });
+
   return (
     <Tabs
       value={tab}
@@ -58,7 +80,7 @@ export function HouseholdView({
         setTab(next);
       }}
     >
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      <TabsList>
         {allowed.chores && <TabsTrigger value="chores">{t("tabChores")}</TabsTrigger>}
         {allowed.tasks && <TabsTrigger value="tasks">{t("tabTasks")}</TabsTrigger>}
         {allowed.batteries && <TabsTrigger value="batteries">{t("tabBatteries")}</TabsTrigger>}

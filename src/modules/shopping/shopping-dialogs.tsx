@@ -375,7 +375,7 @@ export function CheckoutDialog({ listId, items, products, onClose }: CheckoutDia
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShoppingBasket className="size-5 text-primary" aria-hidden />

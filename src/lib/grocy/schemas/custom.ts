@@ -99,6 +99,40 @@ export function userentityFieldKey(userentityName: string): string {
   return `userentity-${userentityName}`;
 }
 
+/**
+ * Display order of userfields, mirroring Grocy's own forms
+ * (UserfieldsService::GetFields: ORDER BY sort_number — SQLite ASC puts
+ * NULLs first — with a stable id tiebreak). Fields reordered in our editor
+ * always carry explicit numbers, so NULLs only occur for definitions never
+ * touched by it.
+ */
+export function sortUserfields<T extends Pick<Userfield, "id" | "sort_number">>(
+  fields: readonly T[],
+): T[] {
+  return [...fields].sort((a, b) => {
+    const sa = a.sort_number;
+    const sb = b.sort_number;
+    if (sa === null && sb === null) return a.id - b.id;
+    if (sa === null) return -1;
+    if (sb === null) return 1;
+    return sa !== sb ? sa - sb : a.id - b.id;
+  });
+}
+
+/**
+ * Lifecycle journal (iteration #14): one hidden entity per section, named
+ * deterministically by the SECTION ID (not its name — renames never break the
+ * link). `show_in_sidebar_menu: 0` keeps it out of every navigation.
+ */
+export function journalEntityName(sectionId: number): string {
+  return `journal-${sectionId}`;
+}
+
+/** True for the auto-managed journal entities (never shown in navigation). */
+export function isJournalEntity(entity: Pick<Userentity, "name">): boolean {
+  return /^journal-\d+$/.test(entity.name);
+}
+
 /** Options of preset-list/preset-checklist fields: one per line in `config`.
  *  Grocy splits on /\r\n|\r|\n/ (userfieldsform.blade.php) — same here. */
 export function userfieldOptions(field: Pick<Userfield, "config">): string[] {

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { RecipesList } from "./recipes-list";
 import { MealPlanTab } from "./meal-plan-tab";
+import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Recipes module: recipe catalog + weekly meal plan (tabs, master-data style). */
@@ -17,6 +18,12 @@ export function RecipesView({
 }) {
   const t = useTranslations("recipes");
   const [tab, setTab] = useState<"recipes" | "mealPlan">(initialTab);
+  // The primary strip is the swipe target (iteration #20).
+  useSwipeTabs({
+    values: ["recipes", "mealPlan"],
+    current: tab,
+    step: (delta) => setTab(delta > 0 ? "mealPlan" : "recipes"),
+  });
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(value === "mealPlan" ? "mealPlan" : "recipes")}>
       <TabsList>

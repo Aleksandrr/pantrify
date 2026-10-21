@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils"
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  // Non-modal menus: Radix's default scroll lock (body overflow:hidden) made
+  // the page jump on mobile every time a menu opened; menus don't need it
+  // (radix-ui/primitives#1272 — the documented way to keep body scrolling).
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" modal={false} {...props} />
 }
 
 function DropdownMenuTrigger({

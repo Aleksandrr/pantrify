@@ -75,7 +75,8 @@ export function togglePage<T>(pageItems: readonly T[], selection: ListSelection<
 }
 
 /** Row checkbox: stops propagation so the row's own click handler (open
- *  detail, quick actions) does not fire when ticking. */
+ *  detail, quick actions) does not fire when ticking. Carries the .tap-zone
+ *  finger plate (44px hit area, globals.css) — the bare box is ~16px. */
 export function RowCheckbox({
   checked,
   onToggle,
@@ -92,7 +93,7 @@ export function RowCheckbox({
       checked={checked}
       onCheckedChange={onToggle}
       aria-label={label}
-      className={cn("pointer-events-auto", className)}
+      className={cn("tap-zone pointer-events-auto", className)}
       onClick={(event) => event.stopPropagation()}
     />
   );

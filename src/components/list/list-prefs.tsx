@@ -200,7 +200,7 @@ export function ListPagination({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8"
+          className="size-11"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
           aria-label={t("pagePrev")}
@@ -214,7 +214,7 @@ export function ListPagination({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8"
+          className="size-11"
           disabled={page >= pageCount}
           onClick={() => onPage(page + 1)}
           aria-label={t("pageNext")}

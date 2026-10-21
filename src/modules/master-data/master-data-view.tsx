@@ -13,10 +13,11 @@ import {
   useProductConversions,
   type SimpleEntityKind,
 } from "./use-master-data";
-import { useDeleteUserentity, useDeleteUserfieldDefinition, useEntityUserfields, useUserentities } from "./use-custom-data";
+import { useDeleteUserfieldDefinition, useEntityUserfields, useUserentities } from "./use-custom-data";
+import { useDeleteSection } from "@/modules/assets/use-lifecycle";
 import { UserentityDialog, UserfieldDialog } from "@/modules/assets/asset-dialogs";
 import { AssetIcon } from "@/modules/assets/asset-icon";
-import { userentityFieldKey, type Userentity, type Userfield } from "@/lib/grocy/schemas/custom";
+import { isJournalEntity, userentityFieldKey, type Userentity, type Userfield } from "@/lib/grocy/schemas/custom";
 import {
   useLocations,
   useProductGroups,
@@ -28,6 +29,7 @@ import {
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatAmount } from "@/lib/format";
 import { EmptyCatalogIllustration } from "@/components/illustrations/illustrations";
+import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,11 @@ interface RowAction {
   label: string;
   onClick: () => void;
 }
+
+/** Master-data tab values, in strip order (the primary strip is the swipe
+ *  target — iteration #20). */
+const MASTER_TABS = ["products", "locations", "stores", "groups", "units", "sections", "fields"] as const;
+type MasterTab = (typeof MASTER_TABS)[number];
 
 function EntityRow({
   title,
@@ -65,7 +72,7 @@ function EntityRow({
             size="icon"
             variant="ghost"
             className={cn(
-              "size-8 rounded-lg",
+              "size-11 rounded-lg",
               label.includes("remove") || label.includes("delete") || label.includes("Удалить")
                 ? "text-muted-foreground hover:text-destructive"
                 : "text-muted-foreground hover:text-foreground",
@@ -124,6 +131,7 @@ function MasterListShell({
 
 export function MasterDataView() {
   const t = useTranslations("masterData");
+  const tAssets = useTranslations("assets");
   const tCommon = useTranslations("common");
   const tNav = useTranslations("nav");
   const tHousehold = useTranslations("household");
@@ -137,6 +145,16 @@ export function MasterDataView() {
   const { data: conversions } = useProductConversions();
 
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<MasterTab>("products");
+  // The primary strip is the swipe target (iteration #20).
+  useSwipeTabs({
+    values: MASTER_TABS,
+    current: tab,
+    step: (delta) => {
+      const next = MASTER_TABS[MASTER_TABS.indexOf(tab) + delta];
+      if (next !== undefined) setTab(next);
+    },
+  });
   const [productDialog, setProductDialog] = useState<Product | null | undefined>(undefined);
   const [simpleDialog, setSimpleDialog] = useState<
     { kind: SimpleEntityKind; entity: Location | Store | ProductGroup | QuantityUnit | null } | null
@@ -152,7 +170,7 @@ export function MasterDataView() {
   const [fieldDialog, setFieldDialog] = useState<{ field: Userfield | null } | null>(null);
   const [deleteEntityTarget, setDeleteEntityTarget] = useState<Userentity | null>(null);
   const [deleteFieldTarget, setDeleteFieldTarget] = useState<Userfield | null>(null);
-  const deleteUserentity = useDeleteUserentity();
+  const deleteUserentity = useDeleteSection();
   const deleteUserfield = useDeleteUserfieldDefinition();
 
   /** Standard entities that can carry userfields, plus custom sections. */
@@ -247,8 +265,13 @@ export function MasterDataView() {
         />
       </div>
 
-      <Tabs defaultValue="products">
-        <TabsList className="max-w-full flex-wrap justify-start">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          if ((MASTER_TABS as readonly string[]).includes(next)) setTab(next as MasterTab);
+        }}
+      >
+        <TabsList>
           <TabsTrigger value="products">
             {t("tabProducts")}
             <TabCount value={filteredProducts.length} />
@@ -436,6 +459,9 @@ export function MasterDataView() {
                     {entity.show_in_sidebar_menu === true && (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{t("sectionShowInSidebarBadge")}</span>
                     )}
+                    {isJournalEntity(entity) && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{tAssets("journalBadge")}</span>
+                    )}
                   </span>
                 }
                 actions={[
@@ -523,10 +549,12 @@ export function MasterDataView() {
       {deleteEntityTarget !== null && (
         <DeleteConfirmDialog
           name={deleteEntityTarget.caption}
+          title={tAssets("deleteEntityTitle", { name: deleteEntityTarget.caption })}
+          hint={tAssets("deleteEntityHintJournal")}
           busy={deleteUserentity.isPending}
           onClose={() => setDeleteEntityTarget(null)}
           onConfirm={() => {
-            deleteUserentity.mutate(deleteEntityTarget.id, { onSettled: () => setDeleteEntityTarget(null) });
+            deleteUserentity.mutate(deleteEntityTarget, { onSettled: () => setDeleteEntityTarget(null) });
           }}
         />
       )}

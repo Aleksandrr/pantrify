@@ -42,6 +42,7 @@ function SelectAllCheckbox<T>({ adapter }: { adapter: SelectionAdapter<T> }) {
       checked={state.indeterminate ? "indeterminate" : state.checked}
       onCheckedChange={() => togglePage(adapter.pageItems, adapter.selection)}
       aria-label={adapter.selectAllLabel}
+      className="tap-zone"
       onClick={(event) => event.stopPropagation()}
     />
   );

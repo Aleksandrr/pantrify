@@ -72,7 +72,7 @@ describe("DashboardView (integration, MSW)", () => {
     // Small widgets render with their numbers.
     expect(await screen.findByText("Стоимость склада")).toBeInTheDocument();
     expect(screen.getByText("Товаров на складе")).toBeInTheDocument();
-    expect(screen.getByText("Позиций в покупках")).toBeInTheDocument();
+    expect(screen.getByText("Позиций к покупке")).toBeInTheDocument();
 
     // Wide widgets render.
     expect(screen.getByText("Списки покупок")).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe("DashboardView (integration, MSW)", () => {
     const onNavigate = vi.fn();
     renderView(onNavigate);
 
-    const widget = await screen.findByRole("button", { name: "Истекает срок" });
+    const widget = await screen.findByRole("button", { name: "Скоро истекает" });
     fireEvent.click(widget);
 
     await waitFor(() =>

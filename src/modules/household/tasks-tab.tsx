@@ -352,7 +352,7 @@ export function TasksTab() {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="size-8 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                            className="size-11 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
                             onClick={() => undo.mutate({ taskId: row.id, taskName: row.name })}
                             disabled={undo.isPending}
                             aria-label={`${t("uncompleteTask")} — ${row.name}`}
@@ -362,7 +362,7 @@ export function TasksTab() {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="size-8 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                            className="size-11 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
                             onClick={() => setDeleteTarget({ id: row.id, name: row.name })}
                             aria-label={`${tCommon("remove")} — ${row.name}`}
                           >
@@ -500,7 +500,7 @@ function taskColumns({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7 rounded-md text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              className="size-11 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
               onClick={() => onEdit(row)}
               aria-label={`${tCommon("edit")} — ${row.name}`}
             >
@@ -511,7 +511,7 @@ function taskColumns({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7 rounded-md text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              className="size-11 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
               onClick={() => onDelete(row)}
               aria-label={`${tCommon("remove")} — ${row.name}`}
             >
@@ -600,7 +600,7 @@ function TaskRowContent({
             variant="ghost"
             className={cn(
               "text-muted-foreground hover:text-foreground",
-              variant === "card" ? "size-8 rounded-lg" : "size-7 rounded-md",
+              "size-11 rounded-lg",
             )}
             onClick={onEdit}
             aria-label={`${tCommon("edit")} — ${row.name}`}
@@ -612,7 +612,7 @@ function TaskRowContent({
             variant="ghost"
             className={cn(
               "text-muted-foreground hover:text-destructive",
-              variant === "card" ? "size-8 rounded-lg" : "size-7 rounded-md",
+              "size-11 rounded-lg",
             )}
             onClick={onDelete}
             aria-label={`${tCommon("remove")} — ${row.name}`}

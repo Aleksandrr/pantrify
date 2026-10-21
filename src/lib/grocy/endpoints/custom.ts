@@ -33,6 +33,9 @@ export interface UserfieldInput {
   config: string;
   showAsColumn: boolean;
   inputRequired: boolean;
+  /** Explicit sort position — sent on CREATE (a new field lands last);
+   *  omitted on update: PUT merges, the stored position is kept (gotcha №28). */
+  sortNumber?: number;
 }
 
 export async function saveUserfieldDefinition(input: UserfieldInput): Promise<void> {
@@ -45,6 +48,7 @@ export async function saveUserfieldDefinition(input: UserfieldInput): Promise<vo
     input_required: input.inputRequired ? 1 : 0,
   };
   if (input.config.trim().length > 0) body.config = input.config;
+  if (input.sortNumber !== undefined) body.sort_number = input.sortNumber;
   if (input.id === null) {
     await createObject("userfields", body);
   } else {
@@ -54,6 +58,18 @@ export async function saveUserfieldDefinition(input: UserfieldInput): Promise<vo
 
 export function deleteUserfieldDefinition(id: number): Promise<undefined> {
   return deleteObject("userfields", id);
+}
+
+/**
+ * Persist a manual field order (the section fields editor): renumbers the
+ * given ids to 1..N. Only `sort_number` is sent per PUT — merge semantics
+ * (gotcha №28) keep every other column intact, so a stale UI snapshot can
+ * never corrupt a concurrent caption/type edit.
+ */
+export async function setUserfieldOrder(orderedIds: readonly number[]): Promise<void> {
+  for (const [index, id] of orderedIds.entries()) {
+    await updateObject("userfields", id, { sort_number: index + 1 });
+  }
 }
 
 /**
@@ -94,7 +110,11 @@ export interface UserentityInput {
   iconCssClass: string | null;
 }
 
-export async function saveUserentity(input: UserentityInput): Promise<void> {
+/**
+ * Create/update a section. Returns the created id (null on update) so the
+ * caller can chain lifecycle setup for new sections.
+ */
+export async function saveUserentity(input: UserentityInput): Promise<number | null> {
   const body: Record<string, unknown> = {
     name: input.name,
     caption: input.caption,
@@ -103,10 +123,11 @@ export async function saveUserentity(input: UserentityInput): Promise<void> {
   };
   if (input.description.trim().length > 0) body.description = input.description;
   if (input.id === null) {
-    await createObject("userentities", body);
-  } else {
-    await updateObject("userentities", input.id, body);
+    const created = await createObject("userentities", body);
+    return created.created_object_id;
   }
+  await updateObject("userentities", input.id, body);
+  return null;
 }
 
 export function deleteUserentity(id: number): Promise<undefined> {

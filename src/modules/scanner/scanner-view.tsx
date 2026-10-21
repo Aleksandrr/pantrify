@@ -9,8 +9,14 @@ import {
   type StockProduct,
   consumeStockByBarcode,
   getStockProductByBarcode,
+  getUserentities,
+  getUserobjects,
   addStockByBarcode,
 } from "@/lib/grocy";
+import { grocyKeys } from "@/lib/grocy/query-keys";
+import { parseAssetQrCode, type AssetQrTarget } from "@/modules/assets/qr-code";
+import { useUserentities, useUserobjects } from "@/modules/master-data/use-custom-data";
+import type { Userentity, Userobject } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { transactionIdOf } from "@/lib/grocy/schemas/stock";
 import { formatAmount } from "@/lib/format";
@@ -37,11 +43,18 @@ interface BarcodeDetectorConstructor {
 
 const SCAN_DEBOUNCE_MS = 2000;
 
-export function ScannerView() {
+export function ScannerView({
+  onOpenAsset,
+}: {
+  /** Deep link into a custom asset record (QR labels, plans/020). */
+  onOpenAsset: (entityName: string, recordId: number) => void;
+}) {
   const t = useTranslations("scanner");
   const tCommon = useTranslations("common");
   const tDialogs = useTranslations("dialogs");
   const queryClient = useQueryClient();
+  const { data: userentities } = useUserentities();
+  const { data: userobjects } = useUserobjects();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -70,12 +83,54 @@ export function ScannerView() {
 
   useEffect(() => stopCamera, [stopCamera]);
 
+  /** QR label target → section + record → deep link (fetchQuery covers the
+   *  first-ever scan racing the still-loading lists). */
+  const resolveAssetQr = useCallback(
+    async (target: AssetQrTarget) => {
+      const entities: Userentity[] =
+        userentities ??
+        (await queryClient.fetchQuery<Userentity[]>({
+          queryKey: grocyKeys.userentities,
+          queryFn: getUserentities,
+          staleTime: 60_000,
+        }));
+      const entity = entities.find((item) => item.name === target.entityName) ?? null;
+      if (entity === null) {
+        toast.error(t("qrSectionNotFound"));
+        return;
+      }
+      const objects: Userobject[] =
+        userobjects ??
+        (await queryClient.fetchQuery<Userobject[]>({ queryKey: grocyKeys.userobjects, queryFn: getUserobjects }));
+      const row = objects.find((item) => item.id === target.recordId && item.userentity_id === entity.id);
+      if (row === undefined) {
+        toast.error(t("qrRecordNotFound"));
+        return;
+      }
+      onOpenAsset(entity.name, row.id);
+    },
+    [userentities, userobjects, queryClient, t, onOpenAsset],
+  );
+
   const handleBarcode = useCallback(
     async (barcode: string) => {
       const now = Date.now();
       const last = lastScanRef.current;
       if (last !== null && last.barcode === barcode && now - last.at < SCAN_DEBOUNCE_MS) return;
       lastScanRef.current = { barcode, at: now };
+      // Our own QR labels (plans/020) are resolved entirely client-side —
+      // they must NEVER reach Grocy's barcode API. Everything else flows on.
+      const qrTarget = parseAssetQrCode(barcode);
+      if (qrTarget !== null) {
+        setBusy(true);
+        setDetected({ barcode, product: null, error: null });
+        try {
+          await resolveAssetQr(qrTarget);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       setBusy(true);
       setDetected({ barcode, product: null, error: null });
       try {
@@ -106,7 +161,7 @@ export function ScannerView() {
         setBusy(false);
       }
     },
-    [mode, queryClient, tDialogs, tCommon],
+    [mode, queryClient, tDialogs, tCommon, resolveAssetQr],
   );
 
   const startCamera = useCallback(async () => {
@@ -130,7 +185,7 @@ export function ScannerView() {
       const detectorCtor = (globalThis as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
       if (detectorCtor !== undefined) {
         const detector = new detectorCtor({
-          formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf"],
+          formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf", "qr_code"],
         });
         const loop = async () => {
           if (streamRef.current === null) return;
@@ -198,6 +253,8 @@ export function ScannerView() {
         {!active && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 text-center">
             <Camera className="size-10 text-muted-foreground" aria-hidden />
+            {/* F3 (plans/016): explain what the dark zone is for before start. */}
+            <p className="max-w-56 text-sm text-muted-foreground">{t("hint")}</p>
             <Button onClick={() => void startCamera()}>{t("start")}</Button>
           </div>
         )}
@@ -281,14 +338,16 @@ function ModeButton({
       disabled={disabled}
       onClick={() => onChange(mode)}
       className={cn(
-        "flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors",
+        // Stacked on phones so mode labels never truncate («Пополнить»);
+        // horizontal chip from sm up.
+        "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-sm font-medium transition-colors sm:flex-row sm:gap-1.5",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         current === mode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
-      <Icon className="size-4" aria-hidden />
-      <span className="truncate">{label}</span>
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="text-center leading-tight">{label}</span>
     </button>
   );
 }

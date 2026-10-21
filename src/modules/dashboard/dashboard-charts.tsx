@@ -17,8 +17,13 @@ export interface BarDatum {
   emphasize?: boolean;
 }
 
-/** Vertical bar chart: one column per datum, value shown on hover. */
+/** Vertical bar chart: one column per datum, value shown on hover.
+ *  The column under a bar is bar + 4px gap + 10px axis label, so the bars
+ *  scale against `height - 14` — the tallest column fills the box exactly
+ *  instead of poking above it into the explanation row (iteration #19,
+ *  confirmed by live box measurement: 69px columns in a 56px box). */
 export function BarChart({ data, ariaLabel, height = 56 }: { data: BarDatum[]; ariaLabel: string; height?: number }) {
+  const plotHeight = Math.max(24, height - 14);
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <div
@@ -34,9 +39,9 @@ export function BarChart({ data, ariaLabel, height = 56 }: { data: BarDatum[]; a
               "w-full min-w-1 rounded-t-sm transition-colors",
               datum.value === 0 ? "bg-muted" : datum.emphasize ? "bg-warning" : "bg-primary/75 hover:bg-primary",
             )}
-            style={{ height: `${Math.max(datum.value === 0 ? 2 : 6, Math.round((datum.value / max) * height))}px` }}
+            style={{ height: `${Math.max(datum.value === 0 ? 2 : 6, Math.round((datum.value / max) * plotHeight))}px` }}
           />
-          <span className="w-full truncate text-center text-[9px] leading-none text-muted-foreground">{datum.label}</span>
+          <span className="w-full truncate text-center text-[10px] leading-none text-muted-foreground">{datum.label}</span>
         </div>
       ))}
     </div>
