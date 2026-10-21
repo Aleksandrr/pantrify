@@ -1,7 +1,7 @@
 "use client";
 
 import type { Key, ReactNode } from "react";
-import { FileSpreadsheet, X } from "lucide-react";
+import { FileSpreadsheet, FileText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -101,17 +101,20 @@ export function RowCheckbox({
 
 /** The bulk-action bar shown while rows are selected: «Выбрано: N» + actions.
  *  onExport (iteration #23) adds the «XLSX» button — the caller receives the
- *  selected rows and builds the sheet with downloadXlsx. */
+ *  selected rows and builds the sheet with downloadXlsx. onExportCsv
+ *  (iteration #25) adds a plain-text «CSV» button (lib/csv.ts). */
 export function BulkActionBar({
   count,
   onClear,
   onExport,
+  onExportCsv,
   children,
 }: {
   count: number;
   onClear: () => void;
   onExport?: () => void;
-  children: ReactNode;
+  onExportCsv?: () => void;
+  children?: ReactNode;
 }) {
   const t = useTranslations("list");
   if (count === 0) return null;
@@ -128,6 +131,12 @@ export function BulkActionBar({
         <Button type="button" variant="outline" size="sm" onClick={onExport}>
           <FileSpreadsheet className="size-4" aria-hidden />
           {t("bulkExportXlsx")}
+        </Button>
+      )}
+      {onExportCsv !== undefined && (
+        <Button type="button" variant="outline" size="sm" onClick={onExportCsv}>
+          <FileText className="size-4" aria-hidden />
+          {t("bulkExportCsv")}
         </Button>
       )}
       {children}

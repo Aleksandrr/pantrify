@@ -154,9 +154,10 @@ export function mergeProducts(productIdToKeep: number, productIdToRemove: number
   });
 }
 
-/** POST /stock/products/{productId}/copy. */
+/** POST /stock/products/{productId}/copy. The live API returns the created id
+ *  as a STRING (PHP loose typing — gotchas №40), so coerce, don't assume. */
 export function copyProduct(productId: number): Promise<{ created_object_id: number }> {
-  return grocyRequest(["stock", "products", productId, "copy"], z.object({ created_object_id: z.number() }), {
+  return grocyRequest(["stock", "products", productId, "copy"], z.object({ created_object_id: z.coerce.number() }), {
     method: "POST",
   });
 }

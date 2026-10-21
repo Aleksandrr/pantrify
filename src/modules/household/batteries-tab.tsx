@@ -52,7 +52,6 @@ export function BatteriesTab({
   const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("batteries");
-  const selection = useListSelection<BatteryCurrent>((row) => row.battery_id, `${search}|${statusFilter}`);
   const canCharge = can("BATTERIES_TRACK_CHARGE_CYCLE");
   const canEdit = can("MASTER_DATA_EDIT");
 
@@ -142,6 +141,13 @@ export function BatteriesTab({
   const paged = usePagedItems(
     filtered,
     prefs.pageSize,
+    `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}`,
+  );
+
+  // Selection lives AFTER the column filters so its resetKey covers them
+  // (iteration #25) — same behavior as the stock table.
+  const selection = useListSelection<BatteryCurrent>(
+    (row) => row.battery_id,
     `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}`,
   );
 

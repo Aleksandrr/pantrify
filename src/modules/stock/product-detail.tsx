@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries } from "./use-stock";
+import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries, usePriceHistory } from "./use-stock";
 import { useAddShoppingItem } from "@/modules/shopping/use-shopping";
 import { AddToListDialog } from "@/modules/shopping/add-to-list-dialog";
 import { useProductObject } from "@/modules/master-data/use-master-data";
@@ -36,6 +36,9 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const currency = useCurrency();
   const { data: product, isLoading, isError, error, refetch } = useStockProduct(productId);
   const { data: entries } = useStockProductEntries(productId);
+  // Price history (iteration #25): purchases over time — the section stays
+  // hidden until the first priced purchase exists (no empty essays).
+  const { data: priceHistory } = usePriceHistory(productId);
   const { data: locations } = useLocations();
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
@@ -257,6 +260,40 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
           </div>
         )}
       </section>
+
+      {priceHistory !== undefined && priceHistory.length > 0 && (
+        <section aria-label={t("priceHistory")}>
+          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("priceHistory")}
+          </h3>
+          <div className="overflow-hidden rounded-xl border">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/50 hover:bg-muted/50">
+                  <TableHead className="pl-4">{t("phDate")}</TableHead>
+                  <TableHead className="text-right">{t("phPrice")}</TableHead>
+                  <TableHead className="pr-4">{t("phStore")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...priceHistory]
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .map((entry) => (
+                    <TableRow key={`${entry.date}-${entry.price ?? ""}`}>
+                      <TableCell className="pl-4 tabular-nums text-muted-foreground">
+                        {formatShortDate(entry.date)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <ValueText value={entry.price} currency={currency} />
+                      </TableCell>
+                      <TableCell className="pr-4">{entry.shopping_location?.name ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
 
       {action === "purchase" && <PurchaseDialog product={product} onClose={() => setAction(null)} />}
       {action === "consume" && <ConsumeDialog product={product} onClose={() => setAction(null)} />}

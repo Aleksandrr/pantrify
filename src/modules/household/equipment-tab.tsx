@@ -91,7 +91,6 @@ export function EquipmentTab() {
   const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("equipment");
-  const selection = useListSelection<Equipment>((row) => row.id, search);
   const canEdit = can("EQUIPMENT");
 
   const needle = search.trim().toLowerCase();
@@ -104,7 +103,6 @@ export function EquipmentTab() {
     });
   }, [equipment, needle]);
 
-  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
   const columns: ListColumn<Equipment>[] = [
     {
       header: t("colName"),
@@ -155,6 +153,14 @@ export function EquipmentTab() {
   // Column filters (iteration #23) — the equipment table gains name/description inputs.
   const { filtered, filters } = useColumnFilters(visible, columns);
   const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${JSON.stringify(filters.values)}`);
+
+  // Selection lives AFTER the column filters so its resetKey covers them
+  // (iteration #25) — same behavior as the stock table.
+  const selection = useListSelection<Equipment>(
+    (row) => row.id,
+    `${search}|${JSON.stringify(filters.values)}`,
+  );
+  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
 
   if (isError) {
     return (

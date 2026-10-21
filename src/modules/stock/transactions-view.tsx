@@ -6,12 +6,15 @@ import { useMemo, useState } from "react";
 import { useProducts, useStockLog, useUndoTransaction } from "./use-stock";
 import { TransactionTypeBadge, transactionTypeLabelKey } from "./stock-ui";
 import { formatDateTime, formatSignedAmount } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx, type XlsxSheet } from "@/lib/xlsx";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,6 +50,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   const [type, setType] = useState<string>("all");
 
   const prefs = useListPrefs("journal");
+  const tList = useTranslations("list");
 
   const productName = useMemo(() => {
     const map = new Map<number, string>();
@@ -129,7 +133,30 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   ];
 
   const { filtered, filters } = useColumnFilters(entries, columns);
+  // Selection (iteration #25): export the checked rows as XLSX/CSV. The
+  // resetKey covers every filter — hiding rows drops the selection instead
+  // of keeping it invisibly (the stock pattern).
+  const selection = useListSelection<(typeof entries)[number]>(
+    (entry) => entry.id,
+    `${search}|${type}|${JSON.stringify(filters.values)}`,
+  );
   const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${type}|${JSON.stringify(filters.values)}`);
+
+  // Export the selected journal rows: the same four columns as the reports
+  // dialog, so the two exports stay interchangeable.
+  const selectedRows = (): (typeof entries)[number][] =>
+    filtered.filter((entry) => selection.isSelected(entry));
+  const exportSheets = (): XlsxSheet[] => {
+    const headers = [t("colProduct"), t("colAmount"), t("colType"), t("colTime")];
+    const rows = selectedRows().map((entry) => [
+      productName(entry.product_id),
+      entry.transaction_type === "consume" ? -entry.amount : entry.amount,
+      t(transactionTypeLabelKey(entry.transaction_type)),
+      entry.row_created_timestamp,
+    ]);
+    return [{ name: t("title").slice(0, 31), rows: [headers, ...rows] }];
+  };
+  const exportFileName = (): string => `${t("title")} ${new Date().toISOString().slice(0, 10)}`;
 
   if (isError) {
     return (
@@ -189,11 +216,30 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
         </div>
       ) : (
         <div className="space-y-3">
+          <BulkActionBar
+            count={selection.count}
+            onClear={selection.clear}
+            onExport={() => {
+              void downloadXlsx(exportSheets(), exportFileName());
+              selection.clear();
+            }}
+            onExportCsv={() => {
+              const sheet = exportSheets()[0];
+              if (sheet !== undefined) downloadCsv(sheet.rows, exportFileName());
+              selection.clear();
+            }}
+          />
           <ListView
             mode={prefs.mode === "cards" ? "cards" : prefs.mode}
             items={paged.pageItems}
             columns={columns}
             columnFilters={filters}
+            selectionAdapter={{
+              selection,
+              pageItems: paged.pageItems,
+              rowLabel: (entry) => productName(entry.product_id),
+              selectAllLabel: tList("selectAll"),
+            }}
             keyOf={(entry) => entry.id}
             ariaLabel={t("title")}
             renderCard={(entry) => (

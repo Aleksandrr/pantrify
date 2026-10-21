@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { productSchema } from "./product";
+import { productSchema, storeSchema } from "./product";
 import {
   boolIntSchema,
   dateTimeSchema,
@@ -130,7 +130,9 @@ export type StockProductLocation = z.infer<typeof stockProductLocationSchema>;
 export const priceHistoryEntrySchema = z.object({
   date: z.string(),
   price: nullableNumber,
-  store_id: nullableNumber,
+  /** Live shape (demo 4.7.1): the FULL store object, not an id — the spec's
+   *  store_id claim is wrong (gotchas №39). Null when no store was set. */
+  shopping_location: z.union([storeSchema, z.null()]),
 });
 
 export type PriceHistoryEntry = z.infer<typeof priceHistoryEntrySchema>;

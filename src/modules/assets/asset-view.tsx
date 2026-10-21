@@ -98,7 +98,6 @@ export function AssetView({
 
   const prefs = useListPrefs("assets");
   const tList = useTranslations("list");
-  const selection = useListSelection<UserobjectRow>((row) => row.id, search);
 
   // Searched rows first, then the status chip filter on top of them.
   // The filter is stored per entity — switching sections reads its own value
@@ -131,7 +130,6 @@ export function AssetView({
     () => applyStatusFilter(searchedRows, statusField, statusFilter),
     [searchedRows, statusField, statusFilter],
   );
-  const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
 
   const statusChips = useMemo<FilterChip[]>(() => {
     if (statusField === null) return [];
@@ -179,6 +177,15 @@ export function AssetView({
   );
   const { filtered: filteredRows, filters: recordFilters } = useColumnFilters(visibleRows, tableColumns);
   const filteredPaged = usePagedItems(filteredRows, prefs.pageSize, `${search}|${JSON.stringify(recordFilters.values)}`);
+
+  // Selection lives AFTER the column filters so its resetKey covers them,
+  // the status chips AND the current section (iteration #25): row ids are
+  // per-entity, a stale selection must never leak into another section.
+  const selection = useListSelection<UserobjectRow>(
+    (row) => row.id,
+    `${entityId}|${statusFilter}|${search}|${JSON.stringify(recordFilters.values)}`,
+  );
+  const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
 
   if (isError) {
     return (

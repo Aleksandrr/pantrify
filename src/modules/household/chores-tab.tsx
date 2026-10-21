@@ -64,7 +64,6 @@ export function ChoresTab({
   const [bulkDelete, setBulkDelete] = useState(false);
 
   const prefs = useListPrefs("chores");
-  const selection = useListSelection<ChoreCurrent>((row) => row.chore_id, `${search}|${filter}|${sort}`);
 
   // Calendar deep link: the focused chore's dialog is DERIVED from the row
   // list (no effect state) — it appears once data arrives and is dismissed
@@ -103,17 +102,6 @@ export function ChoresTab({
 
   const canTrack = can("CHORE_TRACK_EXECUTION");
   const canEdit = can("MASTER_DATA_EDIT");
-
-  // Bulk actions over the checked rows (iteration #12).
-  const bulkTrack = (): void => {
-    for (const row of visible) {
-      if (selection.isSelected(row)) {
-        void execute.mutateAsync({ choreId: row.chore_id, choreName: row.chore_name });
-      }
-    }
-    selection.clear();
-  };
-  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.chore_id, name: row.chore_name }));
 
   const columns: ListColumn<ChoreCurrent>[] = [
     {
@@ -182,6 +170,25 @@ export function ChoresTab({
   // (Before the early isError return: hooks must run on every render.)
   const { filtered, filters } = useColumnFilters(visible, columns);
   const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${filter}|${sort}|${JSON.stringify(filters.values)}`);
+
+  // Selection lives AFTER the column filters so its resetKey covers them
+  // (iteration #25): hiding rows via a filter drops the selection instead of
+  // keeping it invisibly — same behavior as the stock table.
+  const selection = useListSelection<ChoreCurrent>(
+    (row) => row.chore_id,
+    `${search}|${filter}|${sort}|${JSON.stringify(filters.values)}`,
+  );
+
+  // Bulk actions over the checked rows (iteration #12).
+  const bulkTrack = (): void => {
+    for (const row of visible) {
+      if (selection.isSelected(row)) {
+        void execute.mutateAsync({ choreId: row.chore_id, choreName: row.chore_name });
+      }
+    }
+    selection.clear();
+  };
+  const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.chore_id, name: row.chore_name }));
 
   if (isError) {
     return (

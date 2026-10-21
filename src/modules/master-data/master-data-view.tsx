@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Copy, GitMerge, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -8,6 +8,7 @@ import {
   ProductFormDialog,
   SimpleEntityDialog,
 } from "./master-data-dialogs";
+import { ProductMergeDialog, useCopyProduct } from "./product-actions";
 import {
   useDeleteEntity,
   useProductConversions,
@@ -15,6 +16,7 @@ import {
 } from "./use-master-data";
 import { useDeleteUserfieldDefinition, useEntityUserfields, useUserentities } from "./use-custom-data";
 import { useDeleteSection } from "@/modules/assets/use-lifecycle";
+import { usePermissions } from "@/modules/user/use-permissions";
 import { UserentityDialog, UserfieldDialog } from "@/modules/assets/asset-dialogs";
 import { ImportProductsDialog } from "./import-products-dialog";
 import { AssetIcon } from "@/modules/assets/asset-icon";
@@ -175,6 +177,12 @@ export function MasterDataView() {
   const deleteUserentity = useDeleteSection();
   const deleteUserfield = useDeleteUserfieldDefinition();
 
+  // Merge & copy (iteration #25): both require STOCK_EDIT (gotchas №36).
+  const { can } = usePermissions();
+  const canStockEdit = can("STOCK_EDIT");
+  const copyProductMutation = useCopyProduct();
+  const [mergeTarget, setMergeTarget] = useState<Product | null>(null);
+
   /** Standard entities that can carry userfields, plus custom sections. */
   const fieldEntities: { key: string; label: string }[] = [
     { key: "products", label: t("tabProducts") },
@@ -333,6 +341,25 @@ export function MasterDataView() {
                   meta={meta.join(" · ")}
                   actions={[
                     { icon: Pencil, label: `${tCommon("edit")} — ${product.name}`, onClick: () => setProductDialog(product) },
+                    ...(canStockEdit
+                      ? [
+                          {
+                            icon: Copy,
+                            label: `${t("copyAction")} — ${product.name}`,
+                            onClick: () =>
+                              copyProductMutation.mutate(product.id, {
+                                // The copy keeps the original name — open the
+                                // form so it gets renamed right away.
+                                onSuccess: (created) => setProductDialog(created),
+                              }),
+                          },
+                          {
+                            icon: GitMerge,
+                            label: `${t("mergeAction")} — ${product.name}`,
+                            onClick: () => setMergeTarget(product),
+                          },
+                        ]
+                      : []),
                     {
                       icon: Trash2,
                       label: `${tCommon("remove")} — ${product.name}`,
@@ -537,6 +564,15 @@ export function MasterDataView() {
           units={units ?? []}
           conversions={conversions ?? []}
           onClose={() => setProductDialog(undefined)}
+        />
+      )}
+
+      {mergeTarget !== null && (
+        <ProductMergeDialog
+          product={mergeTarget}
+          products={products ?? []}
+          onClose={() => setMergeTarget(null)}
+          onMerged={() => setMergeTarget(null)}
         />
       )}
 

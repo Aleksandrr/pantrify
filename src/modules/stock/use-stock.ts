@@ -13,6 +13,7 @@ import {
   addStock,
   consumeStock,
   getLocations,
+  getPriceHistory,
   getProductGroups,
   getProducts,
   getQuantityUnits,
@@ -84,6 +85,14 @@ export function useStockProductEntries(productId: number) {
   return useQuery({
     queryKey: grocyKeys.stockProductEntries(productId),
     queryFn: () => getStockProductEntries(productId),
+    enabled: productId > 0,
+  });
+}
+
+export function usePriceHistory(productId: number) {
+  return useQuery({
+    queryKey: grocyKeys.priceHistory(productId),
+    queryFn: () => getPriceHistory(productId),
     enabled: productId > 0,
   });
 }
