@@ -99,6 +99,27 @@ describe("SettingsView thematic tabs (iteration #11, MSW)", () => {
     }
   });
 
+  it("renders every accent swatch with its OWN color tag (not var(--primary))", async () => {
+    registerDefaultHandlers();
+    registerSettingsHandlers();
+    renderSettings();
+
+    // Seven swatches, each tagged with its own accent — the leaked-color bug
+    // painted them all with the document's current --primary.
+    await screen.findByRole("radio", { name: "Терракота" });
+    const swatches = Array.from(document.querySelectorAll(".accent-swatch"));
+    expect(swatches).toHaveLength(7);
+    const tags = swatches.map((node) => node.getAttribute("data-accent-swatch"));
+    expect(new Set(tags).size).toBe(7);
+    expect(tags).toEqual(
+      expect.arrayContaining(["terracotta", "emerald", "lagoon", "indigo", "plum", "raspberry", "graphite"]),
+    );
+    // No inline background left — the color comes from the CSS class alone.
+    for (const node of swatches) {
+      expect(node.getAttribute("style")).toBeNull();
+    }
+  });
+
   it("shows Grocy-backed stock settings from GET /user/settings", async () => {
     registerDefaultHandlers();
     registerSettingsHandlers({ stock_due_soon_days: 7, stock_decimal_places_amounts: 2 });
@@ -155,9 +176,9 @@ describe("SettingsView thematic tabs (iteration #11, MSW)", () => {
     renderSettings();
 
     await userEvent.click(await screen.findByRole("tab", { name: "Навигация" }));
-    // Four slot selects render with the default bar (Склад/Покупки/Рецепты/Дела).
+    // Four slot selects render with the default bar (Склад/Покупки/Рецепты/Хозяйство).
     expect(await screen.findByRole("combobox", { name: "Пункт 1" })).toHaveTextContent("Склад");
-    expect(screen.getByRole("combobox", { name: "Пункт 4" })).toHaveTextContent("Дела");
+    expect(screen.getByRole("combobox", { name: "Пункт 4" })).toHaveTextContent("Хозяйство");
 
     // Assign «Календарь» to slot 1 — the stored bar replaces «Склад» with it.
     await userEvent.click(screen.getByRole("combobox", { name: "Пункт 1" }));

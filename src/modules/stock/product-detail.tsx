@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus, Sho
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries } from "./use-stock";
-import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
+import { useAddShoppingItem } from "@/modules/shopping/use-shopping";
+import { AddToListDialog } from "@/modules/shopping/add-to-list-dialog";
 import { useProductObject } from "@/modules/master-data/use-master-data";
 import { useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import { ConsumeDialog, InventoryDialog, OpenDialog, PurchaseDialog, TransferDialog } from "./stock-dialogs";
@@ -38,11 +39,13 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const { data: locations } = useLocations();
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
-  const { data: shoppingLists } = useShoppingLists();
   const { data: productObject } = useProductObject(productId);
   const { data: productUserfields } = useEntityUserfields("products");
   const addToShoppingList = useAddShoppingItem();
   const [action, setAction] = useState<ActionKind | null>(null);
+  // «В список покупок…» (итерация #23): не первый попавшийся список, а
+  // выбор в модалке — существующий или новый (инлайн, без переходов).
+  const [pickListOpen, setPickListOpen] = useState(false);
 
   const quName = (id: number | null): string => {
     if (id === null) return "";
@@ -93,9 +96,7 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const p = product.product;
   const canOpen = !p.disable_open && product.stock_amount > product.stock_amount_opened;
 
-  const addToList = (): void => {
-    const listId = shoppingLists?.[0]?.id;
-    if (listId === undefined) return;
+  const addToList = (listId: number): void => {
     addToShoppingList.mutate({
       listId,
       productId: p.id,
@@ -157,16 +158,23 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
           </Button>
         )}
         {can("SHOPPINGLIST_ITEMS_ADD") && (
-          <Button
-            variant="outline"
-            onClick={addToList}
-            disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0}
-          >
+          <Button variant="outline" onClick={() => setPickListOpen(true)} disabled={addToShoppingList.isPending}>
             <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
             {t("addToList")}
           </Button>
         )}
       </div>
+
+      {pickListOpen && (
+        <AddToListDialog
+          productName={p.name}
+          onClose={() => setPickListOpen(false)}
+          onPick={(listId) => {
+            setPickListOpen(false);
+            addToList(listId);
+          }}
+        />
+      )}
 
       <div className="flex items-start gap-4">
         {p.picture_file_name !== null && p.picture_file_name.length > 0 && (

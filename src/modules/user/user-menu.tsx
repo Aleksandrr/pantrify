@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Monitor, MoonStar, Settings2, Sun } from "lucide-react";
+import { FileSpreadsheet, History, Monitor, MoonStar, Settings2, Sun } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
@@ -29,10 +29,12 @@ export function UserMenuButton({
   compact = false,
   onNavigateSettings,
   onNavigateJournal,
+  onOpenReports,
 }: {
   compact?: boolean;
   onNavigateSettings: () => void;
   onNavigateJournal: () => void;
+  onOpenReports?: () => void;
 }) {
   const tNav = useTranslations("nav");
   const tSettings = useTranslations("settings");
@@ -106,6 +108,12 @@ export function UserMenuButton({
           <History className="size-4" aria-hidden />
           {tNav("transactions")}
         </DropdownMenuItem>
+        {onOpenReports !== undefined && (
+          <DropdownMenuItem onSelect={onOpenReports}>
+            <FileSpreadsheet className="size-4" aria-hidden />
+            {tSettings("reportsTitle")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onNavigateSettings}>
           <Settings2 className="size-4" aria-hidden />
           {tNav("settings")}

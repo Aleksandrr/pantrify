@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
@@ -16,6 +16,7 @@ import {
 import { useDeleteUserfieldDefinition, useEntityUserfields, useUserentities } from "./use-custom-data";
 import { useDeleteSection } from "@/modules/assets/use-lifecycle";
 import { UserentityDialog, UserfieldDialog } from "@/modules/assets/asset-dialogs";
+import { ImportProductsDialog } from "./import-products-dialog";
 import { AssetIcon } from "@/modules/assets/asset-icon";
 import { isJournalEntity, userentityFieldKey, type Userentity, type Userfield } from "@/lib/grocy/schemas/custom";
 import {
@@ -170,6 +171,7 @@ export function MasterDataView() {
   const [fieldDialog, setFieldDialog] = useState<{ field: Userfield | null } | null>(null);
   const [deleteEntityTarget, setDeleteEntityTarget] = useState<Userentity | null>(null);
   const [deleteFieldTarget, setDeleteFieldTarget] = useState<Userfield | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const deleteUserentity = useDeleteSection();
   const deleteUserfield = useDeleteUserfieldDefinition();
 
@@ -304,10 +306,16 @@ export function MasterDataView() {
             <p className="text-xs text-muted-foreground" role="status">
               {t("productCount", { count: filteredProducts.length })}
             </p>
-            <Button size="sm" onClick={() => setProductDialog(null)}>
-              <Plus className="size-4" aria-hidden />
-              {t("create")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="size-4" aria-hidden />
+                {t("importButton")}
+              </Button>
+              <Button size="sm" onClick={() => setProductDialog(null)}>
+                <Plus className="size-4" aria-hidden />
+                {t("create")}
+              </Button>
+            </div>
           </div>
           <MasterListShell busy={productsLoading} count={filteredProducts.length} emptyLabel={t("productsEmpty")}>
             {filteredProducts.map((product) => {
@@ -544,6 +552,16 @@ export function MasterDataView() {
 
       {fieldDialog !== null && (
         <UserfieldDialog entityKey={fieldsEntityKey} field={fieldDialog.field} onClose={() => setFieldDialog(null)} />
+      )}
+
+      {importOpen && (
+        <ImportProductsDialog
+          products={products ?? []}
+          units={units ?? []}
+          locations={locations ?? []}
+          groups={groups ?? []}
+          onClose={() => setImportOpen(false)}
+        />
       )}
 
       {deleteEntityTarget !== null && (

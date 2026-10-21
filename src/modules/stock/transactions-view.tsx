@@ -4,14 +4,14 @@ import { AlertTriangle, Search, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useProducts, useStockLog, useUndoTransaction } from "./use-stock";
-import { TransactionTypeBadge } from "./stock-ui";
+import { TransactionTypeBadge, transactionTypeLabelKey } from "./stock-ui";
 import { formatDateTime, formatSignedAmount } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { LabeledSelect } from "@/components/list/list-filters";
-import { ListView, type ListColumn } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,11 +65,13 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
       });
   }, [log, type, search, productName]);
 
-  const paged = usePagedItems(entries, prefs.pageSize, `${search}|${type}`);
-
+  // Column filters (iteration #23): «Товар» and «Тип» inputs under the table
+  // headers — the reader scans for a name or a transaction kind without
+  // knowing the select vocabulary. Card/compact modes keep the search box.
   const columns: ListColumn<(typeof entries)[number]>[] = [
     {
       header: t("colProduct"),
+      filterText: (entry) => productName(entry.product_id),
       cell: (entry) => (
         <button
           type="button"
@@ -95,6 +97,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
     },
     {
       header: t("colType"),
+      filterText: (entry) => t(transactionTypeLabelKey(entry.transaction_type)),
       cell: (entry) => <TransactionTypeBadge type={entry.transaction_type} />,
     },
     {
@@ -124,6 +127,9 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
         ) : null,
     },
   ];
+
+  const { filtered, filters } = useColumnFilters(entries, columns);
+  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${type}|${JSON.stringify(filters.values)}`);
 
   if (isError) {
     return (
@@ -187,6 +193,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
             mode={prefs.mode === "cards" ? "cards" : prefs.mode}
             items={paged.pageItems}
             columns={columns}
+            columnFilters={filters}
             keyOf={(entry) => entry.id}
             ariaLabel={t("title")}
             renderCard={(entry) => (

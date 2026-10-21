@@ -23,6 +23,7 @@ import {
   type UserfieldType,
   type UserobjectRow,
 } from "@/lib/grocy/schemas/custom";
+import { FieldOptionsEditor, splitOptions } from "./options-editor";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 
 /**
  * Asset dialogs (moved from master data, iteration #10; iteration #11 — no
@@ -65,7 +65,9 @@ export function UserfieldDialog({
   const save = useSaveUserfieldDefinition();
   const [caption, setCaption] = useState(field?.caption ?? "");
   const [type, setType] = useState<string>(field?.type ?? "text-single-line");
-  const [config, setConfig] = useState(field?.config ?? "");
+  // List options live as real items (iteration #23): the dialog edits an
+  // array; the config string is joined only on save (grocy: one per line).
+  const [options, setOptions] = useState<string[]>(() => splitOptions(field?.config));
   const [showAsColumn, setShowAsColumn] = useState(field?.show_as_column_in_tables === true);
   const [inputRequired, setInputRequired] = useState(field?.input_required === true);
   const [touched, setTouched] = useState(false);
@@ -88,7 +90,7 @@ export function UserfieldDialog({
         name: field?.name ?? autoSlug(trimmed, "pole"),
         caption: trimmed,
         type,
-        config: needsOptions ? config : "",
+        config: needsOptions ? options.join("\n") : "",
         showAsColumn,
         inputRequired,
         ...(field === null && createSortNumber !== undefined ? { sortNumber: createSortNumber } : {}),
@@ -151,15 +153,7 @@ export function UserfieldDialog({
             </div>
           </div>
           {needsOptions && (
-            <div className="space-y-2">
-              <Label htmlFor="userfield-config">{t("fieldConfig")}</Label>
-              <Textarea
-                id="userfield-config"
-                value={config}
-                onChange={(event) => setConfig(event.target.value)}
-                className="min-h-20"
-              />
-            </div>
+            <FieldOptionsEditor options={options} onChange={setOptions} disabled={save.isPending} />
           )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={showAsColumn} onCheckedChange={(checked) => setShowAsColumn(checked === true)} />

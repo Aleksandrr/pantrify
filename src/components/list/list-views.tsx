@@ -1,10 +1,13 @@
 "use client";
 
 import type { Key, ReactNode } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { ListMode } from "./list-prefs";
 import { pageSelectState, RowCheckbox, togglePage, type ListSelection } from "./list-selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,6 +25,49 @@ export interface ListColumn<T> {
   className?: string;
   /** Hide on screens below md (keeps the table usable on phones). */
   hiddenOnMobile?: boolean;
+  /** Text representation for the per-column filter (iteration #23). A
+   *  column WITH filterText renders a filter input under its header in the
+   *  table mode; card/compact modes keep their own search affordances. */
+  filterText?: (item: T) => string;
+}
+
+/** Per-column filter state wired into ListView's table header. */
+export interface ColumnFiltersState {
+  values: Record<string, string>;
+  onChange: (header: string, next: string) => void;
+}
+
+/**
+ * Column filtering hook (iteration #23): the caller describes each column's
+ * plain-text projection (filterText); the hook keeps the per-column inputs'
+ * state and filters the rows by case-insensitive substring matches. All
+ * active filters AND together. Keyed by header — headers are unique per list.
+ */
+export function useColumnFilters<T>(
+  items: readonly T[],
+  columns: readonly { header: string; filterText?: (item: T) => string }[],
+): { filtered: readonly T[]; filters: ColumnFiltersState; activeCount: number } {
+  const [values, setValues] = useState<Record<string, string>>({});
+
+  const filtered = useMemo(() => {
+    const needles: { needle: string; textOf: (item: T) => string }[] = [];
+    for (const column of columns) {
+      if (column.filterText === undefined) continue;
+      const raw = values[column.header];
+      const needle = raw?.trim().toLowerCase() ?? "";
+      if (needle.length > 0) needles.push({ needle, textOf: column.filterText });
+    }
+    if (needles.length === 0) return items;
+    return items.filter((item) => needles.every(({ needle, textOf }) => textOf(item).toLowerCase().includes(needle)));
+  }, [items, columns, values]);
+
+  const onChange = useCallback((header: string, next: string) => {
+    setValues((prev) => ({ ...prev, [header]: next }));
+  }, []);
+
+  const activeCount = Object.values(values).filter((value) => value.trim().length > 0).length;
+
+  return { filtered, filters: { values, onChange }, activeCount };
 }
 
 /** Selection wiring rendered identically in every layout. */
@@ -57,6 +103,7 @@ export function ListView<T>({
   keyOf,
   ariaLabel,
   selectionAdapter,
+  columnFilters,
 }: {
   mode: ListMode;
   items: readonly T[];
@@ -68,8 +115,14 @@ export function ListView<T>({
   keyOf: (item: T) => Key;
   ariaLabel: string;
   selectionAdapter?: SelectionAdapter<T>;
+  /** Per-column filter inputs (table mode only). Filter the rows on the
+   *  caller side with useColumnFilters and pass the state through. */
+  columnFilters?: ColumnFiltersState;
 }) {
+  const tList = useTranslations("list");
+  const filterAriaLabel = tList("filterColumn");
   if (mode === "table") {
+    const filterable = columnFilters !== undefined && columns.some((column) => column.filterText !== undefined);
     return (
       <div className="overflow-x-auto rounded-xl border">
         <Table>
@@ -93,6 +146,32 @@ export function ListView<T>({
                 </TableHead>
               ))}
             </TableRow>
+            {filterable && (
+              <TableRow className="bg-muted/25 hover:bg-muted/25">
+                {selectionAdapter !== undefined && <TableHead className="w-10" />}
+                {columns.map((column, index) => (
+                  <TableHead
+                    key={column.header}
+                    className={cn(
+                      "py-1.5",
+                      index === 0 && selectionAdapter === undefined && "pl-4",
+                      column.hiddenOnMobile && "hidden md:table-cell",
+                    )}
+                  >
+                    {column.filterText !== undefined ? (
+                      <Input
+                        value={columnFilters.values[column.header] ?? ""}
+                        onChange={(event) => columnFilters.onChange(column.header, event.target.value)}
+                        placeholder={column.header}
+                        aria-label={`${column.header} — ${filterAriaLabel}`}
+                        type="search"
+                        className="h-8 border-input bg-background"
+                      />
+                    ) : null}
+                  </TableHead>
+                ))}
+              </TableRow>
+            )}
           </TableHeader>
           <TableBody>
             {items.map((item) => (

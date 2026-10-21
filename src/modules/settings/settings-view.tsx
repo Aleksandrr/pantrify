@@ -100,14 +100,14 @@ function AccentPicker() {
           >
             <span
               className={cn(
-                "size-7 rounded-full transition-shadow",
+                "accent-swatch size-7 rounded-full transition-shadow",
                 selected && "ring-2 ring-ring ring-offset-2 ring-offset-card",
               )}
-              // A CSS variable (not a computed color) keeps the swatch
-              // hydration-safe: server and client render the same string,
-              // and the value follows [data-accent] + .dark automatically —
-              // the JS mirror drifted from SSR and reddened Turbopack's badge.
-              style={{ backgroundColor: "var(--primary)" }}
+              // Свой цвет для КАЖДОГО свотча (класс .accent-swatch +
+              // data-accent-swatch в globals.css): var(--primary) текла —
+              // все варианты показывали один цвет активного акцента.
+              // CSS-классы детерминированы на SSR и следуют теме сами.
+              data-accent-swatch={accent}
               aria-hidden
             />
             <span className={cn("truncate text-[11px] leading-tight", selected ? "font-medium" : "text-muted-foreground")}>
@@ -536,7 +536,11 @@ export function SettingsView() {
       >
         <TabsList>
           <TabsTrigger value="general">{t("tabGeneral")}</TabsTrigger>
-          <TabsTrigger value="navigation">{t("tabNavigation")}</TabsTrigger>
+          {/* Нижняя панель существует только на мобилках — настройка не
+              имеет смысла на десктопе, триггер скрыт от lg и выше. */}
+          <TabsTrigger value="navigation" className="lg:hidden">
+            {t("tabNavigation")}
+          </TabsTrigger>
           <TabsTrigger value="stock">{t("tabStock")}</TabsTrigger>
           <TabsTrigger value="household">{t("tabHousehold")}</TabsTrigger>
           <TabsTrigger value="recipes">{t("tabRecipes")}</TabsTrigger>

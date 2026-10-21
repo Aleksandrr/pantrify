@@ -22,6 +22,7 @@ import {
 } from "@/lib/stock-logic";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
+import { downloadXlsx } from "@/lib/xlsx";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
@@ -276,7 +277,25 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         ]}
       />
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          const rows = items.filter((item) => selection.isSelected(item));
+          void downloadXlsx(
+            [
+              {
+                name: t("title"),
+                rows: [
+                  [t("colProduct"), t("colAmount"), t("colDue"), t("colLocation"), t("colValue")],
+                  ...rows.map((item) => [item.name, item.amount, item.dueDate ?? "", item.location, item.value ?? 0]),
+                ],
+              },
+            ],
+            `${t("title")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canAddToList && (
           <Button type="button" size="sm" disabled={addToShoppingList.isPending || (shoppingLists ?? []).length === 0} onClick={bulkAddToList}>
             <ListPlus className="size-4" aria-hidden />

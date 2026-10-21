@@ -146,13 +146,21 @@ export async function grocyRequest<T>(
     );
   }
 
+  // A 200 with a non-JSON body is a broken upstream, not a schema mismatch:
+  // demo.grocy.info intermittently answers /stock/log with an empty text/html
+  // page (gotchas №38) — that must surface as a server error with retry, not
+  // as "unexpected data format" which reads like a client bug.
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("json")) {
+    throw new GrocyApiError("server", "Grocy returned a non-JSON response", response.status);
+  }
+
   let data: unknown;
   try {
     data = await response.json();
   } catch {
     throw new GrocyApiError("invalid_data", "Response is not valid JSON", response.status);
   }
-
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
     console.warn(`[grocy-client] schema mismatch at /${path.join("/")}: ${parsed.error.message}`);

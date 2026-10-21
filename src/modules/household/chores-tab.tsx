@@ -20,8 +20,9 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatDateTime } from "@/lib/format";
 import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
-import { ListView, type ListColumn } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { StatusChips } from "@/components/list/status-chips";
@@ -90,27 +91,11 @@ export function ChoresTab({
     return sortChores(searched, sort, now, dueSoonDays);
   }, [chores, filter, needle, sort, now, dueSoonDays]);
 
-  const paged = usePagedItems(visible, prefs.pageSize, `${search}|${filter}|${sort}`);
-
   const counts = choreCounts(chores ?? [], now, dueSoonDays);
   const soonCount = (chores ?? []).filter(
     (row) => scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays) === "dueSoon",
   ).length;
   const noScheduleCount = (chores ?? []).filter((row) => row.next_estimated_execution_time === null).length;
-
-  if (isError) {
-    return (
-      <Alert variant="destructive" className="mt-4">
-        <AlertTitle>{tCommon("error")}</AlertTitle>
-        <AlertDescription className="flex items-center gap-3">
-          <span>{translateGrocyError(error, tCommon)}</span>
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>
-            {tCommon("retry")}
-          </Button>
-        </AlertDescription>
-      </Alert>
-    );
-  }
 
   const onExecute = (row: ChoreCurrent): void => {
     void execute.mutateAsync({ choreId: row.chore_id, choreName: row.chore_name });
@@ -133,6 +118,7 @@ export function ChoresTab({
   const columns: ListColumn<ChoreCurrent>[] = [
     {
       header: t("colName"),
+      filterText: (row) => row.chore_name,
       cell: (row) => (
         <button
           type="button"
@@ -160,6 +146,10 @@ export function ChoresTab({
     },
     {
       header: t("assigneeLabel"),
+      filterText: (row) =>
+        row.next_execution_assigned_user !== null
+          ? (row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username)
+          : "",
       cell: (row) =>
         row.next_execution_assigned_user !== null ? (
           <UserChip name={row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username} />
@@ -187,6 +177,25 @@ export function ChoresTab({
       },
     },
   ];
+
+  // Column filters (iteration #23) — after `columns`, before pagination.
+  // (Before the early isError return: hooks must run on every render.)
+  const { filtered, filters } = useColumnFilters(visible, columns);
+  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${filter}|${sort}|${JSON.stringify(filters.values)}`);
+
+  if (isError) {
+    return (
+      <Alert variant="destructive" className="mt-4">
+        <AlertTitle>{tCommon("error")}</AlertTitle>
+        <AlertDescription className="flex items-center gap-3">
+          <span>{translateGrocyError(error, tCommon)}</span>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            {tCommon("retry")}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -237,7 +246,31 @@ export function ChoresTab({
         ]}
       />
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          const rows = visible.filter((row) => selection.isSelected(row));
+          void downloadXlsx(
+            [
+              {
+                name: t("title"),
+                rows: [
+                  [t("colName"), t("colNext"), t("assigneeLabel")],
+                  ...rows.map((row) => [
+                    row.chore_name,
+                    row.next_estimated_execution_time ?? "",
+                    row.next_execution_assigned_user !== null
+                      ? (row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username)
+                      : "",
+                  ]),
+                ],
+              },
+            ],
+            `${t("title")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canTrack && (
           <Button type="button" size="sm" disabled={execute.isPending} onClick={bulkTrack}>
             <Check className="size-4" aria-hidden />
@@ -275,6 +308,7 @@ export function ChoresTab({
             mode={prefs.mode}
             items={paged.pageItems}
             columns={columns}
+            columnFilters={filters}
             keyOf={(row) => row.chore_id}
             ariaLabel={t("title")}
             selectionAdapter={{

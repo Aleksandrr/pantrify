@@ -11,7 +11,7 @@ import type { Equipment } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
-import { ListView, type ListColumn } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -103,12 +103,11 @@ export function EquipmentTab() {
     });
   }, [equipment, needle]);
 
-  const paged = usePagedItems(visible, prefs.pageSize, search);
   const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
-
   const columns: ListColumn<Equipment>[] = [
     {
       header: t("colName"),
+      filterText: (row) => row.name,
       cell: (row) => (
         <button
           type="button"
@@ -122,6 +121,7 @@ export function EquipmentTab() {
     },
     {
       header: t("colDescription"),
+      filterText: (row) => descriptionPreview(row.description),
       cell: (row) => {
         const preview = descriptionPreview(row.description);
         return preview.length > 0 ? (
@@ -150,6 +150,10 @@ export function EquipmentTab() {
       cell: (row) => <EquipmentActions row={row} onEdit={() => setFormTarget(row)} onDelete={() => setDeleteTarget({ id: row.id, name: row.name })} canEdit={canEdit} />,
     },
   ];
+
+  // Column filters (iteration #23) — the equipment table gains name/description inputs.
+  const { filtered, filters } = useColumnFilters(visible, columns);
+  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${JSON.stringify(filters.values)}`);
 
   if (isError) {
     return (
@@ -225,6 +229,7 @@ export function EquipmentTab() {
             mode={prefs.mode}
             items={paged.pageItems}
             columns={columns}
+            columnFilters={filters}
             keyOf={(row) => row.id}
             ariaLabel={t("title")}
             selectionAdapter={{

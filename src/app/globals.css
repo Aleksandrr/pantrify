@@ -259,6 +259,46 @@
   --sidebar-ring: oklch(0.75 0.012 250);
 }
 
+/* ---- Свотчи выбора акцента (Настройки → Общие → Акцент) ----
+   Каждый свотч показывает СВОЙ цвет независимо от текущего [data-accent]
+   на <html>: var(--primary) здесь текла — все семь кружков красились
+   одним активным акцентом. Значения зеркалируют --primary палитр
+   выше (light/dark) — единственный источник правды остаётся CSS. */
+.accent-swatch {
+  --swatch: oklch(0.58 0.135 35); /* terracotta, light */
+  background-color: var(--swatch);
+}
+.accent-swatch[data-accent-swatch="emerald"] { --swatch: oklch(0.55 0.115 158); }
+.accent-swatch[data-accent-swatch="lagoon"] { --swatch: oklch(0.55 0.09 210); }
+.accent-swatch[data-accent-swatch="indigo"] { --swatch: oklch(0.5 0.13 275); }
+.accent-swatch[data-accent-swatch="plum"] { --swatch: oklch(0.5 0.12 320); }
+.accent-swatch[data-accent-swatch="raspberry"] { --swatch: oklch(0.58 0.16 12); }
+.accent-swatch[data-accent-swatch="graphite"] { --swatch: oklch(0.4 0.01 250); }
+.dark .accent-swatch { --swatch: oklch(0.74 0.115 45); }
+.dark .accent-swatch[data-accent-swatch="emerald"] { --swatch: oklch(0.72 0.14 160); }
+.dark .accent-swatch[data-accent-swatch="lagoon"] { --swatch: oklch(0.75 0.1 200); }
+.dark .accent-swatch[data-accent-swatch="indigo"] { --swatch: oklch(0.7 0.11 275); }
+.dark .accent-swatch[data-accent-swatch="plum"] { --swatch: oklch(0.72 0.11 320); }
+.dark .accent-swatch[data-accent-swatch="raspberry"] { --swatch: oklch(0.75 0.125 15); }
+.dark .accent-swatch[data-accent-swatch="graphite"] { --swatch: oklch(0.75 0.012 250); }
+
+/* Печатный отчёт (Отчёты → «Печать / PDF»): на бумаге остаётся только он. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #print-report,
+  #print-report * {
+    visibility: visible;
+  }
+  #print-report {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    color: #000;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -21,9 +21,10 @@ import {
   useUserobjectRows,
 } from "@/modules/master-data/use-custom-data";
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
-import { ListView, type ListColumn } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { StatusChips, type FilterChip } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
@@ -71,6 +72,7 @@ export function AssetView({
   onBackToList: () => void;
 }) {
   const t = useTranslations("assets");
+  const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const { can } = usePermissions();
@@ -129,7 +131,6 @@ export function AssetView({
     () => applyStatusFilter(searchedRows, statusField, statusFilter),
     [searchedRows, statusField, statusFilter],
   );
-  const pagedRows = usePagedItems(visibleRows, prefs.pageSize, search);
   const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
 
   const statusChips = useMemo<FilterChip[]>(() => {
@@ -157,6 +158,27 @@ export function AssetView({
     (id: number) => t("recordFallbackTitle", { id }),
     [t],
   );
+
+  // Column filters (iteration #23): the records table gains title + column
+  // value inputs under the headers (table mode only).
+  const tableColumns = useMemo(
+    () =>
+      entity !== null
+        ? assetColumns({
+            entity,
+            columns,
+            fallbackTitle,
+            canEdit,
+            onOpenRecord,
+            setObjectDialog,
+            setDeleteTarget,
+            journal,
+          })
+        : [],
+    [entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget, journal],
+  );
+  const { filtered: filteredRows, filters: recordFilters } = useColumnFilters(visibleRows, tableColumns);
+  const filteredPaged = usePagedItems(filteredRows, prefs.pageSize, `${search}|${JSON.stringify(recordFilters.values)}`);
 
   if (isError) {
     return (
@@ -346,7 +368,28 @@ export function AssetView({
         />
       )}
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          const rows = visibleRows.filter((row) => selection.isSelected(row));
+          void downloadXlsx(
+            [
+              {
+                name: entity?.caption ?? tNav("assets"),
+                rows: [
+                  [t("colRecordTitle"), ...columns.map((field) => field.caption)],
+                  ...rows.map((row) => [
+                    recordTitle(columns, row, fallbackTitle),
+                    ...columns.map((field) => formatUserfieldValue(field, row.values[field.name] ?? "")),
+                  ]),
+                ],
+              },
+            ],
+            `${entity?.caption ?? "assets"} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canEdit && (
           <Button
             type="button"
@@ -376,16 +419,17 @@ export function AssetView({
         <div className="space-y-3">
           <ListView
             mode={prefs.mode}
-            items={pagedRows.pageItems}
+            items={filteredPaged.pageItems}
             keyOf={(row) => row.id}
             ariaLabel={entity.caption}
             selectionAdapter={{
               selection,
-              pageItems: pagedRows.pageItems,
+              pageItems: filteredPaged.pageItems,
               rowLabel: (row) => recordTitle(columns, row, fallbackTitle),
               selectAllLabel: tList("selectAll"),
             }}
-            columns={assetColumns({ entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget, journal })}
+            columns={tableColumns}
+            columnFilters={recordFilters}
             renderCard={(row) => (
               <AssetRowContent
                 entity={entity}
@@ -417,12 +461,12 @@ export function AssetView({
             )}
           />
           <ListPagination
-            page={pagedRows.page}
-            pageCount={pagedRows.pageCount}
-            total={pagedRows.total}
-            from={pagedRows.from}
-            to={pagedRows.to}
-            onPage={pagedRows.setPage}
+            page={filteredPaged.page}
+            pageCount={filteredPaged.pageCount}
+            total={filteredPaged.total}
+            from={filteredPaged.from}
+            to={filteredPaged.to}
+            onPage={filteredPaged.setPage}
             pageSize={prefs.pageSize}
             onPageSizeChange={prefs.setPageSize}
           />
@@ -491,6 +535,7 @@ function assetColumns({
       // The title column header: the caption of the field the title comes
       // from, or a generic «record» header (iteration #12 — table headers).
       header: columns[0]?.caption ?? entity.caption,
+      filterText: (row) => recordTitle(columns, row, fallbackTitle),
       cell: (row) => {
         const title = recordTitle(columns, row, fallbackTitle);
         return (
@@ -508,6 +553,7 @@ function assetColumns({
     ...columns.slice(1, 4).map(
       (field): ListColumn<UserobjectRow> => ({
         header: field.caption,
+        filterText: (row) => formatUserfieldValue(field, row.values[field.name] ?? ""),
         cell: (row) => {
           const value = row.values[field.name] ?? "";
           if (field.type === "checkbox") {

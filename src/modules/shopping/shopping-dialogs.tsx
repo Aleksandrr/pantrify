@@ -383,6 +383,13 @@ export function CheckoutDialog({ listId, items, products, onClose }: CheckoutDia
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          {/* Видимые подписи колонок (обратная связь итерации #23): было
+              два безымянных поля с одним aria-label — что вводить, неясно. */}
+          <div className="flex items-center gap-2 px-3 pb-1 text-xs font-medium text-muted-foreground" aria-hidden>
+            <span className="min-w-0 flex-1">{t("checkoutColProduct")}</span>
+            <span className="w-20 shrink-0 text-center">{t("checkoutColAmount")}</span>
+            <span className="w-24 shrink-0 text-center">{t("checkoutColPrice")}</span>
+          </div>
           <ul className="divide-y rounded-lg border" aria-label={t("itemsDone")}>
             {items.map((item) => {
               const productId = item.productId;

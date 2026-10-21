@@ -12,8 +12,9 @@ import type { TaskCategory, TaskObject } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatDateTime } from "@/lib/format";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
-import { ListView, type ListColumn } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { StatusChips } from "@/components/list/status-chips";
@@ -83,7 +84,32 @@ export function TasksTab() {
   const visibleOpen = open.filter(matchesFilters);
   const visibleDone = done.filter(matchesFilters);
   const counts = taskCounts(tasks ?? [], now);
-  const paged = usePagedItems(visibleOpen, prefs.pageSize, `${search}|${categoryFilter}|${statusFilter}`);
+
+  // Column filters (iteration #23): inputs live under the table headers;
+  // the card/compact modes keep the search box above.
+  const columns = useMemo(
+    () =>
+      taskColumns({
+        t,
+        tCommon,
+        categoryById,
+        userNameById,
+        now,
+        canComplete,
+        canEdit,
+        onComplete: (row) => complete.mutate({ taskId: row.id, taskName: row.name }),
+        onEdit: (row) => setFormTarget(row),
+        onDelete: (row) => setDeleteTarget({ id: row.id, name: row.name }),
+        isPending: complete.isPending,
+      }),
+    [t, tCommon, categoryById, userNameById, now, canComplete, canEdit, complete, setFormTarget, setDeleteTarget],
+  );
+  const { filtered, filters } = useColumnFilters(visibleOpen, columns);
+  const paged = usePagedItems(
+    filtered,
+    prefs.pageSize,
+    `${search}|${categoryFilter}|${statusFilter}|${JSON.stringify(filters.values)}`,
+  );
 
   if (isError) {
     return (
@@ -197,7 +223,30 @@ export function TasksTab() {
         ]}
       />
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          const rows = visibleOpen.filter((row) => selection.isSelected(row));
+          void downloadXlsx(
+            [
+              {
+                name: t("title"),
+                rows: [
+                  [t("taskNameLabel"), t("dueDateLabel"), t("categoryLabel"), t("assigneeLabel")],
+                  ...rows.map((row) => [
+                    row.name,
+                    row.due_date ?? "",
+                    row.category_id !== null ? (categoryById.get(row.category_id)?.name ?? "") : "",
+                    row.assigned_to_user_id !== null ? (userNameById.get(row.assigned_to_user_id) ?? "") : "",
+                  ]),
+                ],
+              },
+            ],
+            `${t("title")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canComplete && (
           <Button type="button" size="sm" disabled={complete.isPending} onClick={bulkComplete}>
             <Check className="size-4" aria-hidden />
@@ -244,19 +293,8 @@ export function TasksTab() {
                   rowLabel: (row) => row.name,
                   selectAllLabel: tList("selectAll"),
                 }}
-                columns={taskColumns({
-                  t,
-                  tCommon,
-                  categoryById,
-                  userNameById,
-                  now,
-                  canComplete,
-                  canEdit,
-                  onComplete: (row) => complete.mutate({ taskId: row.id, taskName: row.name }),
-                  onEdit: (row) => setFormTarget(row),
-                  onDelete: (row) => setDeleteTarget({ id: row.id, name: row.name }),
-                  isPending: complete.isPending,
-                })}
+                columns={columns}
+                columnFilters={filters}
                 renderCard={(row) => (
                   <TaskRowContent
                     row={row}
@@ -444,6 +482,7 @@ function taskColumns({
   return [
     {
       header: t("taskNameLabel"),
+      filterText: (row) => row.name,
       cell: (row) => (
         <span className="flex items-center gap-2.5">
           {canComplete && (
@@ -471,6 +510,7 @@ function taskColumns({
     },
     {
       header: t("categoryLabel"),
+      filterText: (row) => (row.category_id !== null ? (categoryById.get(row.category_id)?.name ?? "") : ""),
       cell: (row) => {
         const category = row.category_id !== null ? categoryById.get(row.category_id) : undefined;
         return category !== undefined ? (
@@ -483,6 +523,8 @@ function taskColumns({
     },
     {
       header: t("assigneeLabel"),
+      filterText: (row) =>
+        row.assigned_to_user_id !== null ? (userNameById.get(row.assigned_to_user_id) ?? "") : "",
       cell: (row) =>
         row.assigned_to_user_id !== null ? (
           <UserChip name={userNameById.get(row.assigned_to_user_id) ?? `#${row.assigned_to_user_id}`} />

@@ -31,6 +31,7 @@ import { usePermissions, useCanHousehold } from "@/modules/user/use-permissions"
 import type { PermissionName } from "@/lib/grocy/permissions";
 import { useUserentities } from "@/modules/master-data/use-custom-data";
 import { UserentityDialog } from "@/modules/assets/asset-dialogs";
+import { ReportsDialog } from "@/modules/reports/reports-dialog";
 import { AssetIcon } from "@/modules/assets/asset-icon";
 import type { Userentity } from "@/lib/grocy/schemas/custom";
 
@@ -631,6 +632,8 @@ function AppShellInner() {
   const { data: userentities } = useUserentities();
   const [moreOpen, setMoreOpen] = useState(false);
   const [newEntityDialog, setNewEntityDialog] = useState(false);
+  // Reports (iteration #23) — from the account menu on every screen.
+  const [reportsOpen, setReportsOpen] = useState(false);
 
   // A horizontal swipe steps the current view's segmented control (swipe-tabs).
   const mainRef = useRef<HTMLElement>(null);
@@ -767,6 +770,7 @@ function AppShellInner() {
               compact
               onNavigateSettings={() => navigate("settings")}
               onNavigateJournal={() => navigate("history")}
+              onOpenReports={() => setReportsOpen(true)}
             />
           </div>
         </header>
@@ -876,6 +880,8 @@ function AppShellInner() {
       {newEntityDialog && (
         <UserentityDialog entity={null} onClose={() => setNewEntityDialog(false)} />
       )}
+
+      {reportsOpen && <ReportsDialog onClose={() => setReportsOpen(false)} />}
     </div>
   );
 }

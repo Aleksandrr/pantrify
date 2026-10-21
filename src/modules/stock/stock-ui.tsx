@@ -105,7 +105,7 @@ export function ValueText({
 /** Transaction type badge for the journal. */
 export function TransactionTypeBadge({ type }: { type: string }) {
   const t = useTranslations("transactions");
-  const key = txTypeLabelKey(type);
+  const key = transactionTypeLabelKey(type);
   const tone =
     type === "purchase" || type === "self-production"
       ? "bg-primary/10 text-primary"
@@ -119,7 +119,8 @@ export function TransactionTypeBadge({ type }: { type: string }) {
   );
 }
 
-function txTypeLabelKey(
+/** i18n key of a transaction type's label (column filter text). */
+export function transactionTypeLabelKey(
   type: string,
 ):
   | "typePurchase"

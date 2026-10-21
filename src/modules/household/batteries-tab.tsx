@@ -13,7 +13,7 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
-import { ListView } from "@/components/list/list-views";
+import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
@@ -78,12 +78,71 @@ export function BatteriesTab({
     });
   }, [batteries, needle, now, dueSoonDays, statusFilter]);
 
-  const paged = usePagedItems(visible, prefs.pageSize, `${search}|${statusFilter}`);
-
   const counts = batteryCounts(batteries ?? [], now, dueSoonDays);
   const soonCount = (batteries ?? []).filter(
     (row) => scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays) === "dueSoon",
   ).length;
+
+  const onCharge = (row: BatteryCurrent): void => {
+    void charge.mutateAsync({ batteryId: row.battery_id, batteryName: row.battery.name });
+  };
+
+  // Column filters (iteration #23): name/used-in inputs under the headers.
+  const batteryColumns: ListColumn<BatteryCurrent>[] = [
+    {
+      header: t("colName"),
+      filterText: (row) => row.battery.name,
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => setDetail(row)}
+          className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {row.battery.name}
+        </button>
+      ),
+    },
+    {
+      header: t("colNext"),
+      cell: (row) => (
+        <ScheduleBadge
+          status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
+          time={row.next_estimated_charge_time}
+        />
+      ),
+    },
+    {
+      header: t("usedIn"),
+      filterText: (row) => row.battery.used_in ?? "",
+      cell: (row) =>
+        row.battery.used_in !== null && row.battery.used_in.length > 0 ? (
+          <span className="text-muted-foreground">{row.battery.used_in}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+      hiddenOnMobile: true,
+    },
+    {
+      header: "",
+      className: "w-24",
+      cell: (row) => (
+        <BatteryActions
+          row={row}
+          onCharge={onCharge}
+          onEdit={() => setFormTarget(row.battery)}
+          onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
+          canCharge={canCharge}
+          canEdit={canEdit}
+        />
+      ),
+    },
+  ];
+  const { filtered, filters: batteryColumnFilters } = useColumnFilters(visible, batteryColumns);
+  const paged = usePagedItems(
+    filtered,
+    prefs.pageSize,
+    `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}`,
+  );
 
   if (isError) {
     return (
@@ -98,10 +157,6 @@ export function BatteriesTab({
       </Alert>
     );
   }
-
-  const onCharge = (row: BatteryCurrent): void => {
-    void charge.mutateAsync({ batteryId: row.battery_id, batteryName: row.battery.name });
-  };
 
   // Bulk actions over the checked rows (iteration #12).
   const bulkCharge = (): void => {
@@ -201,53 +256,8 @@ export function BatteriesTab({
               rowLabel: (row) => row.battery.name,
               selectAllLabel: tList("selectAll"),
             }}
-            columns={[
-              {
-                header: t("colName"),
-                cell: (row) => (
-                  <button
-                    type="button"
-                    onClick={() => setDetail(row)}
-                    className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  >
-                    {row.battery.name}
-                  </button>
-                ),
-              },
-              {
-                header: t("colNext"),
-                cell: (row) => (
-                  <ScheduleBadge
-                    status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
-                    time={row.next_estimated_charge_time}
-                  />
-                ),
-              },
-              {
-                header: t("usedIn"),
-                cell: (row) =>
-                  row.battery.used_in !== null && row.battery.used_in.length > 0 ? (
-                    <span className="text-muted-foreground">{row.battery.used_in}</span>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  ),
-                hiddenOnMobile: true,
-              },
-              {
-                header: "",
-                className: "w-24",
-                cell: (row) => (
-                  <BatteryActions
-                    row={row}
-                    onCharge={onCharge}
-                    onEdit={() => setFormTarget(row.battery)}
-                    onDelete={() => setDeleteTarget({ id: row.battery_id, name: row.battery.name })}
-                    canCharge={canCharge}
-                    canEdit={canEdit}
-                  />
-                ),
-              },
-            ]}
+            columns={batteryColumns}
+            columnFilters={batteryColumnFilters}
             renderCard={(row) => (
               <>
                 <div className="min-w-0 flex-1">
