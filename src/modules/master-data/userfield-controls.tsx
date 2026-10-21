@@ -555,6 +555,16 @@ export function UserfieldControl({
   }
 
   switch (field.type) {
+    case "text-single-line":
+      return (
+        <Input
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+          aria-label={field.caption}
+        />
+      );
     case "text-multi-line":
       return (
         <Textarea
