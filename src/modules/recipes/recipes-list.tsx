@@ -7,6 +7,7 @@ import { joinRecipeFulfillment, type RecipeListItem } from "./recipes-logic";
 import { useRecipeFulfillments, useRecipes } from "./use-recipes";
 import { RecipeFormDialog } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
+import { downloadXlsx } from "@/lib/xlsx";
 import { useCurrency } from "@/modules/stock/use-stock";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
@@ -108,7 +109,32 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
         )}
       </div>
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          // Iteration #24: selected recipes → XLSX; the status column uses the
+          // same wording as the fulfillment badges.
+          const rows = items.filter((item) => selection.isSelected(item));
+          void downloadXlsx(
+            [
+              {
+                name: t("title"),
+                rows: [
+                  [t("name"), t("servingsCount"), t("costs"), t("statusCol")],
+                  ...rows.map(({ recipe, fulfillment }) => [
+                    recipe.name,
+                    recipe.desired_servings,
+                    fulfillment?.costs ?? 0,
+                    recipeExportStatus(fulfillment, t),
+                  ]),
+                ],
+              },
+            ],
+            `${t("title")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canCreate && (
           <Button
             type="button"
@@ -301,6 +327,18 @@ function RecipeCard({
 }
 
 type RecipeFulfillment = import("@/lib/grocy/schemas/recipes").RecipeFulfillment;
+
+/** Fulfillment wording for the XLSX export — mirrors the badge logic. */
+function recipeExportStatus(
+  fulfillment: RecipeFulfillment | undefined,
+  t: ReturnType<typeof useTranslations>,
+): string {
+  if (fulfillment === undefined) return "";
+  if (fulfillment.need_fulfilled) return t("canCook");
+  if (fulfillment.need_fulfilled_with_shopping_list) return t("canCookWithList");
+  if (fulfillment.missing_products_count > 0) return t("missingCount", { count: fulfillment.missing_products_count });
+  return "";
+}
 
 /** Fulfillment badge shared by the table / compact / inline rows. */
 function RecipeStatus({ fulfillment }: { fulfillment: RecipeFulfillment | undefined }) {

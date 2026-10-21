@@ -12,6 +12,7 @@ import type { BatteryCurrent, BatteryObject } from "@/lib/grocy/schemas/househol
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
@@ -209,7 +210,30 @@ export function BatteriesTab({
         ]}
       />
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          // Iteration #24: same selected-rows export as stock/chores/tasks.
+          const rows = filtered.filter((row) => selection.isSelected(row));
+          void downloadXlsx(
+            [
+              {
+                name: t("tabBatteries"),
+                rows: [
+                  [t("colName"), t("colNext"), t("usedIn")],
+                  ...rows.map((row) => [
+                    row.battery.name,
+                    row.next_estimated_charge_time ?? "",
+                    row.battery.used_in ?? "",
+                  ]),
+                ],
+              },
+            ],
+            `${t("tabBatteries")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canCharge && (
           <Button type="button" size="sm" disabled={charge.isPending} onClick={bulkCharge}>
             <BatteryCharging className="size-4" aria-hidden />

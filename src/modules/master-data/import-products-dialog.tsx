@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createObject } from "@/lib/grocy";
 import { readXlsx } from "@/lib/xlsx-reader";
+import { readCsv } from "@/lib/csv-reader";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import type { Location, ProductGroup, QuantityUnit, Product } from "@/lib/grocy/schemas/product";
 import { Button } from "@/components/ui/button";
@@ -13,11 +14,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from "@/lib/utils";
 
 /**
- * Product import from XLSX (feedback iteration #23): pick a spreadsheet, map
- * its columns by header (Название / Единица / Место / Группа / Мин. запас /
- * Цена — or positional: the first column is the name), preview the rows and
- * create the products in one go. Names are matched case-insensitively;
- * existing products and empty names are skipped and reported.
+ * Product import from XLSX / CSV (feedback iteration #23, CSV in #24): pick
+ * a spreadsheet, map its columns by header (Название / Единица / Место /
+ * Группа / Мин. запас / Цена — or positional: the first column is the name),
+ * preview the rows and create the products in one go. Names are matched
+ * case-insensitively; existing products and empty names are skipped/reported.
  */
 
 interface ImportRow {
@@ -72,7 +73,8 @@ export function ImportProductsDialog({
     setFailure(null);
     setResult(null);
     try {
-      const { sheets } = await readXlsx(file);
+      // CSV (iteration #24) shares the XLSX result shape — one pipeline.
+      const { sheets } = /\.csv$/i.test(file.name) ? await readCsv(file) : await readXlsx(file);
       const sheet = sheets[0];
       if (sheet === undefined || sheet.rows.length === 0) {
         setFailure(t("importEmpty"));
@@ -168,7 +170,7 @@ export function ImportProductsDialog({
           <input
             ref={fileInput}
             type="file"
-            accept=".xlsx"
+            accept=".xlsx,.csv"
             className="sr-only"
             aria-label={t("importPick")}
             onChange={(event) => {

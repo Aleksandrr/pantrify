@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
@@ -36,6 +36,37 @@ describe("StockOverview (integration, MSW)", () => {
     // Iteration #13: the stat row is gone; the counts live in filter chips.
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Все/i })).toBeInTheDocument();
+    });
+  });
+
+  it("filters rows through the column inputs under the table header (iteration #24)", async () => {
+    registerDefaultHandlers(ORIGIN);
+    renderOverview();
+    expect(await screen.findAllByText("Cookies")).not.toHaveLength(0);
+
+    // Location column: substring match keeps the row for its own location.
+    const locationFilter = screen.getByRole("searchbox", { name: "Место — фильтр" });
+    fireEvent.change(locationFilter, { target: { value: "cupboard" } });
+    await waitFor(() => {
+      expect(screen.getByText("Cookies")).toBeInTheDocument();
+    });
+
+    // A location that holds nothing hides the row (empty state, not a crash).
+    fireEvent.change(locationFilter, { target: { value: "Fridge" } });
+    await waitFor(() => {
+      expect(screen.queryByText("Cookies")).not.toBeInTheDocument();
+    });
+
+    // Due column: the fixture expires 2027-04-15 — typing the year keeps it.
+    fireEvent.change(locationFilter, { target: { value: "" } });
+    const dueFilter = screen.getByRole("searchbox", { name: "Срок — фильтр" });
+    fireEvent.change(dueFilter, { target: { value: "2027" } });
+    await waitFor(() => {
+      expect(screen.getByText("Cookies")).toBeInTheDocument();
+    });
+    fireEvent.change(dueFilter, { target: { value: "2020" } });
+    await waitFor(() => {
+      expect(screen.queryByText("Cookies")).not.toBeInTheDocument();
     });
   });
 

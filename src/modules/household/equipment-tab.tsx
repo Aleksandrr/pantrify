@@ -9,6 +9,7 @@ import { useDeleteEquipment, useEquipment } from "./use-household";
 import { grocyFileUrl } from "@/lib/grocy/file-url";
 import type { Equipment } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
+import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
@@ -195,7 +196,30 @@ export function EquipmentTab() {
         )}
       </div>
 
-      <BulkActionBar count={selection.count} onClear={selection.clear}>
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        onExport={() => {
+          // Iteration #24: selected rows → XLSX (name / description / manual).
+          const rows = filtered.filter((row) => selection.isSelected(row));
+          void downloadXlsx(
+            [
+              {
+                name: t("tabEquipment"),
+                rows: [
+                  [t("colName"), t("colDescription"), t("manualLabel")],
+                  ...rows.map((row) => [
+                    row.name,
+                    descriptionPreview(row.description),
+                    row.instruction_manual_file_name ?? "",
+                  ]),
+                ],
+              },
+            ],
+            `${t("tabEquipment")} ${new Date().toISOString().slice(0, 10)}`,
+          );
+        }}
+      >
         {canEdit && (
           <Button
             type="button"

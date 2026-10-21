@@ -199,6 +199,20 @@ describe("RecipesView (integration, MSW)", () => {
     await userEvent.click(card);
     expect(onOpenRecipe).toHaveBeenCalledWith(10);
   });
+
+  it("offers the XLSX export in the bulk-action bar of the table mode (iteration #24)", async () => {
+    registerRecipeHandlers();
+    // The cards layout has no bulk selection — switch the list to the table.
+    window.localStorage.setItem("kladovaya-list-recipes", JSON.stringify({ mode: "table", pageSize: 25 }));
+    try {
+      renderView();
+      expect(await screen.findByText("Сырники")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("checkbox", { name: "Сырники" }));
+      expect(await screen.findByRole("button", { name: "XLSX" })).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem("kladovaya-list-recipes");
+    }
+  });
 });
 
 describe("MealPlanTab (integration, MSW)", () => {

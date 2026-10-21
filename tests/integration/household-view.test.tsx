@@ -349,6 +349,15 @@ describe("BatteriesTab (integration, MSW)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зарядить — АА пульт ТВ/i }));
     await waitFor(() => expect(charge).toHaveBeenCalledTimes(1));
   });
+
+  it("offers the XLSX export in the bulk-action bar (iteration #24)", async () => {
+    registerHouseholdHandlers();
+    renderTab(<BatteriesTab />);
+
+    expect(await screen.findByText("АА пульт ТВ")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "АА пульт ТВ" }));
+    expect(await screen.findByRole("button", { name: "XLSX" })).toBeInTheDocument();
+  });
 });
 
 describe("EquipmentTab (integration, MSW)", () => {
@@ -364,6 +373,15 @@ describe("EquipmentTab (integration, MSW)", () => {
     const link = screen.getByRole("link", { name: "Открыть инструкцию" });
     expect(link).toHaveAttribute("href", expect.stringContaining("/api/grocy/files/equipmentmanuals/"));
     expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("offers the XLSX export in the bulk-action bar (iteration #24)", async () => {
+    registerHouseholdHandlers();
+    renderTab(<EquipmentTab />);
+
+    expect(await screen.findByText("Пылесос Dyson V8")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Пылесос Dyson V8" }));
+    expect(await screen.findByRole("button", { name: "XLSX" })).toBeInTheDocument();
   });
 });
 

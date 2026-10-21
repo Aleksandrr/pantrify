@@ -37,6 +37,7 @@ import {
   useListSelection,
 } from "@/components/list/list-selection";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
+import { useColumnFilters } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -93,11 +94,24 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
   const [sort, setSort] = useState<StockSort>("product");
 
-  // Bulk selection (iteration #12): «В покупки» for the checked rows.
+  // Column filters (iteration #24): the stock table keeps its own layout, so
+  // the shared useColumnFilters drives text inputs under the header row —
+  // same behavior as the other lists (AND, case-insensitive substring).
+  const stockFilterColumns = useMemo(
+    () => [
+      { header: t("colProduct"), filterText: (item: StockItemView) => item.name },
+      { header: t("colDue"), filterText: (item: StockItemView) => item.dueDate ?? "" },
+      { header: t("colLocation"), filterText: (item: StockItemView) => item.location },
+    ],
+    [t],
+  );
+
+  // Bulk selection (iteration #12): «В покупки» for the checked rows. Lives
+  // after the column filters so its resetKey can include their values —
+  // hiding rows via a filter drops the selection instead of keeping it
+  // invisibly.
   const { data: shoppingLists } = useShoppingLists();
   const addToShoppingList = useAddShoppingItem();
-  const selection = useListSelection<StockItemView>((item) => item.productId, `${search}|${locationId}|${groupId}|${status}|${sort}`);
-  const canAddToList = usePermissions().can("SHOPPINGLIST_ITEMS_ADD");
 
   // Display settings (iteration #11): the stock list defaults to the classic
   // table (its pre-existing desktop look), with cards and a compact list one
@@ -146,7 +160,16 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
     }));
   }, [stock, search, locationId, groupId, status, sort, today, quName, locationName, currency, dueSoonDays]);
 
-  const paged = usePagedItems(items, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}`);
+  const { filtered: filteredItems, filters: columnFilters } = useColumnFilters(items, stockFilterColumns);
+  const columnFilterReset = JSON.stringify(columnFilters.values);
+
+  const selection = useListSelection<StockItemView>(
+    (item) => item.productId,
+    `${search}|${locationId}|${groupId}|${status}|${sort}|${columnFilterReset}`,
+  );
+  const canAddToList = usePermissions().can("SHOPPINGLIST_ITEMS_ADD");
+
+  const paged = usePagedItems(filteredItems, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}|${columnFilterReset}`);
 
   // Chip counts: the old stat cards, now filters (iteration #13).
   const vc = volatile !== undefined ? volatileCounts(volatile) : null;
@@ -163,7 +186,7 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const bulkAddToList = (): void => {
     const listId = shoppingLists?.[0]?.id;
     if (listId === undefined || stock === undefined) return;
-    for (const item of items) {
+    for (const item of filteredItems) {
       if (!selection.isSelected(item)) continue;
       const source = stock.find((row) => row.product_id === item.productId);
       if (source === undefined) continue;
@@ -281,7 +304,7 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         count={selection.count}
         onClear={selection.clear}
         onExport={() => {
-          const rows = items.filter((item) => selection.isSelected(item));
+          const rows = filteredItems.filter((item) => selection.isSelected(item));
           void downloadXlsx(
             [
               {
@@ -304,6 +327,9 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         )}
       </BulkActionBar>
 
+      {/* Empty state only when the TOP filters (search/selects/status) empty
+          the list — column-filtered-empty keeps the table (and its filter
+          inputs) on screen, exactly like the shared ListView lists. */}
       {isLoading ? (
         <div className="space-y-2" aria-busy="true" aria-label={tCommon("loading")}>
           {Array.from({ length: 8 }, (_, index) => (
@@ -340,6 +366,35 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
                     <TableHead className="hidden md:table-cell">{t("colLocation")}</TableHead>
                     <TableHead className="hidden text-right lg:table-cell">{t("colValue")}</TableHead>
                     <TableHead className="w-24" aria-label={tCommon("done")} />
+                  </TableRow>
+                  {/* Column filters (iteration #24) — mirrors the shared
+                      ListView filter row: inputs under the text columns. */}
+                  <TableRow className="bg-muted/25 hover:bg-muted/25">
+                    <TableHead className="w-10" />
+                    <TableHead className="py-1.5">
+                      <ColumnFilterInput
+                        value={columnFilters.values[t("colProduct")] ?? ""}
+                        onChange={(next) => columnFilters.onChange(t("colProduct"), next)}
+                        label={t("colProduct")}
+                      />
+                    </TableHead>
+                    <TableHead className="py-1.5" />
+                    <TableHead className="py-1.5">
+                      <ColumnFilterInput
+                        value={columnFilters.values[t("colDue")] ?? ""}
+                        onChange={(next) => columnFilters.onChange(t("colDue"), next)}
+                        label={t("colDue")}
+                      />
+                    </TableHead>
+                    <TableHead className="hidden py-1.5 md:table-cell">
+                      <ColumnFilterInput
+                        value={columnFilters.values[t("colLocation")] ?? ""}
+                        onChange={(next) => columnFilters.onChange(t("colLocation"), next)}
+                        label={t("colLocation")}
+                      />
+                    </TableHead>
+                    <TableHead className="hidden py-1.5 lg:table-cell" />
+                    <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -431,5 +486,29 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         />
       )}
     </div>
+  );
+}
+
+/** One column-filter input under the stock table header (iteration #24) —
+ *  the same look and a11y wiring as the shared ListView filter row. */
+function ColumnFilterInput({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  label: string;
+}) {
+  const tList = useTranslations("list");
+  return (
+    <Input
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={label}
+      aria-label={`${label} — ${tList("filterColumn")}`}
+      type="search"
+      className="h-8 border-input bg-background"
+    />
   );
 }
