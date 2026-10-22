@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /** Vision QA (iteration #27) — refactor-only tour: prove the decomposed
  *  shopping/dashboard/tasks/chores/master-data/stock surfaces render
- *  identically (no visual regressions). */
+ *  identically (no visual regressions).
+ *  Deferred VLM pass (iteration #28): run only after the structural tour;
+ *  uses zai.chat.completions.createVision — plain `create` rejects image
+ *  content with 400 code 1210 (content.type allowed: ['text'] only). */
 import ZAI from "z-ai-web-dev-sdk";
 import { readFileSync } from "node:fs";
 
@@ -59,7 +62,7 @@ for (const check of CHECKS) {
   let ok = false;
   for (let attempt = 1; attempt <= 6 && !ok; attempt += 1) {
     try {
-      const completion = await zai.chat.completions.create({
+      const completion = await zai.chat.completions.createVision({
         messages: [
           {
             role: "user",
@@ -69,7 +72,7 @@ for (const check of CHECKS) {
             ],
           },
         ],
-        temperature: 0,
+        thinking: { type: "disabled" },
       });
       text = completion.choices[0]?.message?.content ?? "(empty)";
       ok = true;
