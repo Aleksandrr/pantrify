@@ -30,21 +30,15 @@ import { useProductConversions } from "@/modules/master-data/use-master-data";
 import type { StockStatusParam } from "@/components/app-shell/view-router";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { StatusChips } from "@/components/list/status-chips";
-import {
-  BulkActionBar,
-  pageSelectState,
-  togglePage,
-  useListSelection,
-} from "@/components/list/list-selection";
+import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { useColumnFilters } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { StockCard, StockCompactRow, StockRow } from "./stock-rows";
+import { StockCard, StockCompactRow } from "./stock-rows";
+import { StockTableSection } from "./stock-table";
 import { EmptyPantryIllustration } from "@/components/illustrations/illustrations";
 import { ProductFormDialog } from "@/modules/master-data/master-data-dialogs";
 import { PurchaseDialog } from "./stock-dialogs";
@@ -346,72 +340,16 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
       ) : (
         <div className="space-y-3">
           {prefs.mode === "table" && (
-            <div className="overflow-x-auto rounded-xl border">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="w-10 pl-4">
-                      <Checkbox
-                        checked={(() => {
-                          const state = pageSelectState(paged.pageItems, selection);
-                          return state.indeterminate ? "indeterminate" : state.checked;
-                        })()}
-                        onCheckedChange={() => togglePage(paged.pageItems, selection)}
-                        aria-label={tList("selectAll")}
-                      />
-                    </TableHead>
-                    <TableHead>{t("colProduct")}</TableHead>
-                    <TableHead className="text-right">{t("colAmount")}</TableHead>
-                    <TableHead>{t("colDue")}</TableHead>
-                    <TableHead className="hidden md:table-cell">{t("colLocation")}</TableHead>
-                    <TableHead className="hidden text-right lg:table-cell">{t("colValue")}</TableHead>
-                    <TableHead className="w-24" aria-label={tCommon("done")} />
-                  </TableRow>
-                  {/* Column filters (iteration #24) — mirrors the shared
-                      ListView filter row: inputs under the text columns. */}
-                  <TableRow className="bg-muted/25 hover:bg-muted/25">
-                    <TableHead className="w-10" />
-                    <TableHead className="py-1.5">
-                      <ColumnFilterInput
-                        value={columnFilters.values[t("colProduct")] ?? ""}
-                        onChange={(next) => columnFilters.onChange(t("colProduct"), next)}
-                        label={t("colProduct")}
-                      />
-                    </TableHead>
-                    <TableHead className="py-1.5" />
-                    <TableHead className="py-1.5">
-                      <ColumnFilterInput
-                        value={columnFilters.values[t("colDue")] ?? ""}
-                        onChange={(next) => columnFilters.onChange(t("colDue"), next)}
-                        label={t("colDue")}
-                      />
-                    </TableHead>
-                    <TableHead className="hidden py-1.5 md:table-cell">
-                      <ColumnFilterInput
-                        value={columnFilters.values[t("colLocation")] ?? ""}
-                        onChange={(next) => columnFilters.onChange(t("colLocation"), next)}
-                        label={t("colLocation")}
-                      />
-                    </TableHead>
-                    <TableHead className="hidden py-1.5 lg:table-cell" />
-                    <TableHead />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {paged.pageItems.map((item) => (
-                    <StockRow
-                      key={item.productId}
-                      item={item}
-                      onOpen={onOpenProduct}
-                      locale={locale}
-                      decimals={decimals}
-                      selected={selection.isSelected(item)}
-                      onToggle={() => selection.toggle(item)}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <StockTableSection
+              items={paged.pageItems}
+              selection={selection}
+              columnFilters={columnFilters}
+              onOpenProduct={onOpenProduct}
+              locale={locale}
+              decimals={decimals}
+              t={t}
+              tCommon={tCommon}
+            />
           )}
 
           {prefs.mode === "cards" && (
@@ -486,29 +424,5 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         />
       )}
     </div>
-  );
-}
-
-/** One column-filter input under the stock table header (iteration #24) —
- *  the same look and a11y wiring as the shared ListView filter row. */
-function ColumnFilterInput({
-  value,
-  onChange,
-  label,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-  label: string;
-}) {
-  const tList = useTranslations("list");
-  return (
-    <Input
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={label}
-      aria-label={`${label} — ${tList("filterColumn")}`}
-      type="search"
-      className="h-8 border-input bg-background"
-    />
   );
 }

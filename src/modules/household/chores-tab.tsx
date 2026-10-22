@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Plus, Search, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { ChoreDetailDialog } from "./chore-detail-dialog";
 import { ChoreFormDialog } from "./household-dialogs";
 import { PeriodLabel, RescheduledBadge, ScheduleBadge, UserChip } from "./household-ui";
 import { useChoreObjects, useChoresCurrent, useDeleteChore, useExecuteChore } from "./use-household";
+import { ChoreActions } from "./chore-actions";
 import {
   type ChoreFilter,
   type ChoreSort,
@@ -31,7 +32,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 /** Chores tab: urgent-first overview with one-tap tracking (plans/005);
  *  three display layouts + pagination since iteration #11. */
@@ -447,76 +447,6 @@ export function ChoresTab({
           }}
           onClose={() => setBulkDelete(false)}
         />
-      )}
-    </div>
-  );
-}
-
-function ChoreActions({
-  row,
-  object,
-  onExecute,
-  onEdit,
-  onDelete,
-  canTrack,
-  canEdit,
-}: {
-  row: ChoreCurrent;
-  object: ChoreObject | null;
-  onExecute: (row: ChoreCurrent) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  canTrack: boolean;
-  canEdit: boolean;
-}) {
-  const t = useTranslations("household");
-  const tCommon = useTranslations("common");
-  const execute = useExecuteChore();
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      {canTrack && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1"
-          onClick={() => onExecute(row)}
-          disabled={execute.isPending}
-          aria-label={`${t("markDone")} — ${row.chore_name}`}
-        >
-          <Check className="size-4" aria-hidden />
-          <span className="hidden sm:inline">{t("markDone")}</span>
-        </Button>
-      )}
-      {canEdit && (
-        <Button
-          size="icon"
-          variant="ghost"
-          className={cn(
-            "text-muted-foreground hover:text-foreground",
-            "size-11 rounded-lg",
-            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
-          )}
-          onClick={onEdit}
-          disabled={object === null}
-          aria-label={`${tCommon("edit")} — ${row.chore_name}`}
-        >
-          <Pencil className="size-4" aria-hidden />
-        </Button>
-      )}
-      {canEdit && (
-        <Button
-          size="icon"
-          variant="ghost"
-          className={cn(
-            "text-muted-foreground hover:text-destructive",
-            "size-11 rounded-lg",
-            "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
-          )}
-          onClick={onDelete}
-          aria-label={`${tCommon("remove")} — ${row.chore_name}`}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </Button>
       )}
     </div>
   );

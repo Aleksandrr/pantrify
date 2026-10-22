@@ -9,6 +9,8 @@ import {
   SimpleEntityDialog,
 } from "./master-data-dialogs";
 import { ProductMergeDialog, useCopyProduct } from "./product-actions";
+import { EntityRow, MasterListShell, TabCount } from "./master-list-shell";
+import { SimpleEntityTabs } from "./simple-entity-tabs";
 import {
   useDeleteEntity,
   useProductConversions,
@@ -31,106 +33,20 @@ import {
 } from "@/modules/stock/use-stock";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { formatAmount } from "@/lib/format";
-import { EmptyCatalogIllustration } from "@/components/illustrations/illustrations";
 import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Location, Product, ProductGroup, QuantityUnit, Store } from "@/lib/grocy/schemas/product";
-import { cn } from "@/lib/utils";
 
-interface RowAction {
-  icon: typeof Pencil;
-  label: string;
-  onClick: () => void;
-}
 
 /** Master-data tab values, in strip order (the primary strip is the swipe
  *  target — iteration #20). */
 const MASTER_TABS = ["products", "locations", "stores", "groups", "units", "sections", "fields"] as const;
 type MasterTab = (typeof MASTER_TABS)[number];
 
-function EntityRow({
-  title,
-  meta,
-  actions,
-}: {
-  title: string;
-  meta: React.ReactNode;
-  actions: RowAction[];
-}) {
-  return (
-    <li className="group flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/30">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{title}</p>
-        {meta !== null && <div className="truncate text-xs text-muted-foreground">{meta}</div>}
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        {actions.map(({ icon: Icon, label, onClick }) => (
-          <Button
-            key={label}
-            size="icon"
-            variant="ghost"
-            className={cn(
-              "size-11 rounded-lg",
-              label.includes("remove") || label.includes("delete") || label.includes("Удалить")
-                ? "text-muted-foreground hover:text-destructive"
-                : "text-muted-foreground hover:text-foreground",
-              "md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100",
-            )}
-            aria-label={label}
-            onClick={onClick}
-          >
-            <Icon className="size-4" aria-hidden />
-          </Button>
-        ))}
-      </div>
-    </li>
-  );
-}
-
-/** Small count badge inside a tab trigger (iteration #13). */
-function TabCount({ value }: { value: number }) {
-  return (
-    <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-medium leading-4 tabular-nums text-muted-foreground">
-      {value}
-    </span>
-  );
-}
-
-function MasterListShell({
-  busy,
-  count,
-  emptyLabel,
-  children,
-}: {
-  busy: boolean;
-  count: number;
-  emptyLabel: string;
-  children: React.ReactNode;
-}) {
-  if (busy) {
-    return (
-      <div className="space-y-2" aria-busy="true">
-        {Array.from({ length: 5 }, (_, index) => (
-          <Skeleton key={index} className="h-12 w-full rounded-lg" />
-        ))}
-      </div>
-    );
-  }
-  if (count === 0) {
-    return (
-      <div className="space-y-3 rounded-xl border border-dashed py-10 text-center">
-        <EmptyCatalogIllustration className="mx-auto h-28 w-44" />
-        <p className="text-sm font-medium">{emptyLabel}</p>
-      </div>
-    );
-  }
-  return <ul className="divide-y overflow-hidden rounded-xl border bg-card">{children}</ul>;
-}
 
 export function MasterDataView() {
   const t = useTranslations("masterData");
@@ -372,109 +288,16 @@ export function MasterDataView() {
           </MasterListShell>
         </TabsContent>
 
-        <TabsContent value="locations" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setSimpleDialog({ kind: "locations", entity: null })}>
-              <Plus className="size-4" aria-hidden />
-              {t("create")}
-            </Button>
-          </div>
-          <MasterListShell busy={locations === undefined} count={(locations ?? []).length} emptyLabel={t("locationsEmpty")}>
-            {(locations ?? []).map((location) => (
-              <EntityRow
-                key={location.id}
-                title={location.name}
-                meta={location.is_freezer ? t("fieldIsFreezer") : null}
-                actions={[
-                  { icon: Pencil, label: `${tCommon("edit")} — ${location.name}`, onClick: () => setSimpleDialog({ kind: "locations", entity: location }) },
-                  {
-                    icon: Trash2,
-                    label: `${tCommon("remove")} — ${location.name}`,
-                    onClick: () => setDeleteTarget({ entity: "locations", id: location.id, name: location.name }),
-                  },
-                ]}
-              />
-            ))}
-          </MasterListShell>
-        </TabsContent>
-
-        <TabsContent value="stores" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setSimpleDialog({ kind: "shopping_locations", entity: null })}>
-              <Plus className="size-4" aria-hidden />
-              {t("create")}
-            </Button>
-          </div>
-          <MasterListShell busy={stores === undefined} count={(stores ?? []).length} emptyLabel={t("storesEmpty")}>
-            {(stores ?? []).map((store) => (
-              <EntityRow
-                key={store.id}
-                title={store.name}
-                meta={null}
-                actions={[
-                  { icon: Pencil, label: `${tCommon("edit")} — ${store.name}`, onClick: () => setSimpleDialog({ kind: "shopping_locations", entity: store }) },
-                  {
-                    icon: Trash2,
-                    label: `${tCommon("remove")} — ${store.name}`,
-                    onClick: () => setDeleteTarget({ entity: "shopping_locations", id: store.id, name: store.name }),
-                  },
-                ]}
-              />
-            ))}
-          </MasterListShell>
-        </TabsContent>
-
-        <TabsContent value="groups" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setSimpleDialog({ kind: "product_groups", entity: null })}>
-              <Plus className="size-4" aria-hidden />
-              {t("create")}
-            </Button>
-          </div>
-          <MasterListShell busy={groups === undefined} count={(groups ?? []).length} emptyLabel={t("groupsEmpty")}>
-            {(groups ?? []).map((group) => (
-              <EntityRow
-                key={group.id}
-                title={group.name}
-                meta={null}
-                actions={[
-                  { icon: Pencil, label: `${tCommon("edit")} — ${group.name}`, onClick: () => setSimpleDialog({ kind: "product_groups", entity: group }) },
-                  {
-                    icon: Trash2,
-                    label: `${tCommon("remove")} — ${group.name}`,
-                    onClick: () => setDeleteTarget({ entity: "product_groups", id: group.id, name: group.name }),
-                  },
-                ]}
-              />
-            ))}
-          </MasterListShell>
-        </TabsContent>
-
-        <TabsContent value="units" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setSimpleDialog({ kind: "quantity_units", entity: null })}>
-              <Plus className="size-4" aria-hidden />
-              {t("create")}
-            </Button>
-          </div>
-          <MasterListShell busy={units === undefined} count={(units ?? []).length} emptyLabel={t("unitsEmpty")}>
-            {(units ?? []).map((unit) => (
-              <EntityRow
-                key={unit.id}
-                title={unit.name}
-                meta={unit.name_plural !== null && unit.name_plural !== unit.name ? unit.name_plural : null}
-                actions={[
-                  { icon: Pencil, label: `${tCommon("edit")} — ${unit.name}`, onClick: () => setSimpleDialog({ kind: "quantity_units", entity: unit }) },
-                  {
-                    icon: Trash2,
-                    label: `${tCommon("remove")} — ${unit.name}`,
-                    onClick: () => setDeleteTarget({ entity: "quantity_units", id: unit.id, name: unit.name }),
-                  },
-                ]}
-              />
-            ))}
-          </MasterListShell>
-        </TabsContent>
+        <SimpleEntityTabs
+          t={t}
+          tCommon={tCommon}
+          locations={locations}
+          stores={stores}
+          groups={groups}
+          units={units}
+          onEdit={(kind, entity) => setSimpleDialog({ kind, entity })}
+          onDelete={(entity, id, name) => setDeleteTarget({ entity, id, name })}
+        />
 
         <TabsContent value="sections" className="space-y-3">
           <div className="flex justify-end">
