@@ -575,3 +575,37 @@ Stage Summary:
 - Ключевые артефакты: download/deploy-0.25.1.zip, download/github-0.25.1.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-26/, scripts/vision-qa-26.sh, scripts/vlm-qa-26.mjs; новые модули: app-shell/{app-sidebar,app-bottom-nav,lazy-views,use-swipe-navigation}, calendar/{calendar-shared,calendar-grids,calendar-agenda}, household/{chore-form-schema,chore-assignment-fields,chore-form-dialog,chore-action-dialogs,battery-form-dialog,equipment-form-dialog,task-dialogs}, stock/{stock-dialog-shared,purchase-dialog,consume-open-dialogs,inventory-transfer-dialogs}, settings/{settings-controls,settings-sections}, master-data/{userfield-basic-controls,userfield-file-control}, assets/{asset-table,asset-section-header}.
 - SHA256: deploy 76406b6b1837db9f18c34c90e22d1437710d97e402b42416b1bcbe6784240024; github dfaf6224e4e71a1ae405be74442cd978833b68c2a7b7d8b75d7bc1d6b2ec2214.
 - Превью-сервер (bun run dev, :3000) работает на demo.grocy.info (env восстановлен).
+
+---
+Task ID: 28
+Agent: main (Z.ai)
+Task: Итерация #27 — завершение декомпозиции файлов-долгов: оставшиеся 9 файлов >500 строк, релиз 0.25.2
+
+Work Log:
+- Направление: задокументированный кандидат «Дальше» #26 (завершение декомпозиции — 9 оставшихся файлов-долгов). Цель итерации — полное выполнение RULES.md 1.11: 0 файлов >500 строк, кроме освобождённых словарей локализации. Метод тот же, что в #26: механический перенос кода по ответственности, tsc после каждого файла, поведение не меняется, импортная поверхность потребителей сохранена (barrel-реэкспорты shopping-dialogs / master-data-dialogs / use-household).
+- Инцидент .env (третий): при возобновлении сессии песочница снова затёрла .env (GROCY_BASE_URL+SESSION_SECRET → мусорная DATABASE_URL). Восстановлен git restore; dev-сервер перезапущен, BFF проверен на живом демо (system/info 4.7.1).
+- shopping-view 684 → 402 + shopping-rows.tsx 302: ShoppingGroupSection/ShoppingRow/PurchaseChips (строки, группы, чипы покупок) вынесены; оркестратор остаётся.
+- shopping-dialogs 641 → barrel 12 + shopping-add-dialogs 188 (InlineAddProduct) + purchase-dialogs 291 (PurchaseName/DeletePurchase/ShoppingPurchaseDialog) + checkout-dialog 202 (CheckoutDialog).
+- dashboard-view 670 → 228 + dashboard-grid 480 + dashboard-cards 93: WidgetCard/WidgetRow — в cards; свитч отрисовки 22 виджетов + секции + «все скрыты» — в grid (hooks usePermissions/useCanHousehold/useDashboardPrefs вызываются внутри сетки); оркестратор — агрегации, price, шапка, диалог настроек; пропсы сетки типизированы через ReturnType хуков/логики (DashboardGridProps, 34 поля). DashboardTarget остаётся экспортом dashboard-view (потребители app-shell — type-only), grid берёт import type.
+- tasks-tab 668 → 449 + task-columns 230: taskColumns + TaskRowContent (таблица/карточки/компакт). chores-tab 523 → 454 + chore-actions 83: ChoreActions.
+- master-data-view 641 → 464 + master-list-shell 98 (RowAction/EntityRow/TabCount/MasterListShell) + simple-entity-tabs 145 (4 таба простых сущностей, onEdit/onDelete колбэками); MASTER_TABS/MasterTab возвращены в оркестратор (первоначально попали в вырезку — поймано tsc).
+- master-data-dialogs 548 → barrel 9 + simple-entity-dialog 181 (DeleteConfirmDialog + SimpleEntityDialog) + product-form-dialog 391 (схема + ProductFormDialog).
+- use-household 539 → 7 файлов: household-mutation-base 39 (useInvalidation + useScheduleMutationBase + ScheduleOutcome), use-household-queries 92, use-chore-mutations 139, use-battery-mutations 85, use-equipment-mutations 92, use-task-mutations 142, use-household = barrel 46. Сборка scripts/split-use-household.py (перенос по диапазонам строк).
+- stock-overview 514 → 428 + stock-table 134: табличный режим (StockTableSection: шапка с выбором страницы, строка колоночных фильтров, ColumnFilterInput) вынесен; карточный/компактный режимы и оркестратор остались.
+- Итог аудита: файлов >500 строк в src (кроме i18n-словарей en/ru 954/952) — 0. Долг 16 → 9 (#26) → 0 (#27).
+- Ворота: vitest 366/366 (44 файла); tsc 0; eslint 0 ошибок (ровно 9 известных предупреждений RHF+img — бейзлайн не изменился); npm audit --omit=dev 0 vulns (0 новых пакетов); SAST/DAST N/A — чистый перенос кода.
+- Vision QA (vision-qa-27.sh, 8 скриншотов десктоп+мобайл): структурный тур по снапшотам 7/8 автоматных чеков (сайдбар/колонки склада/чипы покупок/вкладка задач/действия дел/мобайл-покупки); 8-й чек (вкладка «Места») — регекс-артефакт: клик попал в tablist, вкладка не переключилась; перепроверен вручную точным кликом по табу с пересъёмом скриншота (tabpanel «Места 5»: Fridge/Pantry/Candy cupboard + Изменить/Удалить) и фиксом селектора в скрипте. VLM-проход НЕ выполнен: API в этой сессии не принимает image-content (ошибка 400 «недопустимый type у messages.content, допустим только ['text']»; до этого 25+ минут 429 на все ретраи) — скриншоты заархивированы в docs/project/vision-qa-27/ для отложенного VLM-просмотра; митигация: рефакторинг без изменения поведения + структурные проверки по снапшотам + полные юнит/интеграционные ворота.
+- Релиз 0.25.2+build.45 (патч — без функциональных изменений): VERSION, CHANGELOG, tz.md §7 (правило 1.11 выполнено полностью), SBOM 704, архивы deploy/github (269/329 файлов), верификация: sha256sum -c OK, testzip OK, VERSION внутри 0.25.2+build.45, 19 новых файлов сплита внутри обоих архивов, утечек docs/* нет.
+
+Итерация #27 — завершение декомпозиции файлов-долгов (9 оставшихся)
+Сделано:  shopping-view 684→402+302; shopping-dialogs 641→barrel+3; dashboard-view 670→228+480+93; tasks-tab 668→449+230; chores-tab 523→454+83; master-data-view 641→464+98+145; master-data-dialogs 548→barrel+181+391; use-household 539→7 файлов; stock-overview 514→428+134 — файлов-долгов 16→0 (словари локализации освобождены правилом); .env восстановлен (3-е затирание песочницей)
+Ворота:   unit/integration 366/366 · tsc 0 · eslint 0 ошибок (9 известных предупреждений) · deps: 0 vulns (0 новых пакетов) · vision: структурный тур 7/8 + ручная перепроверка вкладки «Места»; VLM недоступен (API 400 на image-content — скриншоты в vision-qa-27 для отложенного просмотра) · smoke живой · архивы sha256+testzip OK, VERSION внутри, 19/19 новых файлов
+Уровни:   L1 — задокументированный кандидат «Дальше» #26 по правилу 1.11; релиз-патч 0.25.2 semver-корректен (без изменений поведения)
+Вопросы:  нет
+Дальше:   сопровождение; при восстановлении VLM-API — отложенный прогон vlm-qa-27.mjs по архивным скриншотам
+
+Stage Summary:
+- Релиз 0.25.2+build.45 собран и проверен: правило RULES.md 1.11 (≤500 строк) выполнено полностью — все 16 файлов-долгов разрезаны за итерации #26+#27, остались только словари локализации.
+- Ключевые артефакты: download/deploy-0.25.2.zip, download/github-0.25.2.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-27/, scripts/vision-qa-27.sh, scripts/vlm-qa-27.mjs, scripts/split-use-household.py; новые модули: shopping/{shopping-rows,shopping-add-dialogs,purchase-dialogs,checkout-dialog}, dashboard/{dashboard-cards,dashboard-grid}, household/{task-columns,chore-actions,household-mutation-base,use-household-queries,use-chore-mutations,use-battery-mutations,use-equipment-mutations,use-task-mutations}, master-data/{master-list-shell,simple-entity-tabs,simple-entity-dialog,product-form-dialog}, stock/stock-table.
+- SHA256: deploy a7d118da4daf5b5c64c77f80a0e8ac6f59c767671e00b328d59c66bdd7638ae8; github 2bb0d9c03d4ebe8a05506e7b3e8526ec37bee72ed17232ea3871a77be9caf0dd.
+- Превью-сервер (bun run dev, :3000) работает на demo.grocy.info.
