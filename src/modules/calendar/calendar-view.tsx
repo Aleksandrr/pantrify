@@ -1,24 +1,10 @@
 "use client";
 
-import {
-  BatteryCharging,
-  Brush,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Download,
-  Link2,
-  ListTodo,
-  Package,
-  Plus,
-  Utensils,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Link2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  type CalendarEvent,
   type CalendarEventTarget,
   type CalendarSource,
   CALENDAR_SOURCES,
@@ -29,18 +15,31 @@ import {
   monthMatrix,
   sourceCounts,
 } from "./calendar-logic";
+import {
+  DEFAULT_SOURCE_COLOR,
+  SOURCE_ICONS,
+  SOURCE_LABEL,
+  VIEW_MODES,
+  VIEW_MODE_VALUES,
+  type ViewMode,
+  DayCard,
+  isoOf,
+  localDayDate,
+  weekDays,
+  weekdayLabels,
+} from "./calendar-shared";
+import { MonthGrid, WeekGrid } from "./calendar-grids";
+import { CalendarShareDialog, DayAgenda, ListAgenda } from "./calendar-agenda";
 import { getCalendarIcal, getCalendarSharingLink } from "@/lib/grocy/endpoints/files";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { settingString, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { useStock, useProducts } from "@/modules/stock/use-stock";
-import { useSaveTask, useTasks, useChoresCurrent, useChoreObjects, useBatteriesCurrent } from "@/modules/household/use-household";
+import { useTasks, useChoresCurrent, useChoreObjects, useBatteriesCurrent } from "@/modules/household/use-household";
 import { useMealPlanEntries, useMealPlanSections, useRecipes } from "@/modules/recipes/use-recipes";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useSwipeTabs } from "@/components/app-shell/swipe-tabs";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -51,235 +50,6 @@ import { cn } from "@/lib/utils";
  *  (calendar_color_*, editable in settings → calendar). The client-only
  *  warranty (#15) and all-dates asset (#17) sources were removed by the
  *  person's explicit call — custom-asset dates are NOT calendar events. */
-
-type SourceIcon = typeof Package;
-type ViewMode = "month" | "week" | "day" | "list";
-
-const SOURCE_ICONS: Record<CalendarSource, SourceIcon> = {
-  product: Package,
-  task: ListTodo,
-  chore: Brush,
-  battery: BatteryCharging,
-  mealplan: Utensils,
-};
-
-/** Grocy's default calendar colors (user_settings calendar_color_*). */
-const DEFAULT_SOURCE_COLOR: Record<CalendarSource, string> = {
-  product: "#007bff",
-  task: "#28a745",
-  chore: "#ffc107",
-  battery: "#17a2b8",
-  mealplan: "#6c757d",
-};
-
-const SOURCE_LABEL: Record<CalendarSource, "sourceProduct" | "sourceTask" | "sourceChore" | "sourceBattery" | "sourceMealPlan"> = {
-  product: "sourceProduct",
-  task: "sourceTask",
-  chore: "sourceChore",
-  battery: "sourceBattery",
-  mealplan: "sourceMealPlan",
-};
-
-const VIEW_MODES: { value: ViewMode; labelKey: "viewMonth" | "viewWeek" | "viewDay" | "viewList" }[] = [
-  { value: "month", labelKey: "viewMonth" },
-  { value: "week", labelKey: "viewWeek" },
-  { value: "day", labelKey: "viewDay" },
-  { value: "list", labelKey: "viewList" },
-];
-
-const VIEW_MODE_VALUES = VIEW_MODES.map((mode) => mode.value);
-
-/** Monday-first weekday initials/short names from a fixed ISO week. */
-function weekdayLabels(locale: string, style: "short" | "long" = "short"): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday: style });
-  const labels: string[] = [];
-  for (let day = 1; day <= 7; day += 1) {
-    const date = new Date(2024, 0, day); // 2024-01-01 is a Monday.
-    labels.push(style === "short" ? formatter.format(date).replace(".", "") : formatter.format(date));
-  }
-  return labels;
-}
-
-function localDayDate(iso: string): Date {
-  const parts = iso.split("-");
-  return new Date(Number(parts[0] ?? 1970), Number(parts[1] ?? 1) - 1, Number(parts[2] ?? 1));
-}
-
-function isoOf(date: Date): string {
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** The Monday-starting week of the anchor date (7 ISO dates). */
-function weekDays(anchor: Date): string[] {
-  const monday = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - ((anchor.getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
-    return isoOf(day);
-  });
-}
-
-const MAX_PILLS = 3;
-
-function EventPill({
-  event,
-  color,
-  onOpen,
-  tall,
-}: {
-  event: CalendarEvent;
-  color: string;
-  onOpen: (target: CalendarEventTarget) => void;
-  tall?: boolean;
-}) {
-  const t = useTranslations("calendar");
-  const Icon = SOURCE_ICONS[event.source];
-  return (
-    <button
-      type="button"
-      onClick={(event_) => {
-        event_.stopPropagation();
-        onOpen(event.target);
-      }}
-      className={cn(
-        "flex w-full items-center gap-1 rounded-md border-l-2 px-1 text-left text-[11px] leading-none transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-        tall ? "h-7" : "h-5",
-      )}
-      style={{ borderLeftColor: color }}
-      title={event.time !== null ? `${event.time} · ${event.title}` : event.title}
-      aria-label={`${t(SOURCE_LABEL[event.source])}: ${event.title}`}
-    >
-      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />
-      {event.time !== null && <span className="shrink-0 tabular-nums text-muted-foreground">{event.time}</span>}
-      <Icon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="truncate">{event.title}</span>
-    </button>
-  );
-}
-
-/** Quick "create task for this day" form (day card + day view). */
-function DayTaskForm({ day, onCreated }: { day: string; onCreated?: () => void }) {
-  const t = useTranslations("calendar");
-  const saveTask = useSaveTask();
-  const [taskName, setTaskName] = useState("");
-
-  const submit = (): void => {
-    const name = taskName.trim();
-    if (name.length === 0) return;
-    setTaskName("");
-    saveTask.mutate(
-      {
-        id: null,
-        name,
-        description: "",
-        dueDate: day,
-        categoryId: "none",
-        assignedToUserId: "none",
-        userfieldValues: null,
-      },
-      {
-        onError: () => setTaskName(name),
-      },
-    );
-  };
-
-  return (
-    <form
-      className="flex gap-2"
-      onSubmit={(event_) => {
-        event_.preventDefault();
-        submit();
-        onCreated?.();
-      }}
-    >
-      <Input
-        value={taskName}
-        onChange={(event_) => setTaskName(event_.target.value)}
-        placeholder={t("dayTaskPlaceholder")}
-        aria-label={t("dayTaskPlaceholder")}
-        maxLength={255}
-        disabled={saveTask.isPending}
-      />
-      <Button type="submit" size="sm" disabled={saveTask.isPending || taskName.trim().length === 0}>
-        <Plus className="size-4" aria-hidden />
-        {t("dayCreate")}
-      </Button>
-    </form>
-  );
-}
-
-/** Day card: the day's schedule plus a quick "create task for this day". */
-function DayCard({
-  day,
-  events,
-  colors,
-  canCreateTask,
-  onOpenEvent,
-  onClose,
-}: {
-  day: string;
-  events: readonly CalendarEvent[];
-  colors: Record<CalendarSource, string>;
-  canCreateTask: boolean;
-  onOpenEvent: (target: CalendarEventTarget) => void;
-  onClose: () => void;
-}) {
-  const t = useTranslations("calendar");
-  const tCommon = useTranslations("common");
-  const locale = useLocale();
-
-  return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CalendarDays className="size-5 text-primary" aria-hidden />
-            {localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="space-y-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("daySchedule")}</p>
-          {events.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-              {t("dayEmpty")}
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {events.map((event) => (
-                <li key={event.id} className="rounded-lg transition-colors hover:bg-muted/50">
-                  <EventPill
-                    event={event}
-                    color={colors[event.source]}
-                    onOpen={(target) => {
-                      onClose();
-                      onOpenEvent(target);
-                    }}
-                    tall
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {canCreateTask && (
-          <div className="space-y-2 border-t pt-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("dayNewTask")}</p>
-            <DayTaskForm day={day} />
-            <p className="text-xs text-muted-foreground">{t("dayCreateHint")}</p>
-          </div>
-        )}
-
-        <DialogFooter className="sm:justify-start">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {tCommon("close")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEventTarget) => void }) {
   const t = useTranslations("calendar");
@@ -605,226 +375,47 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
           <Skeleton className="h-96 w-full rounded-xl" />
         </div>
       ) : viewMode === "month" ? (
-        <>
-          {/* Month: hairline grid (Monday-first), desktop. */}
-          <div className="hidden md:block" role="grid" aria-label={periodTitle}>
-            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-[11px] font-medium text-muted-foreground">
-              {weekdays.map((label) => (
-                <p key={label} className="bg-muted/50 py-1.5 capitalize">
-                  {label}
-                </p>
-              ))}
-            </div>
-            <div className="mt-px grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-t-0 bg-border">
-              {weeks.flat().map((day) => {
-                const inMonth = isSameMonth(day, anchor.getFullYear(), anchor.getMonth());
-                const dayEvents = byDay.get(day) ?? [];
-                const isToday = day === todayIso;
-                return (
-                  <div
-                    key={day}
-                    role="gridcell"
-                    aria-label={dayLabel(day)}
-                    onClick={() => setDayDialog(day)}
-                    className={cn(
-                      // Iteration #12: tighter cells so a 6-week month fits a
-                      // 1080p viewport without extra scrolling.
-                      "flex min-h-24 cursor-pointer flex-col gap-0.5 bg-background p-1 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 xl:min-h-26",
-                      !inMonth && "bg-muted/30",
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setDayDialog(day)}
-                        className={cn(
-                          "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-                          isToday && "bg-primary text-primary-foreground",
-                          !isToday && (inMonth ? "text-foreground hover:bg-muted" : "text-muted-foreground/70 hover:bg-muted/60"),
-                        )}
-                        aria-label={t("openDayCard", { day: dayLabel(day) })}
-                      >
-                        {Number(day.slice(8, 10))}
-                      </button>
-                      {dayEvents.length > MAX_PILLS && (
-                        <span className="rounded px-1 text-[11px] font-medium text-muted-foreground">
-                          +{dayEvents.length - MAX_PILLS}
-                        </span>
-                      )}
-                    </div>
-                    {dayEvents.slice(0, MAX_PILLS).map((event) => (
-                      <EventPill key={event.id} event={event} color={colors[event.source]} onOpen={openEvent} />
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Month: compact mobile grid with dots. */}
-          <div className="md:hidden" role="grid" aria-label={periodTitle}>
-            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-center text-[11px] font-medium text-muted-foreground">
-              {weekdays.map((label) => (
-                <p key={label} className="bg-muted/50 py-1.5 capitalize">
-                  {label.slice(0, 2)}
-                </p>
-              ))}
-            </div>
-            <div className="mt-px grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-t-0 bg-border">
-              {weeks.flat().map((day) => {
-                const inMonth = isSameMonth(day, anchor.getFullYear(), anchor.getMonth());
-                const dayEvents = byDay.get(day) ?? [];
-                const isToday = day === todayIso;
-                const dots = dayEvents.slice(0, 3).map((event) => colors[event.source]);
-                // E1 (plans/016): more than three events fold into a «+N» hint
-                // instead of overflowing the cell.
-                const moreCount = dayEvents.length - dots.length;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() => setDayDialog(day)}
-                    aria-label={t("openDayCard", { day: dayLabel(day) })}
-                    className={cn(
-                      "flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 bg-background py-1.5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted/60",
-                      !inMonth && "bg-muted/30",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-                        isToday && "bg-primary text-primary-foreground",
-                        !isToday && (inMonth ? "text-foreground" : "text-muted-foreground/70"),
-                      )}
-                    >
-                      {Number(day.slice(8, 10))}
-                    </span>
-                    <span className="flex h-3 items-center gap-0.5" aria-hidden>
-                      {dots.map((dot, index) => (
-                        <span key={index} className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
-                      ))}
-                      {moreCount > 0 && (
-                        <span className="text-[9px] font-semibold leading-none text-muted-foreground">
-                          +{moreCount}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </>
+        <MonthGrid
+          weeks={weeks}
+          byDay={byDay}
+          weekdays={weekdays}
+          anchor={anchor}
+          todayIso={todayIso}
+          periodTitle={periodTitle}
+          colors={colors}
+          dayLabel={dayLabel}
+          onDayClick={setDayDialog}
+          onOpenEvent={openEvent}
+        />
       ) : viewMode === "week" ? (
-        /* Week: one column per weekday with the day's events. */
-        <div className="overflow-x-auto">
-          <div className="grid min-w-160 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-7">
-            {week.map((day, index) => {
-              const dayEvents = byDay.get(day) ?? [];
-              const isToday = day === todayIso;
-              return (
-                <div key={day} className={cn("flex min-h-64 flex-col bg-background", index >= 5 && "bg-muted/20")}>
-                  <button
-                    type="button"
-                    onClick={() => setDayDialog(day)}
-                    aria-label={t("openDayCard", { day: dayLabel(day) })}
-                    className={cn(
-                      "flex items-center justify-between gap-2 border-b bg-muted/50 px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                      isToday && "bg-primary/10",
-                    )}
-                  >
-                    <span className="capitalize">{weekdaysLong[index]}</span>
-                    <span
-                      className={cn(
-                        "flex size-5 items-center justify-center rounded-full tabular-nums",
-                        isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-                      )}
-                    >
-                      {Number(day.slice(8, 10))}
-                    </span>
-                  </button>
-                  <div className="flex flex-1 flex-col gap-0.5 p-1">
-                    {dayEvents.length === 0 ? (
-                      <p className="pt-2 text-center text-[11px] text-muted-foreground/60">—</p>
-                    ) : (
-                      dayEvents.map((event) => (
-                        <EventPill key={event.id} event={event} color={colors[event.source]} onOpen={openEvent} tall />
-                      ))
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <WeekGrid
+          week={week}
+          byDay={byDay}
+          weekdaysLong={weekdaysLong}
+          todayIso={todayIso}
+          colors={colors}
+          dayLabel={dayLabel}
+          onDayClick={setDayDialog}
+          onOpenEvent={openEvent}
+        />
       ) : viewMode === "day" ? (
-        /* Day: the agenda for one date + quick task creation. */
-        <div className="space-y-4 rounded-xl border bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold capitalize">{periodTitle}</p>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("daySchedule")}</p>
-          </div>
-          {(byDay.get(anchorIso) ?? []).length === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-              {t("dayEmpty")}
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {(byDay.get(anchorIso) ?? []).map((event) => (
-                <li key={event.id} className="rounded-lg transition-colors hover:bg-muted/50">
-                  <EventPill event={event} color={colors[event.source]} onOpen={openEvent} tall />
-                </li>
-              ))}
-            </ul>
-          )}
-          {canCreateTask && (
-            <div className="space-y-2 border-t pt-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("dayNewTask")}</p>
-              <DayTaskForm day={anchorIso} />
-              <p className="text-xs text-muted-foreground">{t("dayCreateHint")}</p>
-            </div>
-          )}
-        </div>
+        <DayAgenda
+          anchorIso={anchorIso}
+          periodTitle={periodTitle}
+          byDay={byDay}
+          colors={colors}
+          canCreateTask={canCreateTask}
+          onOpenEvent={openEvent}
+        />
       ) : (
-        /* List: the anchor month as a chronological agenda. */
-        <div className="space-y-4">
-          {(() => {
-            const days = [...byDay.entries()]
-              .filter(([day]) => isSameMonth(day, anchor.getFullYear(), anchor.getMonth()))
-              .sort(([a], [b]) => a.localeCompare(b));
-            if (days.length === 0) {
-              return (
-                <p className="rounded-xl border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">
-                  {t("dayEmpty")}
-                </p>
-              );
-            }
-            return days.map(([day, dayEvents]) => (
-              <section key={day} className="overflow-hidden rounded-xl border bg-card" aria-label={dayLabel(day)}>
-                <button
-                  type="button"
-                  onClick={() => setDayDialog(day)}
-                  aria-label={t("openDayCard", { day: dayLabel(day) })}
-                  className="flex w-full items-center justify-between gap-2 border-b bg-muted/50 px-3.5 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                >
-                  <span className="text-sm font-semibold capitalize">
-                    {localDayDate(day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
-                  </span>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
-                    {dayEvents.length}
-                  </span>
-                </button>
-                <ul className="space-y-1 p-2">
-                  {dayEvents.map((event) => (
-                    <li key={event.id} className="rounded-lg transition-colors hover:bg-muted/50">
-                      <EventPill event={event} color={colors[event.source]} onOpen={openEvent} tall />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ));
-          })()}
-        </div>
+        <ListAgenda
+          byDay={byDay}
+          anchor={anchor}
+          colors={colors}
+          dayLabel={dayLabel}
+          onDayClick={setDayDialog}
+          onOpenEvent={openEvent}
+        />
       )}
 
       {dayDialog !== null && (
@@ -839,26 +430,12 @@ export function CalendarView({ onOpenEvent }: { onOpenEvent: (target: CalendarEv
       )}
 
       {shareUrl !== null && (
-        <Dialog open onOpenChange={(open) => (!open ? setShareUrl(null) : undefined)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Link2 className="size-5 text-primary" aria-hidden />
-                {t("shareTitle")}
-              </DialogTitle>
-            </DialogHeader>
-            <Input readOnly value={shareUrl} aria-label={t("shareTitle")} onFocus={(event) => event.currentTarget.select()} />
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setShareUrl(null)}>
-                {tCommon("close")}
-              </Button>
-              <Button onClick={() => void copyShareUrl()}>
-                <Copy className="size-4" aria-hidden />
-                {copied ? t("copied") : t("copy")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <CalendarShareDialog
+          shareUrl={shareUrl}
+          copied={copied}
+          onCopy={() => void copyShareUrl()}
+          onClose={() => setShareUrl(null)}
+        />
       )}
     </div>
   );

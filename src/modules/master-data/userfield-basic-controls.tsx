@@ -1,0 +1,366 @@
+"use client";
+
+import { Check, Loader2, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import {
+  formatLinkValue,
+  joinChecklistValue,
+  parseLinkValue,
+  splitChecklistValue,
+  userfieldOptions,
+  type Userfield,
+} from "@/lib/grocy/schemas/custom";
+import { useAddUserfieldListValue } from "./use-custom-data";
+import { type UserfieldValue } from "./userfield-controls";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+
+const ADD_VALUE = "__add_value__";
+
+/**
+ * Shared inline "new value" row (design.md §10): input + confirm/cancel,
+ * Enter commits, Escape cancels. The busy state disables everything while
+ * the config update is in flight.
+ */
+function InlineAddValue({
+  onCommit,
+  onCancel,
+  busy,
+}: {
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const t = useTranslations("masterData");
+  const tCommon = useTranslations("common");
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    <div className="flex gap-1.5">
+      <Input
+        ref={inputRef}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (text.trim().length > 0 && !busy) onCommit(text);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            if (!busy) onCancel();
+          }
+        }}
+        placeholder={t("addValuePlaceholder")}
+        aria-label={t("addValue")}
+        disabled={busy}
+        className="h-9"
+      />
+      <Button
+        type="button"
+        size="icon"
+        className="size-9 shrink-0"
+        aria-label={tCommon("add")}
+        disabled={busy || text.trim().length === 0}
+        onClick={() => onCommit(text)}
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
+      </Button>
+      <Button
+        type="button"
+        size="icon"
+        variant="outline"
+        className="size-9 shrink-0"
+        aria-label={tCommon("cancel")}
+        disabled={busy}
+        onClick={onCancel}
+      >
+        <X className="size-4" aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
+function useCommitNewOption(field: Userfield) {
+  const addValue = useAddUserfieldListValue();
+
+  const commit = (text: string, onDone: (option: string) => void): void => {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return;
+    addValue.mutate(
+      { fieldId: field.id, value: trimmed },
+      {
+        onSuccess: (option) => {
+          if (option.length > 0) onDone(option);
+        },
+      },
+    );
+  };
+
+  return { commit, busy: addValue.isPending };
+}
+
+/** preset-list (and legacy dropdown-list): select + "add value on the fly". */
+export function PresetListControl({
+  field,
+  value,
+  onChange,
+  disabled,
+}: {
+  field: Userfield;
+  value: UserfieldValue;
+  onChange: (value: UserfieldValue) => void;
+  disabled?: boolean | undefined;
+}) {
+  const t = useTranslations("masterData");
+  const [adding, setAdding] = useState(false);
+  const { commit, busy } = useCommitNewOption(field);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef(false);
+
+  // Keyboard flow: after a successful inline add, land on the select that
+  // received the new value — but only once it is enabled again (it is
+  // disabled while the config update is in flight).
+  useEffect(() => {
+    if (pendingFocusRef.current && !busy && !adding) {
+      pendingFocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [busy, adding]);
+
+  // Include the current value even when it is missing from the config
+  // (legacy rows, or the moment right after an inline add while the
+  // definitions query refetches) — the select must never flash empty.
+  const options = useMemo(() => {
+    const list = userfieldOptions(field);
+    return value.length > 0 && !list.includes(value) ? [...list, value] : list;
+  }, [field, value]);
+
+  return (
+    <div className="space-y-2">
+      <Select
+        value={value}
+        onValueChange={(next) => {
+          if (next === ADD_VALUE) {
+            setAdding(true);
+            return;
+          }
+          onChange(next);
+        }}
+        disabled={disabled || busy}
+      >
+        <SelectTrigger ref={triggerRef} aria-label={field.caption}>
+          <SelectValue placeholder={t("none")} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="">{t("none")}</SelectItem>
+          {options.map((option) => (
+            <SelectItem key={option} value={option}>
+              {option}
+            </SelectItem>
+          ))}
+          <SelectSeparator />
+          <SelectItem value={ADD_VALUE} className="text-primary">
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="size-3.5" aria-hidden />
+              {t("addValue")}
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      {adding && (
+        <InlineAddValue
+          busy={busy}
+          onCancel={() => setAdding(false)}
+          onCommit={(text) =>
+            commit(text, (option) => {
+              onChange(option);
+              setAdding(false);
+              pendingFocusRef.current = true;
+            })
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** preset-checklist: toggle chips (comma-joined value) + inline add. */
+export function ChecklistControl({
+  field,
+  value,
+  onChange,
+  disabled,
+}: {
+  field: Userfield;
+  value: UserfieldValue;
+  onChange: (value: UserfieldValue) => void;
+  disabled?: boolean | undefined;
+}) {
+  const t = useTranslations("masterData");
+  const [adding, setAdding] = useState(false);
+  const { commit, busy } = useCommitNewOption(field);
+  const pendingChipRef = useRef<string | null>(null);
+  const chipRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  // After an inline add the keyboard lands on the newly added chip (once
+  // the chips are interactive again — they are disabled while busy).
+  useEffect(() => {
+    const target = pendingChipRef.current;
+    if (target !== null && !busy && !adding) {
+      pendingChipRef.current = null;
+      chipRefs.current.get(target)?.focus();
+    }
+  }, [busy, adding]);
+
+  const selected = useMemo(() => splitChecklistValue(value), [value]);
+  const options = useMemo(() => {
+    const list = userfieldOptions(field);
+    for (const item of selected) {
+      if (!list.includes(item)) list.push(item);
+    }
+    return list;
+  }, [field, selected]);
+
+  const toggle = (option: string): void => {
+    const next = selected.includes(option)
+      ? selected.filter((item) => item !== option)
+      : [...selected, option];
+    onChange(joinChecklistValue(next));
+  };
+
+  return (
+    <div className="space-y-2">
+      {options.length === 0 && !adding && (
+        <p className="text-sm text-muted-foreground">{t("noOptions")}</p>
+      )}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={field.caption}>
+        {options.map((option) => {
+          const active = selected.includes(option);
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={active}
+              disabled={disabled || busy}
+              onClick={() => toggle(option)}
+              ref={(el) => {
+                if (el !== null) chipRefs.current.set(option, el);
+                else chipRefs.current.delete(option);
+              }}
+              className={cn(
+                "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                active
+                  ? "border-primary/30 bg-primary/10 text-primary"
+                  : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+                (disabled || busy) && "cursor-not-allowed opacity-60",
+              )}
+            >
+              {active && <Check className="mr-1 size-3" aria-hidden />}
+              {option}
+            </button>
+          );
+        })}
+        {!adding && (
+          <button
+            type="button"
+            disabled={disabled || busy}
+            onClick={() => setAdding(true)}
+            aria-label={t("addValue")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              (disabled || busy) && "cursor-not-allowed opacity-60",
+            )}
+          >
+            <Plus className="size-3" aria-hidden />
+            {t("addValueShort")}
+          </button>
+        )}
+      </div>
+      {adding && (
+        <InlineAddValue
+          busy={busy}
+          onCancel={() => setAdding(false)}
+          onCommit={(text) =>
+            commit(text, (option) => {
+              onChange(joinChecklistValue([...selected, option]));
+              setAdding(false);
+              pendingChipRef.current = option;
+            })
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** link-with-title: two inputs, JSON { title, link } like Grocy stores it. */
+export function LinkWithTitleControl({
+  field,
+  value,
+  onChange,
+  disabled,
+}: {
+  field: Userfield;
+  value: UserfieldValue;
+  onChange: (value: UserfieldValue) => void;
+  disabled?: boolean | undefined;
+}) {
+  const t = useTranslations("masterData");
+  const [link, setLink] = useState(() => parseLinkValue(value));
+  const lastEmitted = useRef(value);
+
+  // External value changes (dialog reset, undo) win over local edits.
+  useEffect(() => {
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setLink(parseLinkValue(value));
+    }
+  }, [value]);
+
+  const emit = (): void => {
+    const next = formatLinkValue(link);
+    lastEmitted.current = next;
+    onChange(next);
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <Input
+        value={link.title}
+        onChange={(event) => setLink((prev) => ({ ...prev, title: event.target.value }))}
+        onBlur={emit}
+        placeholder={t("linkTitlePlaceholder")}
+        aria-label={`${field.caption} — ${t("linkTitlePlaceholder")}`}
+        disabled={disabled}
+      />
+      <Input
+        type="url"
+        value={link.link}
+        onChange={(event) => setLink((prev) => ({ ...prev, link: event.target.value }))}
+        onBlur={emit}
+        placeholder={t("linkUrlPlaceholder")}
+        aria-label={`${field.caption} — ${t("linkUrlPlaceholder")}`}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+/** File names on disk: random prefix + cleaned extension (Grocy pattern). */

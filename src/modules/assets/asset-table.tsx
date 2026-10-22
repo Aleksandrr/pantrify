@@ -1,0 +1,247 @@
+"use client";
+
+import { Pencil, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { recordTitle } from "./asset-record";
+import { type AssetDeleteTarget } from "./asset-dialogs";
+import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { type ListColumn } from "@/components/list/list-views";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { Userentity, Userfield, UserobjectRow } from "@/lib/grocy/schemas/custom";
+
+/** Table columns for a userentity's records: the title plus its
+ *  "show as column" userfields — mirroring Grocy's userobjects table. */
+export function assetColumns({
+  entity,
+  columns,
+  fallbackTitle,
+  canEdit,
+  onOpenRecord,
+  setObjectDialog,
+  setDeleteTarget,
+  journal,
+}: {
+  entity: Userentity;
+  columns: Userfield[];
+  fallbackTitle: (id: number) => string;
+  canEdit: boolean;
+  onOpenRecord: (recordId: number) => void;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
+}): ListColumn<UserobjectRow>[] {
+  return [
+    {
+      // The title column header: the caption of the field the title comes
+      // from, or a generic «record» header (iteration #12 — table headers).
+      header: columns[0]?.caption ?? entity.caption,
+      filterText: (row) => recordTitle(columns, row, fallbackTitle),
+      cell: (row) => {
+        const title = recordTitle(columns, row, fallbackTitle);
+        return (
+          <button
+            type="button"
+            onClick={() => onOpenRecord(row.id)}
+            aria-label={title}
+            className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            {title}
+          </button>
+        );
+      },
+    },
+    ...columns.slice(1, 4).map(
+      (field): ListColumn<UserobjectRow> => ({
+        header: field.caption,
+        filterText: (row) => formatUserfieldValue(field, row.values[field.name] ?? ""),
+        cell: (row) => {
+          const value = row.values[field.name] ?? "";
+          if (field.type === "checkbox") {
+            return <span className="text-muted-foreground">{value === "1" ? "✓" : "—"}</span>;
+          }
+          const rendered = formatUserfieldValue(field, value);
+          return rendered.length > 0 ? (
+            <span className="block max-w-48 truncate text-sm">{rendered}</span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          );
+        },
+        hiddenOnMobile: true,
+      }),
+    ),
+    {
+      header: "",
+      className: "w-20",
+      cell: (row) => (
+        <AssetRowActions
+          entity={entity}
+          row={row}
+          title={recordTitle(columns, row, fallbackTitle)}
+          canEdit={canEdit}
+          setObjectDialog={setObjectDialog}
+          setDeleteTarget={setDeleteTarget}
+          journal={journal}
+          compact
+        />
+      ),
+    },
+  ];
+}
+
+/** Edit / delete actions for one record row (permission-gated). */
+export function AssetRowActions({
+  entity,
+  row,
+  title,
+  canEdit,
+  setObjectDialog,
+  setDeleteTarget,
+  journal,
+  compact = false,
+}: {
+  entity: Userentity;
+  row: UserobjectRow;
+  title: string;
+  canEdit: boolean;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
+  compact?: boolean;
+}) {
+  const tCommon = useTranslations("common");
+  if (!canEdit) return null;
+  return (
+    <span className={compact ? "flex justify-end gap-0.5" : "flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100"}>
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-foreground",
+          "size-11 rounded-lg",
+        )}
+        aria-label={`${tCommon("edit")} — ${title}`}
+        onClick={() => setObjectDialog({ entity, object: row })}
+      >
+        <Pencil className="size-4" aria-hidden />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "text-muted-foreground hover:text-destructive",
+          "size-11 rounded-lg",
+        )}
+        aria-label={`${tCommon("remove")} — ${title}`}
+        onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title, journal })}
+      >
+        <Trash2 className="size-4" aria-hidden />
+      </Button>
+    </span>
+  );
+}
+
+/** Row content for the cards / compact modes of a userentity's records. */
+export function AssetRowContent({
+  entity,
+  row,
+  columns,
+  locale,
+  fallbackTitle,
+  canEdit,
+  onOpenRecord,
+  setObjectDialog,
+  setDeleteTarget,
+  journal,
+  compact = false,
+}: {
+  entity: Userentity;
+  row: UserobjectRow;
+  columns: Userfield[];
+  locale: string;
+  fallbackTitle: (id: number) => string;
+  canEdit: boolean;
+  onOpenRecord: (recordId: number) => void;
+  setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
+  setDeleteTarget: (target: AssetDeleteTarget | null) => void;
+  journal: Userentity | null;
+  compact?: boolean;
+}) {
+  const title = recordTitle(columns, row, fallbackTitle);
+  if (compact) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => onOpenRecord(row.id)}
+          aria-label={title}
+          className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {title}
+        </button>
+        {columns.length > 1 &&
+          (() => {
+            const field = columns[1];
+            if (field === undefined) return null;
+            return (
+              <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline">
+                {formatUserfieldValue(field, row.values[field.name] ?? "")}
+              </span>
+            );
+          })()}
+        <AssetRowActions
+          entity={entity}
+          row={row}
+          title={title}
+          canEdit={canEdit}
+          setObjectDialog={setObjectDialog}
+          setDeleteTarget={setDeleteTarget}
+          journal={journal}
+          compact
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onOpenRecord(row.id)}
+          aria-label={title}
+          className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {/* block — an inline span ignores truncate's overflow, letting the
+              title run under the row's action icons (36px measured overlap). */}
+          <span className="block truncate">{title}</span>
+        </button>
+        {columns.length > 0 && (
+          <p className="truncate text-xs text-muted-foreground">
+            {columns
+              .slice(1)
+              .map((field) => {
+                const value = row.values[field.name] ?? "";
+                if (field.type === "checkbox") {
+                  return value === "1" ? field.caption : null;
+                }
+                const rendered = formatUserfieldValue(field, value);
+                return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;
+              })
+              .filter((part): part is string => part !== null)
+              .join(" · ") || formatDateTime(row.row_created_timestamp, locale)}
+          </p>
+        )}
+      </div>
+      <AssetRowActions
+        entity={entity}
+        row={row}
+        title={title}
+        canEdit={canEdit}
+        setObjectDialog={setObjectDialog}
+        setDeleteTarget={setDeleteTarget}
+        journal={journal}
+      />
+    </>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { CalendarClock, CalendarOff, CircleOff, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { formatRelativeDays, formatShortDate } from "@/lib/format";
 import { daysUntil } from "@/lib/stock-logic";
@@ -15,6 +16,42 @@ import {
   formatWeeklyDays,
 } from "./household-logic";
 import type { ChoreObject } from "@/lib/grocy/schemas/household";
+import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+
+/** Weekday numbers as Grocy stores them (Mon=1 … Sun=7). */
+export const WEEKDAY_NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/** Short localized weekday names aligned with WEEKDAY_NUMBERS. */
+export function useWeekdayNames(): string[] {
+  const locale = useLocale();
+  return useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    return WEEKDAY_NUMBERS.map((day) => formatter.format(new Date(Date.UTC(2026, 9, 4 + day))).replace(".", ""));
+  }, [locale]);
+}
+
+/** Shared dialog footer with error line + cancel/save buttons. */
+export function SaveRow({ busy, error, onCancel }: { busy: boolean; error: unknown; onCancel: () => void }) {
+  const tCommon = useTranslations("common");
+  return (
+    <>
+      {error !== null && error !== undefined && (
+        <p className="text-sm text-destructive" role="alert">
+          {error instanceof Error && error.message.length > 0 ? error.message : tCommon("error")}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          {tCommon("cancel")}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {tCommon("save")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
 
 /** daysUntil for full DB timestamps ("YYYY-MM-DD HH:MM:SS"). */
 function daysUntilDb(value: string, now: Date): number {
