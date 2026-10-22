@@ -542,3 +542,36 @@ Stage Summary:
 - Ключевые артефакты: download/deploy-0.25.0.zip, download/github-0.25.0.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-25/, scripts/vision-qa-25.sh, scripts/vlm-qa-25.mjs, src/lib/csv.ts, src/modules/master-data/product-actions.tsx.
 - SHA256: deploy 92e6723f65699b125f2e684c2ed4241e570813a26d7c788d88c8a591c1ff52bd; github b96a878fe905f1d2586cd39e775f06cbb901dd718eecc8ba686d9027604027f9.
 - Превью-сервер (bun run dev, :3000) перезапущен и работает.
+
+---
+Task ID: 27
+Agent: main (Z.ai)
+Task: Итерация #26 — декомпозиция файлов-долгов: 7 крупнейших файлов (≥715 строк) разрезаны по ответственности, релиз 0.25.1
+
+Work Log:
+- Направление: задокументированный кандидат «Дальше» #25 (декомпозиция файлов-долгов, план worklog #13, RULES.md 1.11 «Гигиена файлов»: ≤500 строк, словари локализации не считаются). Исходный долг: 16 логических файлов >500 строк, топ — household-dialogs 1252. Решение: за одну итерацию закрыть 7 худших (все ≥715); метод — механический перенос кода (sed-вырезки + рукописные заголовки/швы), tsc после каждого файла, полный прогон в конце; поведение не меняется, импортная поверхность потребителей сохранена (barrel-реэкспорты household-dialogs/stock-dialogs).
+- household-dialogs 1252 → 8 файлов: chore-form-schema (схема zod), chore-assignment-fields (AssignmentHint + ChoreAssignmentSection с Control-пропами), chore-form-dialog (~405), chore-action-dialogs (Reschedule/Merge + dbToInputValue), battery-form-dialog, equipment-form-dialog, task-dialogs (форма+категория), household-dialogs = barrel; общие SaveRow/useWeekdayNames/WEEKDAY_NUMBERS → household-ui. Тесты домохозяйства 59/59.
+- app-shell 895 → 5: app-sidebar (NAV_ITEMS + стор рейла + SidebarNav), app-bottom-nav (TAB_ICONS + BottomNav/BottomTab/MoreSheet), use-swipe-navigation (хук свайпов), lazy-views (14 lazy-вьюх + ViewFallback), app-shell (оркестратор + OfflineBanner). Тесты шелла 25/25.
+- calendar-view 865 → 4: calendar-shared (SOURCE_* константы, хелперы дат, EventPill, DayTaskForm, DayCard), calendar-grids (MonthGrid десктоп+мобайл, WeekGrid), calendar-agenda (DayAgenda, ListAgenda, CalendarShareDialog), calendar-view (оркестратор с цепочкой видов через компоненты). Тесты календаря 23/23.
+- asset-view 752 → 4: asset-table (assetColumns + AssetRowActions/AssetRowContent), asset-section-header (шапка раздела с меню), asset-view 478 (список/фильтры/диалоги). Тесты активов 35/35 (вкл. checkout-labels/lifecycle).
+- settings-view 748 → 3: settings-controls (Number/Switch/Color), settings-sections (AccentPicker, ProfileSection, ShoppingListSetting, TabbarSection, GrocySettingsHint), settings-view (SETTINGS_TABS + оркестратор). Тесты настроек 12/12.
+- stock-dialogs 732 → 5: stock-dialog-shared (DialogProps + хелперы дат/чисел), purchase-dialog, consume-open-dialogs, inventory-transfer-dialogs, stock-dialogs = barrel. Тесты склада 35/35.
+- userfield-controls 715 → 3: userfield-basic-controls (InlineAddValue/useCommitNewOption + PresetList/Checklist/LinkWithTitle), userfield-file-control (FileControl + randomStoredName), userfield-controls (диспетчер UserfieldControl + userfieldTypeLabels + formatUserfieldValue + UserfieldSection). Тесты юзерфилдов 34/34.
+- ИНЦИДЕНТ .env: vision QA поймал 503 «no_connection» на все Grocy-запросы — коммит 0801294 (обрыв #25) случайно заменил .env (GROCY_BASE_URL + SESSION_SECRET → мусорная DATABASE_URL, нигде не используемая). Восстановлен из git-истории; dev-сервер перезапущен, BFF снова на demo.grocy.info (system/info: 4.7.1). На релизные архивы не влияло (поставляется .env.example).
+- Vision QA (vision-qa-26.sh, 8 скриншотов десктоп+мобайл, VLM vlm-qa-26.mjs): сайдбар/дашборд/хоз/календарь/справочники/настройки/диалог дела/мобайл — 8/8 чисто. VLM-заметки: обрезка пилюль событий в узких ячейках — штатное поведение (truncate); «кнопка N поверх нижней навигации» на мобайл-дашборде — dev-бейдж Next.js Dev Tools, в проде отсутствует. Soft-чеки тура (grid/assignment) сверены снапшотами: сетка месяца рендерится (gridcell «вторник, 29 сентября»…), секция назначений в диалоге («Кому назначается»/«Не назначать») — ложные отрицательные regex тура.
+- Ворота: vitest 366/366 (44 файла); tsc 0; eslint 0 ошибок (ровно 9 известных предупреждений RHF+img — бейзлайн не изменился); npm audit --omit=dev 0 vulns (0 новых пакетов); SAST/DAST N/A — чистый перенос кода, маршруты/зависимости/поверхность атаки не менялись; smoke живой: сервер 200, Grocy-данные текут, диалоги работают.
+- Долг: 16 → 9 файлов >500 строк (максимум 684 — shopping-view); все новые файлы <500.
+- Релиз 0.25.1+build.43 (патч — без функциональных изменений): VERSION, CHANGELOG (декомпозиция + .env-инцидент), tz.md §7, SBOM 704, архивы deploy/github (250/310 файлов, sha256 OK, testzip OK, VERSION внутри, новые файлы сплита внутри).
+
+Итерация #26 — декомпозиция файлов-долгов (7 худших)
+Сделано:  household-dialogs 1252→8, app-shell 895→5, calendar-view 865→4, asset-view 752→4, settings-view 748→3, stock-dialogs 732→5, userfield-controls 715→3 — разрез по ответственности, поведение не менялось (barrel-реэкспорты сохранили импорты потребителей); восстановлен .env (инцидент обрыва #25 — 503 «no_connection» на превью, пойман vision QA)
+Ворота:   unit/integration 366/366 · tsc 0 · eslint 0 ошибок (9 известных предупреждений) · vision: 8 скриншотов VLM чисто (2 заметки: штатная обрезка пилюль, dev-бейдж Next.js) · smoke живой · deps: 0 vulns (0 новых пакетов) · SAST/DAST: N/A (чистый перенос кода) · архивы sha256+testzip OK
+Уровни:   L1 — задокументированный кандидат «Дальше» #25 по правилу 1.11; выбор «7 худших за итерацию» — автономный (контекст одной сессии); релиз-патч 0.25.1 — semver-корректен (без изменений поведения)
+Вопросы:  нет
+Дальше:  завершение декомпозиции — 9 оставшихся файлов-долгов (shopping-view 684, dashboard-view 670, tasks-tab 668, shopping-dialogs 641, master-data-view 641, master-data-dialogs 548, use-household 539, chores-tab 523, stock-overview 514); далее — сопровождение
+
+Stage Summary:
+- Релиз 0.25.1+build.43 собран и проверен: чистая рефакторинговая итерация — 7 крупнейших файлов разрезаны по ответственности без изменения поведения, все ворота зелёные, файловый долг сокращён 16→9 (максимум 684).
+- Ключевые артефакты: download/deploy-0.25.1.zip, download/github-0.25.1.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-26/, scripts/vision-qa-26.sh, scripts/vlm-qa-26.mjs; новые модули: app-shell/{app-sidebar,app-bottom-nav,lazy-views,use-swipe-navigation}, calendar/{calendar-shared,calendar-grids,calendar-agenda}, household/{chore-form-schema,chore-assignment-fields,chore-form-dialog,chore-action-dialogs,battery-form-dialog,equipment-form-dialog,task-dialogs}, stock/{stock-dialog-shared,purchase-dialog,consume-open-dialogs,inventory-transfer-dialogs}, settings/{settings-controls,settings-sections}, master-data/{userfield-basic-controls,userfield-file-control}, assets/{asset-table,asset-section-header}.
+- SHA256: deploy 76406b6b1837db9f18c34c90e22d1437710d97e402b42416b1bcbe6784240024; github dfaf6224e4e71a1ae405be74442cd978833b68c2a7b7d8b75d7bc1d6b2ec2214.
+- Превью-сервер (bun run dev, :3000) работает на demo.grocy.info (env восстановлен).
