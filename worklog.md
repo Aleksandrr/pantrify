@@ -609,3 +609,33 @@ Stage Summary:
 - Ключевые артефакты: download/deploy-0.25.2.zip, download/github-0.25.2.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json, docs/project/vision-qa-27/, scripts/vision-qa-27.sh, scripts/vlm-qa-27.mjs, scripts/split-use-household.py; новые модули: shopping/{shopping-rows,shopping-add-dialogs,purchase-dialogs,checkout-dialog}, dashboard/{dashboard-cards,dashboard-grid}, household/{task-columns,chore-actions,household-mutation-base,use-household-queries,use-chore-mutations,use-battery-mutations,use-equipment-mutations,use-task-mutations}, master-data/{master-list-shell,simple-entity-tabs,simple-entity-dialog,product-form-dialog}, stock/stock-table.
 - SHA256: deploy a7d118da4daf5b5c64c77f80a0e8ac6f59c767671e00b328d59c66bdd7638ae8; github 2bb0d9c03d4ebe8a05506e7b3e8526ec37bee72ed17232ea3871a77be9caf0dd.
 - Превью-сервер (bun run dev, :3000) работает на demo.grocy.info.
+
+---
+Task ID: 29
+Agent: main (Z.ai)
+Task: Итерация #28 — отложенный VLM-прогон итерации #27 (закрытие долговеса Vision QA) + патч-сопровождение зависимостей
+
+Work Log:
+- Направление: задокументированный кандидат «Дальше» #27 (сопровождение; при восстановлении VLM-API — отложенный прогон vlm-qa-27.mjs по архивным скриншотам).
+- .env восстановлен из git (4-е затирание песочницей при возобновлении сессии: GROCY_BASE_URL+SESSION_SECRET → мусорная DATABASE_URL). Dev-сервер поднят, BFF проверен на demo.grocy.info (system/info 4.7.1).
+- Корневая причина провала VLM в #27 найдена и закрыта: скрипты звали zai.chat.completions.create() — этот endpoint принимает ТОЛЬКО текст (400 code 1210 «messages.content.type допустим ['text']»); для изображений нужен отдельный метод createVision() → POST /chat/completions/vision. Проба scripts/vlm-probe-28.mjs (один скриншот) прошла мгновенно — API был доступен всё время, «недоступность» в #27 была ошибкой диагностики (429-окна до 400 отвели на ложный след). vlm-qa-27.mjs поправлен на createVision + thinking disabled.
+- Отложенный VLM-прогон по 8 архивным скриншотам docs/project/vision-qa-27/ выполнен (результаты в vlm-results.txt): 8/8 поверхностей чисто — сайдбар/сетка дашборда, таблица склада с фильтрами, чипы покупок+сводка, задачи, дела, справочники (товары/места), мобайл 390px (строки в границах, нижняя навигация цела). 6 автофлагов SUSPICIOUS — ложные срабатывания грубого регекса на отрицаниях («наложений НЕ наблюдается», «нет обрезок»); ручной разбор каждого ответа обязателен, вердикт — чисто.
+- Две содержательные заметки VLM проверены по коду, обе = намеренный дизайн: (1) действия строк справочников/склада/активов — ховер-ревил на десктопе (master-list-shell.tsx:47 и др.: md:opacity-0 + md:group-hover:opacity-100 + md:focus-visible:opacity-100, на мобиле всегда видны); (2) в задачах чекбокс «выполнено» + имя-кнопка «изменить» + кнопки действий в колонке (task-columns.tsx) — всё в DOM. Дефектов нет.
+- Знание об SDK закэшировано по правилу 5.2: docs/lib/z-ai-web-dev-sdk/{README,api,gotchas}.md — версия 0.0.18, главная мина create≠createVision, паттерн 429-ретраев, заметка о ложных срабатываниях регекса.
+- Сопровождение зависимостей: npm outdated → 4 патч-обновления в пределах мажоров через bun (канонический lockfile — bun.lock, Dockerfile frozen-lockfile): @hookform/resolvers 5.9.2, @tanstack/react-query 5.104.5, happy-dom 21.0.4, bun-types 1.4.4 (bun update поднял нижние границы диапазонов в package.json). package-lock.json (локальный, в архивы не входит) перегенерирован из фактического дерева — раньше протухал с 17 окт, аудит мог смотреть неактуальный граф.
+- Мажорные кандидаты НЕ обновлялись (правило 4.1 — мажоры всегда L3): lucide-react 0.525→1.61, typescript 5.9→7.0, eslint 9.39→10.13, @hookform/resolvers 5.9→6.0. Вынесены в «Вопросы».
+- Ворота: vitest 366/366 (44 файла); tsc 0; eslint 0 ошибок (ровно 9 известных предупреждений RHF+img — бейзлайн); npm audit --omit=dev 0 vulns (по свежему package-lock); smoke: сервер 200 + 8/8 Grocy BFF-эндпоинтов 200, данные текут; vision: отложенный проход 8/8 чисто (ядро итерации); SAST/DAST: N/A — код приложения не менялся (QA-скрипты, докá, патч-бампы в пределах semver; поверхность атаки не менялась, аудит зависимостей зелёный).
+- Релиз НЕ резался: изменений кода приложения нет, поставляемые архивы 0.25.2+build.45 валидны (скрипты/докá в них не входят; bun.lock подхватится следующим релизом). VERSION остаётся 0.25.2.
+- Коммиты: test(vision) — закрытие отложенного VLM-прохода + кэш SDK; chore(deps) — патч-бампы + синхронизация package-lock.
+
+Итерация #28 — отложенный VLM-прогон #27 + патч-сопровождение зависимостей
+Сделано:  причина провала VLM найдена (create отвергает image-content, нужен createVision) и закрыта; отложенный проход по 8 скриншотам: 8/8 чисто, 6 автофлагов — ложные срабатывания регекса на отрицаниях, дизайн-паттерны подтверждены по коду; кэш docs/lib/z-ai-web-dev-sdk (5.2); 4 патч-бампа зависимостей (bun, канонический lockfile); package-lock синхронизирован с деревом; .env восстановлен (4-е затирание)
+Ворота:   unit/integration 366/366 · tsc 0 · eslint 0 ошибок (9 известных предупреждений) · deps: 0 vulns · vision: 8/8 чисто (отложенный проход #27 закрыт) · smoke живой (200 + 8/8 BFF) · SAST/DAST: N/A (код приложения не менялся)
+Уровни:   L1 — задокументированный кандидат «Дальше» #27; патч-бампы в пределах мажоров — штатное сопровождение (4.1); мажоры не тронуты (L3, в вопросах)
+Вопросы:  мажорные обновления на одобрение человека: lucide-react 1.61 (breaking иконок нет, но мажор), typescript 7.0, eslint 10, @hookform/resolvers 6.0 — каждое L3 по 4.1; рекомендация: отложить до следующей фичевой итерации, обновлять по одному с полными воротами
+Дальше:   сопровождение; кандидаты: (а) пакет мажорных обновлений зависимостей (после одобрения), (б) продуктовые планы docs/plans — все статусы done/rejected, новых фич из ТЗ не осталось — уточнить у человека приоритеты
+
+Stage Summary:
+- Отложенное долговес Vision QA итерации #27 закрыто: 8/8 скриншотов чисто, ворота vision полностью зелёные. Причина старого провала — неверный метод SDK (create вместо createVision), знание закэшировано в docs/lib.
+- Зависимости: 4 патч-обновления (bun.lock канонический), package-lock синхронизирован, 0 vulns. Мажорные кандидаты (lucide-react 1.x, ts 7, eslint 10, resolvers 6) — на одобрение человека (L3).
+- Релиза не было (код приложения не менялся); VERSION 0.25.2+build.45, архивы валидны. Коммиты: test(vision) + chore(deps). Dev-сервер (:3000) работает на demo.grocy.info.
