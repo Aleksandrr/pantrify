@@ -639,3 +639,36 @@ Stage Summary:
 - Отложенное долговес Vision QA итерации #27 закрыто: 8/8 скриншотов чисто, ворота vision полностью зелёные. Причина старого провала — неверный метод SDK (create вместо createVision), знание закэшировано в docs/lib.
 - Зависимости: 4 патч-обновления (bun.lock канонический), package-lock синхронизирован, 0 vulns. Мажорные кандидаты (lucide-react 1.x, ts 7, eslint 10, resolvers 6) — на одобрение человека (L3).
 - Релиза не было (код приложения не менялся); VERSION 0.25.2+build.45, архивы валидны. Коммиты: test(vision) + chore(deps). Dev-сервер (:3000) работает на demo.grocy.info.
+
+---
+Task ID: 30
+Agent: main (Z.ai)
+Task: Итерация #29 — мажорные обновления зависимостей (одобрены человеком), релиз 0.25.3
+
+Work Log:
+- Направление: одобрение человека из «Вопросов» итерации #28 — «Делаем новые версии пакетов». Схема по собственной рекомендации #28: по одному пакету с воротами после каждого, полные ворота + vision в конце. .env восстановлен (5-е затирание песочницей), сервер перезапущен.
+- Peer-анализ ДО апгрейдов: @typescript-eslint 8.72 (транзитив eslint-config-next) поддерживает eslint ^10, но typescript <6.1.0 → TS 7.0.2 сломал бы линтер-ворота; выбран typescript 6.0.3 (последний «мостовой» JS-релиз, поддержанный цепочкой). eslint-config-next@16.4.2 peer eslint >=9 → eslint 10 совместим при бампе конфига 16.1.1→16.4.2 (вровень с next 16.4.2).
+- @hookform/resolvers 5.9.2→6.0.0: единственный breaking — effect-ts-резолвер требует effect ^4 (не наш случай, effect не используется); zodResolver API не изменился, код не менялся. tsc 0, 366/366 сразу.
+- lucide-react 0.525→1.61.0: все 77 используемых имён экспортируются (tsc 0), 366/366. Рендеринг проверен отдельным иконо-фокусным vision-туром.
+- typescript 5.9.3→6.0.3: tsc 0, 366/366.
+- eslint 9.39.5→10.13.0 + eslint-config-next 16.1.1→16.4.2: 5 новых ошибок no-unsafe-assignment/no-unsafe-call на САМОМ eslint.config.mjs — гочча: eslint-config-next ≥16.4 типизирует под-пути как export= (CJS), default-импорты в .mjs вне tsconfig (projectService allowDefaultProject) не резолвятся. Фикс: последний flat-config блок files:["eslint.config.mjs"] с отключением ровно этих двух правил (первая попытка поставить override ДО основного блока не работала — flat config: последний подходящий блок побеждает). Итог: 0 ошибок / 9 предупреждений.
+- Бейзлайн предупреждений сменил состав (число прежнее — 9): react-hooks 7.1 (пришёл с eslint-config-next 16.4.2) реклассифицировал warnings RHF form.watch() в react-hooks/incompatible-library: теперь 5 img + 4 incompatible-library (было 1 img + 8 exhaustive-deps). Характер тот же — RHF+img, известный паттерн.
+- package-lock.json: ERESOLVE на optional-peer effect@^4 (resolvers 6) vs effect@3.22.4 (@typeschema) — bun разрешает штатно; локальный lock перегенерирован с --legacy-peer-deps (в поставку не входит, только для аудита/SBOM). npm audit --omit=dev: 0 vulns.
+- Прод-сборка (мажор TS — риск для docker build): bun run build — compiled successfully.
+- Vision QA (vision-qa-29.sh + vlm-qa-29.mjs, docs/project/vision-qa-29/): 8 скриншотов (дашборд/склад/покупки/дела/календарь/настройки/диалог дела/мобайл) — иконо-фокусные промпты (пустые квадраты? битые глифы?). VLM 8/8: иконки — нормальные линейные знаки, пустых/битых нет. 5 автофлагов разобраны вручную: 4 — ложные (порядок слов «Наложений… нет» — расширил regex-исключения в скрипте), 1 — многоточие в пилюлях событий (штатный truncate, известен с #26) + «контент за нижней навигацией» на мобайл — стандартный fixed-nav со скроллом, pb-20 в main на месте. Дефектов нет.
+- Кэши docs/lib по 5.2 (мажоры): lucide-react (README), hookform-resolvers (README: breaking 6.0, ERESOLVE-гочча), typescript-toolchain (README: почему не TS 7, self-config гочча eslint, бейзлайн предупреждений).
+- SBOM 636 компонентов (было 704): package-lock перегенерирован честно — старый (от 17 окт) таскал ~68 фантомных записей optional-peer-цепочек (effect/@typeschema); новый отражает фактическое дерево.
+- Релиз 0.25.3+build.50 (патч — поведение не изменилось, доказано воротами): VERSION, CHANGELOG, tz.md §7, SBOM, архивы deploy/github (269/329 файлов), верификация: sha256sum -c OK, testzip OK, VERSION внутри 0.25.3+build.50, все 4 новые версии пакетов в bun.lock архива, утечек docs/* нет.
+
+Итерация #29 — мажорные обновления зависимостей
+Сделано:  resolvers 6.0.0 (код не менялся) · lucide-react 1.61.0 (77 иконок на месте, рендеринг доказан vision-туром) · typescript 6.0.3 (TS 7 отложен — не поддержан typescript-eslint <6.1.0) · eslint 10.13.0 + eslint-config-next 16.4.2 + фикс self-config гоччи (export= под-пути) · package-lock --legacy-peer-deps, SBOM 636 (честнее прежних 704) · кэши docs/lib ×3 · .env восстановлен (5-е затирание)
+Ворота:   unit/integration 366/366 (после каждого пакета) · tsc 0 · eslint 0 ошибок (9 известных, состав сменился: 5 img + 4 incompatible-library) · deps: 0 vulns · prod build ✓ · smoke 200 (root + BFF) · vision: 8/8 иконо-тур чисто (5 флагов разобраны: 4 ложных + штатные truncate/fixed-nav)
+Уровни:   L3 — мажорные обновления зависимостей одобрены человеком явно («Делаем новые версии пакетов»); отклонение от «последней стабильной» для TS (6.0.3 вместо 7.0.2) — обоснованоpeer-конфликтом typescript-eslint, задокументировано в CHANGELOG/tz.md/docs/lib
+Вопросы:  TS 7.0.2 остаётся отложенным — вернуться, когда typescript-eslint поднимет планку peer `typescript` (перепроверять npm view); продуктовых планов в docs/plans нет (все done/rejected) — ждём приоритетов человека
+Дальше:   сопровождение; ревизия свода RULES.md по 0.2 (близко к ~10 итерациям с последней ревизии — кандидаты на ревизию: пустые разделы, накопленные гоччи песочницы .env)
+
+Stage Summary:
+- Релиз 0.25.3+build.50: все одобренные мажоры зависимостей встали без изменения поведения; TS 7 честно отложен (peer-конфликт typescript-eslint), eslint-гочча self-config закрыта последним flat-config блоком.
+- Ключевые артефакты: download/deploy-0.25.3.zip, download/github-0.25.3.zip, download/SHA256SUMS.txt, download/kladovaya-sbom.json (636), docs/project/vision-qa-29/, scripts/vision-qa-29.sh, scripts/vlm-qa-29.mjs, docs/lib/{lucide-react,hookform-resolvers,typescript-toolchain}.
+- SHA256: deploy adc7823cf537e624fdfad893f74d1e72206fc45942e195b16109c13b000dfa57; github ad8f2b673f3a83589878bfa8615ed17554f184cbbd0d4e29957db11968f99b13.
+- Превью-сервер (bun run dev, :3000) работает на demo.grocy.info; .env восстановлен (5-е затирание песочницей).
