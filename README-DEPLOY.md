@@ -8,12 +8,12 @@
 ## Быстрый старт
 
 ```bash
-unzip deploy-0.1.0.zip && cd deploy-0.1.0
+unzip deploy-<version>.zip && cd deploy-<version>
 ./deploy.sh            # интерактивный мастер: проверит окружение, спросит подтверждение
                        # или: ./deploy.sh --non-interactive  (для CI/скриптов)
 ```
 
-Мастер: сборка образа на месте → запуск контейнера → healthcheck → smoke-проверка (`/` + `/api/grocy/system/info`).
+Мастер: сборка образа на месте → запуск контейнера → healthcheck → smoke-проверка (`/` + `/api/grocy/system/info`). Тег образа и версия в UI настроек читаются из файла `VERSION` в архиве — руками не задаются.
 
 ## Переменные окружения (`.env`)
 
@@ -23,6 +23,7 @@ unzip deploy-0.1.0.zip && cd deploy-0.1.0
 | `GROCY_API_KEY` | нет | Ключ API Grocy (пуст для demo-режима; можно задать через UI) |
 | `SESSION_SECRET` | да (генерируется автоматически) | 32+ байта hex — ключ шифрования cookie подключения (`openssl rand -hex 32`) |
 | `PANTRIFY_PORT` | нет | Внешний порт (по умолчанию 3000) |
+| `PANTRIFY_VERSION` | нет | Тег образа (экспортируется `deploy.sh` из `VERSION`; вручную — только для ручной `docker compose build`) |
 
 ## Смена инстанса Grocy без пересборки
 

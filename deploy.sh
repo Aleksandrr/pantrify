@@ -8,10 +8,9 @@
 
 set -euo pipefail
 
-VERSION="0.1.0"
-IMAGE="pantrify:${VERSION}"
 COMPOSE_FILE="$(dirname "$0")/docker-compose.yml"
 ENV_FILE="$(dirname "$0")/.env"
+VERSION_FILE="$(dirname "$0")/VERSION"
 
 NON_INTERACTIVE=0
 if [[ "${1:-}" == "--non-interactive" ]]; then
@@ -28,6 +27,14 @@ die() { printf '\033[1;31m[deploy]\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ -f "$COMPOSE_FILE" ]] || die "docker-compose.yml not found next to this script"
 command -v docker >/dev/null 2>&1 || die "docker is required but not installed"
+
+# Image tag follows the single source of truth (RULES.md 11.1): the VERSION
+# file staged next to this script by the release archive. The "+build.N"
+# suffix is stripped — '+' is not valid in a docker image tag.
+[[ -f "$VERSION_FILE" ]] || die "VERSION file not found next to this script"
+VERSION="$(sed 's/+.*//' "$VERSION_FILE")"
+export PANTRIFY_VERSION="${VERSION}"
+IMAGE="pantrify:${VERSION}"
 
 check_env() {
   if [[ ! -f "$ENV_FILE" ]]; then

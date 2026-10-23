@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: pantrify:0.1.0
+    image: pantrify:${PANTRIFY_VERSION:-latest}
     container_name: pantrify
     restart: unless-stopped
     ports:
@@ -14,7 +14,6 @@ services:
       GROCY_API_KEY: ${GROCY_API_KEY:-}
       # REQUIRED in production: key for encrypting the connection cookie
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
-      NEXT_PUBLIC_APP_VERSION: 0.1.0
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

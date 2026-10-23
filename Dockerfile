@@ -12,12 +12,14 @@ RUN npm install -g bun@1.3.14
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
-COPY tsconfig.json next.config.ts postcss.config.mjs components.json eslint.config.mjs vitest.config.ts ./
+# App version flows from the VERSION file (RULES.md 11.1, single source of
+# truth): next.config.ts reads it during `bun run build` and inlines
+# NEXT_PUBLIC_APP_VERSION into the bundle. No hardcoded ENV here.
+COPY tsconfig.json next.config.ts postcss.config.mjs components.json eslint.config.mjs vitest.config.ts VERSION ./
 COPY src ./src
 COPY public ./public
 
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV NEXT_PUBLIC_APP_VERSION=0.1.0
 
 RUN bun run build
 
