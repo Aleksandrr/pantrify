@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:8149db63-ee67-46df-a706-62e155690454",
+  "serialNumber": "urn:uuid:51af7348-a5ad-463b-b6d2-a4e391ea68d2",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-23T05:23:21.070Z",
+    "timestamp": "2026-10-23T07:05:44.278Z",
     "component": {
       "type": "application",
       "name": "Pantrify",
@@ -27,6 +27,38 @@
       "name": "@alloc/quick-lru",
       "version": "5.3.0",
       "purl": "pkg:npm/@alloc%2Fquick-lru@5.3.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@asamuzakjp/css-color@7.1.7",
+      "name": "@asamuzakjp/css-color",
+      "version": "7.1.7",
+      "purl": "pkg:npm/@asamuzakjp%2Fcss-color@7.1.7",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@asamuzakjp/css-color/node_modules/lru-cache@11.5.3",
+      "name": "@asamuzakjp/css-color/node_modules/lru-cache",
+      "version": "11.5.3",
+      "purl": "pkg:npm/@asamuzakjp%2Fcss-color%2Fnode_modules%2Flru-cache@11.5.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@asamuzakjp/dom-selector@10.0.4",
+      "name": "@asamuzakjp/dom-selector",
+      "version": "10.0.4",
+      "purl": "pkg:npm/@asamuzakjp%2Fdom-selector@10.0.4",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@asamuzakjp/dom-selector/node_modules/lru-cache@11.5.3",
+      "name": "@asamuzakjp/dom-selector/node_modules/lru-cache",
+      "version": "11.5.3",
+      "purl": "pkg:npm/@asamuzakjp%2Fdom-selector%2Fnode_modules%2Flru-cache@11.5.3",
       "scope": "transitive"
     },
     {
@@ -191,6 +223,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@bramus/specificity@2.4.3",
+      "name": "@bramus/specificity",
+      "version": "2.4.3",
+      "purl": "pkg:npm/@bramus%2Fspecificity@2.4.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@cacheable/memory@2.2.0",
       "name": "@cacheable/memory",
       "version": "2.2.0",
@@ -203,6 +243,54 @@
       "name": "@cacheable/utils",
       "version": "2.5.0",
       "purl": "pkg:npm/@cacheable%2Futils@2.5.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/color-helpers@6.1.2",
+      "name": "@csstools/color-helpers",
+      "version": "6.1.2",
+      "purl": "pkg:npm/@csstools%2Fcolor-helpers@6.1.2",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/css-calc@3.4.3",
+      "name": "@csstools/css-calc",
+      "version": "3.4.3",
+      "purl": "pkg:npm/@csstools%2Fcss-calc@3.4.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/css-color-parser@4.2.6",
+      "name": "@csstools/css-color-parser",
+      "version": "4.2.6",
+      "purl": "pkg:npm/@csstools%2Fcss-color-parser@4.2.6",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/css-parser-algorithms@4.0.2",
+      "name": "@csstools/css-parser-algorithms",
+      "version": "4.0.2",
+      "purl": "pkg:npm/@csstools%2Fcss-parser-algorithms@4.0.2",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/css-syntax-patches-for-csstree@1.1.15",
+      "name": "@csstools/css-syntax-patches-for-csstree",
+      "version": "1.1.15",
+      "purl": "pkg:npm/@csstools%2Fcss-syntax-patches-for-csstree@1.1.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@csstools/css-tokenizer@4.0.2",
+      "name": "@csstools/css-tokenizer",
+      "version": "4.0.2",
+      "purl": "pkg:npm/@csstools%2Fcss-tokenizer@4.0.2",
       "scope": "transitive"
     },
     {
@@ -315,6 +403,14 @@
       "name": "@eslint/plugin-kit",
       "version": "0.7.3",
       "purl": "pkg:npm/@eslint%2Fplugin-kit@0.7.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@exodus/bytes@1.16.0",
+      "name": "@exodus/bytes",
+      "version": "1.16.0",
+      "purl": "pkg:npm/@exodus%2Fbytes@1.16.0",
       "scope": "transitive"
     },
     {
@@ -1743,6 +1839,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@types/trusted-types@2.0.7",
+      "name": "@types/trusted-types",
+      "version": "2.0.7",
+      "purl": "pkg:npm/@types%2Ftrusted-types@2.0.7",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@types/whatwg-mimetype@3.0.2",
       "name": "@types/whatwg-mimetype",
       "version": "3.0.2",
@@ -2263,6 +2367,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/bidi-js@1.1.0",
+      "name": "bidi-js",
+      "version": "1.1.0",
+      "purl": "pkg:npm/bidi-js@1.1.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/brace-expansion@5.0.12",
       "name": "brace-expansion",
       "version": "5.0.12",
@@ -2447,6 +2559,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/css-tree@3.2.1",
+      "name": "css-tree",
+      "version": "3.2.1",
+      "purl": "pkg:npm/css-tree@3.2.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/css.escape@1.5.1",
       "name": "css.escape",
       "version": "1.5.1",
@@ -2467,6 +2587,22 @@
       "name": "damerau-levenshtein",
       "version": "1.0.8",
       "purl": "pkg:npm/damerau-levenshtein@1.0.8",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/data-urls@8.0.0",
+      "name": "data-urls",
+      "version": "8.0.0",
+      "purl": "pkg:npm/data-urls@8.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/data-urls/node_modules/whatwg-mimetype@5.0.0",
+      "name": "data-urls/node_modules/whatwg-mimetype",
+      "version": "5.0.0",
+      "purl": "pkg:npm/data-urls%2Fnode_modules%2Fwhatwg-mimetype@5.0.0",
       "scope": "transitive"
     },
     {
@@ -2499,6 +2635,14 @@
       "name": "debug",
       "version": "4.4.3",
       "purl": "pkg:npm/debug@4.4.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/decimal.js@10.6.0",
+      "name": "decimal.js",
+      "version": "10.6.0",
+      "purl": "pkg:npm/decimal.js@10.6.0",
       "scope": "transitive"
     },
     {
@@ -2556,6 +2700,14 @@
       "version": "0.6.3",
       "purl": "pkg:npm/dom-accessibility-api@0.6.3",
       "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/dompurify@3.4.17",
+      "name": "dompurify",
+      "version": "3.4.17",
+      "purl": "pkg:npm/dompurify@3.4.17",
+      "scope": "required"
     },
     {
       "type": "library",
@@ -3311,6 +3463,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/html-encoding-sniffer@7.0.0",
+      "name": "html-encoding-sniffer",
+      "version": "7.0.0",
+      "purl": "pkg:npm/html-encoding-sniffer@7.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/icu-minify@4.14.9",
       "name": "icu-minify",
       "version": "4.14.9",
@@ -3527,6 +3687,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/is-potential-custom-element-name@1.0.1",
+      "name": "is-potential-custom-element-name",
+      "version": "1.0.1",
+      "purl": "pkg:npm/is-potential-custom-element-name@1.0.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/is-regex@1.2.1",
       "name": "is-regex",
       "version": "1.2.1",
@@ -3635,6 +3803,30 @@
       "name": "js-tokens",
       "version": "4.0.0",
       "purl": "pkg:npm/js-tokens@4.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsdom@30.1.3",
+      "name": "jsdom",
+      "version": "30.1.3",
+      "purl": "pkg:npm/jsdom@30.1.3",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsdom/node_modules/lru-cache@11.5.3",
+      "name": "jsdom/node_modules/lru-cache",
+      "version": "11.5.3",
+      "purl": "pkg:npm/jsdom%2Fnode_modules%2Flru-cache@11.5.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsdom/node_modules/whatwg-mimetype@5.0.0",
+      "name": "jsdom/node_modules/whatwg-mimetype",
+      "version": "5.0.0",
+      "purl": "pkg:npm/jsdom%2Fnode_modules%2Fwhatwg-mimetype@5.0.0",
       "scope": "transitive"
     },
     {
@@ -3851,6 +4043,14 @@
       "name": "math-intrinsics",
       "version": "1.1.0",
       "purl": "pkg:npm/math-intrinsics@1.1.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mdn-data@2.27.1",
+      "name": "mdn-data",
+      "version": "2.27.1",
+      "purl": "pkg:npm/mdn-data@2.27.1",
       "scope": "transitive"
     },
     {
@@ -4135,6 +4335,22 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/parse5@8.0.1",
+      "name": "parse5",
+      "version": "8.0.1",
+      "purl": "pkg:npm/parse5@8.0.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/parse5/node_modules/entities@8.1.0",
+      "name": "parse5/node_modules/entities",
+      "version": "8.1.0",
+      "purl": "pkg:npm/parse5%2Fnode_modules%2Fentities@8.1.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/path-exists@4.0.0",
       "name": "path-exists",
       "version": "4.0.0",
@@ -4327,6 +4543,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/require-from-string@2.0.2",
+      "name": "require-from-string",
+      "version": "2.0.2",
+      "purl": "pkg:npm/require-from-string@2.0.2",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/resolve@2.0.0-next.7",
       "name": "resolve",
       "version": "2.0.0-next.7",
@@ -4387,6 +4611,14 @@
       "name": "safe-regex-test",
       "version": "1.1.0",
       "purl": "pkg:npm/safe-regex-test@1.1.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/saxes@6.0.0",
+      "name": "saxes",
+      "version": "6.0.0",
+      "purl": "pkg:npm/saxes@6.0.0",
       "scope": "transitive"
     },
     {
@@ -4751,6 +4983,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/tr46@7.0.0",
+      "name": "tr46",
+      "version": "7.0.0",
+      "purl": "pkg:npm/tr46@7.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/ts-api-utils@2.5.0",
       "name": "ts-api-utils",
       "version": "2.5.0",
@@ -4855,6 +5095,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/undici@8.12.3",
+      "name": "undici",
+      "version": "8.12.3",
+      "purl": "pkg:npm/undici@8.12.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/undici-types@8.9.0",
       "name": "undici-types",
       "version": "8.9.0",
@@ -4935,10 +5183,34 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/w3c-xmlserializer@6.0.0",
+      "name": "w3c-xmlserializer",
+      "version": "6.0.0",
+      "purl": "pkg:npm/w3c-xmlserializer@6.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/webidl-conversions@8.0.1",
+      "name": "webidl-conversions",
+      "version": "8.0.1",
+      "purl": "pkg:npm/webidl-conversions@8.0.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/whatwg-mimetype@3.0.0",
       "name": "whatwg-mimetype",
       "version": "3.0.0",
       "purl": "pkg:npm/whatwg-mimetype@3.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/whatwg-url@17.3.0",
+      "name": "whatwg-url",
+      "version": "17.3.0",
+      "purl": "pkg:npm/whatwg-url@17.3.0",
       "scope": "transitive"
     },
     {
@@ -5035,6 +5307,22 @@
       "name": "ws",
       "version": "8.22.0",
       "purl": "pkg:npm/ws@8.22.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/xml-name-validator@5.0.0",
+      "name": "xml-name-validator",
+      "version": "5.0.0",
+      "purl": "pkg:npm/xml-name-validator@5.0.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/xmlchars@2.2.0",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "purl": "pkg:npm/xmlchars@2.2.0",
       "scope": "transitive"
     },
     {
