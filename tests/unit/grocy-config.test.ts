@@ -79,3 +79,47 @@ describe("grocyApiUrl", () => {
     );
   });
 });
+
+describe("grocyApiUrl namespace guard (iteration #34, defense-in-depth)", () => {
+  it("rejects dot-dot segments before any URL construction", () => {
+    expect(() => grocyApiUrl({ baseUrl: "https://host" }, [".."], "")).toThrow();
+    expect(() => grocyApiUrl({ baseUrl: "https://host" }, ["system", ".."], "")).toThrow();
+    expect(() => grocyApiUrl({ baseUrl: "https://host/grocy" }, ["..", ".."], "")).toThrow();
+  });
+  it("rejects dot and empty segments", () => {
+    expect(() => grocyApiUrl({ baseUrl: "https://host" }, ["."], "")).toThrow();
+    expect(() => grocyApiUrl({ baseUrl: "https://host" }, ["stock", ""], "")).toThrow();
+  });
+  it("keeps accepting legitimate segments (slash inside a segment stays encoded)", () => {
+    expect(grocyApiUrl({ baseUrl: "https://host" }, ["stock", "a/b"], "")).toBe(
+      "https://host/api/stock/a%2Fb",
+    );
+  });
+});
+
+describe("parseSealed SSRF regression (iteration #34)", () => {
+  it("rejects a sealed cookie pointing at a loopback literal", () => {
+    const sealed = sealConnection({ baseUrl: "http://127.0.0.1:9999" });
+    expect(sealed).toBeTruthy();
+    expect(openConnection(sealed ?? "")).toBeNull();
+  });
+  it("rejects link-local (cloud metadata) and private ranges", () => {
+    for (const baseUrl of ["http://169.254.169.254", "http://10.0.0.5", "http://192.168.1.10:8080", "http://[::1]:9999"]) {
+      const sealed = sealConnection({ baseUrl });
+      expect(openConnection(sealed ?? "")).toBeNull();
+    }
+  });
+  it("ALLOW_PRIVATE_GROCY=true re-enables private targets (self-hosted LAN profile)", () => {
+    process.env.ALLOW_PRIVATE_GROCY = "true";
+    try {
+      const sealed = sealConnection({ baseUrl: "http://127.0.0.1:9999" });
+      expect(openConnection(sealed ?? "")).toEqual({ baseUrl: "http://127.0.0.1:9999" });
+    } finally {
+      delete process.env.ALLOW_PRIVATE_GROCY;
+    }
+  });
+  it("public hosts keep working", () => {
+    const sealed = sealConnection({ baseUrl: "https://demo.grocy.info" });
+    expect(openConnection(sealed ?? "")).toEqual({ baseUrl: "https://demo.grocy.info" });
+  });
+});

@@ -34,6 +34,23 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Iteration #34 (public profile, privacy on shared machines): the app asks us
+// to drop the API cache on logout (DELETE /api/connection) and on instance
+// switch (successful re-connect) — cached Grocy payloads must not outlive the
+// session that fetched them. Best-effort: message events carry no waitUntil.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "purge-api-cache") {
+    void (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith("pantrify-api-"))
+          .map((key) => caches.delete(key)),
+      );
+    })();
+  }
+});
+
 async function handleApi(request) {
   const cache = await caches.open(API_CACHE);
   try {

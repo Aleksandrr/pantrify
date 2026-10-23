@@ -1,6 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { isPrivateIpLiteral } from "@/lib/grocy/private-network-guard";
 
 /**
  * Server-side connection config for the Grocy BFF proxy.
@@ -78,6 +79,11 @@ function parseSealed(value: unknown): GrocyConnection | null {
   const record = value as Record<string, unknown>;
   const normalized = normalizeBaseUrl(typeof record.url === "string" ? record.url : "");
   if (!normalized) return null;
+  // Iteration #34 (public profile): cookies sealed BEFORE the SSRF guard may
+  // carry private IP literals — reject them here (pure check, no DNS; a
+  // re-connection through the guarded POST is the legitimate path).
+  const host = new URL(normalized).hostname.replace(/^\[|\]$/g, "");
+  if (process.env.ALLOW_PRIVATE_GROCY !== "true" && isPrivateIpLiteral(host)) return null;
   const key = typeof record.key === "string" && record.key.length > 0 ? record.key : undefined;
   return { baseUrl: normalized, apiKey: key };
 }
@@ -132,8 +138,22 @@ export async function resolveConnection(): Promise<ResolvedConnection | null> {
 
 export function grocyApiUrl(connection: GrocyConnection, pathSegments: readonly (string | number)[], search: string): string {
   const base = new URL(connection.baseUrl);
+  // Namespace guard (iteration #34, defense-in-depth): dot-segments must not
+  // collapse out of the /api namespace on the upstream. Live behavior: Next.js
+  // canonicalizes encoded dot-segments BEFORE routing (DAST evidence), this
+  // guard protects against future framework changes and direct callers.
+  for (const segment of pathSegments) {
+    const s = String(segment);
+    if (s === "" || s === "." || s === "..") {
+      throw new Error(`Unsafe path segment rejected: ${JSON.stringify(s)}`);
+    }
+  }
   const apiPath = `${base.pathname === "/" ? "" : base.pathname}/api/${pathSegments.map((segment) => encodeURIComponent(segment)).join("/")}`;
   const url = new URL(apiPath, base);
+  const prefix = `${base.pathname === "/" ? "" : base.pathname}/api/`;
+  if (!url.pathname.startsWith(prefix)) {
+    throw new Error(`Target path escaped the /api namespace: ${url.pathname}`);
+  }
   if (search) {
     const params = new URLSearchParams(search);
     params.delete("XTransformPort");

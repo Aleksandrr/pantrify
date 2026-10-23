@@ -1,12 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { grocyApiUrl, resolveConnection } from "@/lib/grocy/config";
 import { isTrustedOrigin } from "@/lib/http-origin-guard";
+import { clientKey, hitRateLimit, proxyLimitPer5Minutes } from "@/lib/rate-limit";
 
 /**
  * BFF proxy: forwards /api/grocy/* to the configured Grocy instance.
  *
  * Security properties (docs/project/security.md):
  * - deny by default: no resolved connection -> 503, nothing is proxied
+ * - rate limiting (iteration #34, public profile): sliding window per client
+ *   key — the proxy must not be an exhaustion/abuse amplifier
  * - origin gate on state-changing methods (iteration #33, PAT CSRF): a
  *   cross-site "simple request" (text/plain) must not mutate anything
  * - the Grocy API key lives only in the encrypted server-side cookie / env,
@@ -33,6 +36,23 @@ function errorResponse(status: number, error: ProxyError): NextResponse {
 async function proxy(req: NextRequest, path: readonly string[]): Promise<NextResponse> {
   if (!ALLOWED_METHODS.has(req.method)) {
     return errorResponse(405, { code: "method_not_allowed", message: "Method not allowed" });
+  }
+
+  // Rate limiting (iteration #34, public profile — A07/A09): runs before the
+  // origin gate so hostile noise burns its own budget; 429s are never
+  // forwarded upstream.
+  const decision = hitRateLimit(`proxy:${clientKey(req.headers)}`, proxyLimitPer5Minutes(), 300_000);
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: { code: "rate_limited", message: "Too many requests" } },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(decision.retryAfterSec),
+        },
+      },
+    );
   }
 
   // Origin gate (iteration #33): state-changing methods must come from the

@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
+import { assertPublicGrocyTarget } from "@/lib/grocy/private-network-guard";
 import { isTrustedOrigin } from "@/lib/http-origin-guard";
+import { clientKey, connectionLimitPerMinute, hitRateLimit } from "@/lib/rate-limit";
 
 /**
  * Connection management endpoint.
@@ -14,6 +16,13 @@ import { isTrustedOrigin } from "@/lib/http-origin-guard";
  * POST/DELETE are origin-gated (iteration #33, PAT CSRF): SameSite=Strict
  * protects cookies in transit, but a cross-site "simple request" could
  * still reconfigure the connection — the gate closes that vector.
+ *
+ * Iteration #34 (public deployment):
+ * - rate limiting (A07): the probe is a brute-force oracle for API keys —
+ *   sliding-window per client key, 429 + Retry-After;
+ * - SSRF guard (A01): private/loopback/link-local targets (incl. cloud
+ *   metadata 169.254.169.254) are rejected before ANY outbound fetch —
+ *   pre-fix evidence: scripts/probe-public-34.mjs.
  */
 
 const connectSchema = z.object({
@@ -88,7 +97,19 @@ async function probe(baseUrl: string, apiKey?: string): Promise<
   }
 }
 
+function rateLimited(retryAfterSec: number): NextResponse {
+  return NextResponse.json(
+    { error: { code: "rate_limited", message: "Too many requests" } },
+    {
+      status: 429,
+      headers: { "Cache-Control": "no-store", "Retry-After": String(retryAfterSec) },
+    },
+  );
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const decision = hitRateLimit(`conn:${clientKey(req.headers)}`, connectionLimitPerMinute(), 60_000);
+  if (!decision.allowed) return rateLimited(decision.retryAfterSec);
   if (!isTrustedOrigin(req)) {
     return NextResponse.json(
       { error: { code: "forbidden_origin", message: "Cross-site request rejected" } },
@@ -120,6 +141,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const apiKey = parsed.data.apiKey && parsed.data.apiKey.trim().length > 0 ? parsed.data.apiKey.trim() : undefined;
+
+  // SSRF guard (iteration #34): reject private/loopback/link-local targets
+  // BEFORE the probe fetches anything.
+  const verdict = await assertPublicGrocyTarget(baseUrl);
+  if (!verdict.ok) {
+    return NextResponse.json(
+      { error: { code: "forbidden_target", message: "Private network targets are not allowed" } },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const probeResult = await probe(baseUrl, apiKey);
   if (!probeResult.ok) {
     const code = probeResult.reason === "unauthorized" ? "unauthorized" : "network";
@@ -153,6 +185,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 }
 
 export async function DELETE(req: NextRequest): Promise<NextResponse> {
+  const decision = hitRateLimit(`conn:${clientKey(req.headers)}`, connectionLimitPerMinute(), 60_000);
+  if (!decision.allowed) return rateLimited(decision.retryAfterSec);
   if (!isTrustedOrigin(req)) {
     return NextResponse.json(
       { error: { code: "forbidden_origin", message: "Cross-site request rejected" } },

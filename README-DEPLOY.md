@@ -24,6 +24,29 @@ unzip deploy-<version>.zip && cd deploy-<version>
 | `SESSION_SECRET` | да (генерируется автоматически) | 32+ байта hex — ключ шифрования cookie подключения (`openssl rand -hex 32`) |
 | `PANTRIFY_PORT` | нет | Внешний порт (по умолчанию 3000) |
 | `PANTRIFY_VERSION` | нет | Тег образа (экспортируется `deploy.sh` из `VERSION`; вручную — только для ручной `docker compose build`) |
+| `ALLOW_PRIVATE_GROCY` | нет (`false`) | Публичный профиль: подключение через UI к приватным/loopback-адресам запрещено (SSRF-гвард). `true` — только для self-hosted LAN, где сервер в одной сети с Grocy |
+| `RATE_LIMIT_CONNECTION_PER_MINUTE` | нет (10) | Лимит POST/DELETE `/api/connection` на IP в минуту |
+| `RATE_LIMIT_PROXY_PER_5MINUTES` | нет (600) | Лимит запросов BFF-прокси на IP за 5 минут |
+
+## Публичное развёртывание (интернет) — обязательный профиль
+
+Приложение будет доступно из интернета — держите его **только за TLS reverse-прокси**:
+
+1. **TLS обязателен.** Прямое открытие `3000` наружу — мисконфигурация: cookie без `Secure`, нет HSTS, rate-limiter не видит реальных IP (заголовок `X-Forwarded-For` подделывается клиентом напрямую).
+2. Прокси должен проставлять `X-Forwarded-For` (клиентский IP) и `X-Forwarded-Proto: https` — по ним включаются `Secure`-cookie и учёт IP в лимитах.
+3. Пример Caddy (домен + автоматический Let's Encrypt + HSTS):
+
+```caddyfile
+grocy-frontend.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3000
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+```
+
+4. Лимиты по умолчанию: 10 подключений/мин и 600 запросов прокси/5 мин на IP (`429` + `Retry-After`). Тюнинг — переменными выше. Для нескольких реплик за балансировщиком текущий in-memory лимитер изолирован на реплику — выносите лимиты на прокси/edge (напр., Caddy `rate_limit`) или в Redis.
+5. `ALLOW_PRIVATE_GROCY=false` (дефолт): пользовательские подключения через UI к `127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`, `169.254.0.0/16` (метаданные облака) и прочим IANA special-purpose диапазонам отклоняются до какого-либо исходящего запроса. Env-цель `GROCY_BASE_URL` не проверяется — она принадлежит деплойеру.
+6. Логи не содержат секретов; подключение/прокси пишут только метод/путь/статус/длительность.
 
 ## Смена инстанса Grocy без пересборки
 

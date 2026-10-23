@@ -18,6 +18,7 @@ vi.mock("@/lib/grocy/config", () => ({
 import { NextRequest } from "next/server";
 import { GET, POST } from "@/app/api/grocy/[...path]/route";
 import { resolveConnection } from "@/lib/grocy/config";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 
 const mockResolve = vi.mocked(resolveConnection);
 
@@ -38,6 +39,8 @@ const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) });
 
 beforeEach(() => {
   mockResolve.mockReset();
+  resetRateLimitsForTests();
+  delete process.env.RATE_LIMIT_PROXY_PER_5MINUTES;
 });
 
 describe("grocy BFF proxy", () => {
@@ -149,5 +152,56 @@ describe("grocy BFF proxy", () => {
     // POST without Origin/Sec-Fetch-Site (non-browser client) — passes.
     const plainPost = makeRequest("POST", "qa", JSON.stringify({ a: 1 }));
     await expect(POST(plainPost, ctx(["qa"]))).resolves.toMatchObject({ status: 200 });
+  });
+
+  it("rate limit (#34): 429 + Retry-After + no-store, nothing forwarded upstream", async () => {
+    process.env.RATE_LIMIT_PROXY_PER_5MINUTES = "2";
+    mockResolve.mockResolvedValue({
+      connection: { baseUrl: UPSTREAM },
+      source: "env",
+    });
+    let forwarded = 0;
+    server.use(
+      http.get(`${UPSTREAM}/api/qa`, () => {
+        forwarded += 1;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const headers = { "x-forwarded-for": "198.51.100.60" };
+    const first = await GET(new NextRequest("http://localhost:3000/api/grocy/qa", { headers }), ctx(["qa"]));
+    const second = await GET(new NextRequest("http://localhost:3000/api/grocy/qa", { headers }), ctx(["qa"]));
+    const third = await GET(new NextRequest("http://localhost:3000/api/grocy/qa", { headers }), ctx(["qa"]));
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toMatch(/^\d+$/);
+    expect(third.headers.get("cache-control")).toBe("no-store");
+    expect(third.headers.get("x-grocy-status")).toBeNull(); // never forwarded
+    await expect(third.json()).resolves.toMatchObject({ error: { code: "rate_limited" } });
+    expect(forwarded).toBe(2);
+    delete process.env.RATE_LIMIT_PROXY_PER_5MINUTES;
+  });
+
+  it("rate limit (#34): buckets are per client key — a different IP is unaffected", async () => {
+    process.env.RATE_LIMIT_PROXY_PER_5MINUTES = "1";
+    mockResolve.mockResolvedValue({
+      connection: { baseUrl: UPSTREAM },
+      source: "env",
+    });
+    server.use(http.get(`${UPSTREAM}/api/qa`, () => HttpResponse.json({ ok: true })));
+    const ipA = new NextRequest("http://localhost:3000/api/grocy/qa", {
+      headers: { "x-forwarded-for": "198.51.100.61" },
+    });
+    const ipAagain = new NextRequest("http://localhost:3000/api/grocy/qa", {
+      headers: { "x-forwarded-for": "198.51.100.61" },
+    });
+    const ipB = new NextRequest("http://localhost:3000/api/grocy/qa", {
+      headers: { "x-forwarded-for": "198.51.100.62" },
+    });
+    expect((await GET(ipA, ctx(["qa"]))).status).toBe(200);
+    expect((await GET(ipAagain, ctx(["qa"]))).status).toBe(429);
+    expect((await GET(ipB, ctx(["qa"]))).status).toBe(200);
+    delete process.env.RATE_LIMIT_PROXY_PER_5MINUTES;
   });
 });

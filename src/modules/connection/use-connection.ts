@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { GrocyApiError } from "@/lib/grocy/client";
+import { purgeApiCache } from "@/lib/pwa";
 
 /** Connection status against our own BFF endpoint (not Grocy itself). */
 
@@ -56,6 +57,9 @@ export function useConnect() {
       return connectionStatusSchema.parse(data);
     },
     onSuccess: () => {
+      // Instance switch (iteration #34): cached payloads of the PREVIOUS
+      // instance must not leak into the new session (public/shared machines).
+      purgeApiCache();
       void queryClient.invalidateQueries({ queryKey: ["connection"] });
       void queryClient.invalidateQueries({ queryKey: ["grocy"] });
     },
@@ -70,6 +74,9 @@ export function useDisconnect() {
       if (!response.ok) throw new GrocyApiError("server", "Disconnect failed", response.status);
     },
     onSuccess: () => {
+      // Logout (iteration #34): drop the SW API cache — privacy on shared
+      // machines; the browser profile may outlive the session.
+      purgeApiCache();
       void queryClient.invalidateQueries({ queryKey: ["connection"] });
       void queryClient.removeQueries({ queryKey: ["grocy"] });
     },
