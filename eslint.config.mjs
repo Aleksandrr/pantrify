@@ -49,7 +49,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "@typescript-eslint/no-unsafe-call": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "mini-services/**", "docs/**", "download/**", "upload/**", "scripts/**", "public/**", "tests/**", ".grocy-src/**"]
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "mini-services/**", "docs/**", "download/**", "upload/**", "scripts/**", "public/**", "tests/**", ".grocy-src/**", "security/**"]
 }];
 
 export default eslintConfig;

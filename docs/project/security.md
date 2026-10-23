@@ -14,12 +14,28 @@
 | A02 Security Misconfiguration | Security-заголовки (CSP, X-Frame-Options=DENY, Referrer-Policy, X-Content-Type-Options, Permissions-Policy, COOP) в next.config; отладка только в dev; CSP с per-request nonce + `strict-dynamic` для script-src в прод-сборке (`src/middleware.ts`, без unsafe-inline); корс-заголовки не выставляем (same-origin) |
 | A03 Supply Chain | lock-файл коммитится; `bun pm audit`/`npm audit` = 0 vulns в воротах; SBOM (CycloneDX) генерируется скриптом из lock-файла на релиз; базовый образ пинится по digest |
 | A04 Cryptographic Failures | API-ключ Grocy — AES-256-GCM в cookie, ключ шифрования в env `SESSION_SECRET` (не в коде/логах); TLS к Grocy; http допускается только для LAN-инстансов (осознанный выбор владельца, фиксируется в UI предупреждением) |
-| A05 Injection | zod-валидация всех входов; React экранирует вывод; `dangerouslySetInnerHTML` запрещён линтом; URL подключения нормализуется (без userinfo, без фрагментов) |
-| A06 Insecure Design | Границы доверяния описаны; fail-secure BFF; угроза SSRF на BFF осознана и принята (single-tenant, вводит владелец): only http/https, no redirects, таймаут 15с, лимит тела 5 МБ |
+| A05 Injection | zod-валидация всех входов; React экранирует вывод; URL подключения нормализуется (без userinfo, без фрагментов); CSV-экспорт нейтрализует формулы (ведущие `= + - @`/таб/CR → апостроф, итерация #30 по PAT CSV Injection; XLSX безопасен конструктивно — inline-строки `<is><t>` без `<f>`); `dangerouslySetInnerHTML` — 3 осознанных места (инвентарь ниже), инлайн-хендлеры/`<script>` блокируются CSP nonce+strict-dynamic |
+| A06 Insecure Design | Границы доверяния описаны; fail-secure BFF; угроза SSRF на BFF осознана и принята (single-tenant, вводит владелец): only http/https, no redirects, таймаут 15с, лимит тела запроса И ответа 5 МБ (итерация #30) |
 | A07 Authentication Failures | Собственной аутентификации нет — делегировано Grocy (API-ключ/сессия); 401 от Grocy → экран подключения; N/A для самописных протоколов |
 | A08 Software or Data Integrity Failures | SHA256 релизных архивов (SHA256SUMS.txt); lock-файл; десериализация только через zod (никаких eval/Function) |
 | A09 Logging & Alerting Failures | BFF логирует метод/путь/статус/длительность — без тел и ключей; клиентские ошибки — через error boundary, без PII |
 | A10 Mishandling of Exceptional Conditions | Ошибки наружу — нормализованный JSON без стека; таймауты (AbortController) и лимит размера на прокси; error boundary на вьюхах |
+
+## dangerouslySetInnerHTML — инвентарь осознанных мест (итерация #30)
+
+До итерации #30 этот файл заявлял «dangerouslySetInnerHTML отсутствует/запрещён линтом» — декларация протухла. Фактически 3 места, все разобраны по источнику входа:
+
+| Файл | Источник HTML | Вердикт |
+|------|---------------|---------|
+| `src/modules/household/rich-text.tsx` | описания дел/оборудования из Grocy (автор — владелец инстанса, тот же уровень доверия, что у родного UI Grocy) | принятый риск: CSP nonce+strict-dynamic блокирует инлайн-хендлеры и `<script>`; style-src 'unsafe-inline' допускает инъекцию стилей (ограниченное влияние); самостоятельная санитизация (DOMPurify) — кандидат в docs/plans, требует новой зависимости (L3) |
+| `src/modules/recipes/recipe-detail.tsx` | описания рецептов из Grocy | тот же вердикт |
+| `src/modules/assets/qr-label.tsx` | SVG из `uqr` renderSVG по строго валидированному пейлоуду `kladovaya://asset/<slug>/<id>` | safe-by-construction: недоверенный ввод в строку SVG не попадает |
+
+## SAST/DAST-сканеры (итерация #30, RULES.md 7.2/7.3)
+
+- `scripts/sast-30.mjs` — статический скан: DOM-XSS sinks, динамический код, tabnabbing, секреты, CSV-формулы, лимиты BFF, command/SQL/proto/postMessage/CORS/redirect-паттерны, инвентарь поверхности + 19 позитивных контролей.
+- `scripts/dast-30.mjs` — динамический прогон против живой сборки: 56 тестов (traversal ×15 включая смешанное кодирование `.%2e`, SSRF-фильтры схем/userinfo/фрагментов, host-override через путь, CORS-рефлексия, CRLF, XSS-рефлексия, HPP, cookie-флаги, cache-обманы, лимит тела 413).
+- Payload-корпус (7.1): [PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings), скачивается вне репозитория: `mkdir -p security && curl -sL https://codeload.github.com/swisskyrepo/PayloadsAllTheThings/tar.gz/refs/heads/master | tar -xz -C security --strip-components=1` (каталог `security/` в .gitignore/eslint-ignores).
 
 ## Секреты
 
@@ -78,3 +94,22 @@
 | A08 | Software or Data Integrity Failures | ✅ | zod-границы без изменений; SHA256 архивов |
 | A09 | Logging & Alerting Failures | ✅ | Без изменений |
 | A10 | Mishandling of Exceptional Conditions | ✅ | Обнаружено и задокументировано: demo.grocy.info /stock/log может отдавать 200+text/html+пусто — клиент показывает «неожиданный формат» с retry (gotchas №38), MSW-тесты журнала независимы от стенда |
+
+## Самоаудит релиза 0.25.4 (2026-10-23) — SAST/DAST-аудит по PayloadsAllTheThings (RULES.md 7.1–7.3)
+
+| Код | Категория | Статус | Детали |
+|-----|-----------|--------|--------|
+| A01 | Broken Access Control | ✅ | DAST: 15 traversal-векторов (все формы кодирования dot-segments, включая смешанное `.%2e` — расхождение парсеров) — ни один не покидает /api-пространство Grocy (Next 308/404-нормализация + encodeURIComponent сегментов); host-override через путь невозможен (4 теста); deny-by-default 503 покрыт интеграционным тестом; IDOR неприменим (объекты в Grocy) |
+| A02 | Security Misconfiguration | ✅ | 6 security-заголовков на месте (тест); CORS-заголовки отсутствуют и не отражают чужой Origin (2 теста); TRACE — 500 на уровне фреймворка (Next метод не поддерживает, тело — стандартная страница без внутренностей; INFO); x-powered-by — известный WARN (снимается на edge) |
+| A03 | Supply Chain Failures | ✅ | npm audit --omit=dev 0 vulns; SBOM 636; PAT-корпус вне репозитория (security/ в .gitignore и eslint-ignores) |
+| A04 | Cryptographic Failures | ✅ | Без изменений: AES-256-GCM cookie, SESSION_SECRET в env; DAST: Set-Cookie HttpOnly+SameSite=Strict+Path+Max-Age (Secure — по TLS-ребёнку: dev http отсутствует, прод x-forwarded-proto https ставит); ключ не возвращается из /api/connection (3 теста) |
+| A05 | Injection | ✅ | CSV-формулы нейтрализованы (фикс итерации #30: апостроф-префикс ведущих `= + - @`/таб/CR; 6 регрессионных PAT-тестов); XSS-рефлексии нет (3 теста: путь/query/SSR-HTML); dSIH — 3 осознанных места (инвентарь выше), CSP блокирует инлайн-исполнение |
+| A06 | Insecure Design | ✅ | BFF: лимит ТЕЛА запроса 5 МБ добавлен (фикс #30: 413 до форвардинга; регресс DAST SIZE-1 413+нет x-grocy-status + интеграционный тест 413/не-форвардится); SSRF-фильтр схем/userinfo/фрагментов — 8 негативных тестов PASS; IP-кодировки (decimal/hex/octal 127.0.0.1) допускаются осознанно — экран подключения вводит владелец (threat-модель выше) |
+| A07 | Authentication Failures | ✅/N/A | Без изменений: делегировано Grocy |
+| A08 | Software or Data Integrity Failures | ✅ | Без изменений: zod-границы, SHA256 архивов |
+| A09 | Logging & Alerting Failures | ✅ | BFF-логи фиксируют факт 413 без тел; формат логов не расширялся |
+| A10 | Mishandling of Exceptional Conditions | ✅ | Ошибки BFF — нормализованный JSON; таймауты/лимиты теперь с обеих сторон прокси |
+
+**Итог сканеров**: SAST — 3 находки, все dSIH с ручной классификацией «осознанный дизайн» (инвентарь выше), 19/19 позитивных контролей зелёные (CSV-нейтрализация и request-cap закрыты фиксами). DAST — 56 тестов, 0 FAIL, 8 INFO (известные/задокументированные: dev-CSP unsafe-inline для HMR, x-powered-by, TRACE-500 фреймворка, IP-кодировки, Secure-флаг в dev-http, скаффолд /api «Hello, world!», sw.js by-design, дубли-параметры). Критичных и high — 0: ворота 2.2 №6 (SAST) и №7 (DAST) пройдены.
+
+**Докá-дрейф закрыт**: прежние декларации «dangerouslySetInnerHTML отсутствует/запрещён линтом» (0.1.0) заменены честным инвентарём 3 мест с обоснованием доверия; ограничение «активный DAST не запускался — инструментов нет» снято: собственные сканеры sast-30/dast-30 выполняются локально на живой сборке, ZAP-baseline остаётся в CI.
