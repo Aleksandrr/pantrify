@@ -14,28 +14,28 @@
 | A02 Security Misconfiguration | Security-заголовки (CSP, X-Frame-Options=DENY, Referrer-Policy, X-Content-Type-Options, Permissions-Policy, COOP) в next.config; отладка только в dev; CSP с per-request nonce + `strict-dynamic` для script-src в прод-сборке (`src/middleware.ts`, без unsafe-inline); корс-заголовки не выставляем (same-origin) |
 | A03 Supply Chain | lock-файл коммитится; `bun pm audit`/`npm audit` = 0 vulns в воротах; SBOM (CycloneDX) генерируется скриптом из lock-файла на релиз; базовый образ пинится по digest |
 | A04 Cryptographic Failures | API-ключ Grocy — AES-256-GCM в cookie, ключ шифрования в env `SESSION_SECRET` (не в коде/логах); TLS к Grocy; http допускается только для LAN-инстансов (осознанный выбор владельца, фиксируется в UI предупреждением) |
-| A05 Injection | zod-валидация всех входов; React экранирует вывод; URL подключения нормализуется (без userinfo, без фрагментов); CSV-экспорт нейтрализует формулы (ведущие `= + - @`/таб/CR → апостроф, итерация #30 по PAT CSV Injection; XLSX безопасен конструктивно — inline-строки `<is><t>` без `<f>`); `dangerouslySetInnerHTML` — 3 осознанных места (инвентарь ниже), инлайн-хендлеры/`<script>` блокируются CSP nonce+strict-dynamic |
+| A05 Injection | zod-валидация всех входов; React экранирует вывод; URL подключения нормализуется (без userinfo, без фрагментов); CSV-экспорт нейтрализует формулы (ведущие `= + - @`/таб/CR → апостроф, итерация #30 по PAT CSV Injection; XLSX безопасен конструктивно — inline-строки `<is><t>` без `<f>`); Grocy-HTML санитизируется DOMPurify до `dangerouslySetInnerHTML` (итерация #31: on*-хендлеры/script/javascript:-URI/style вырезаны, ссылки — target=_blank+noopener; 40 негативных PAT-тестов) |
 | A06 Insecure Design | Границы доверяния описаны; fail-secure BFF; угроза SSRF на BFF осознана и принята (single-tenant, вводит владелец): only http/https, no redirects, таймаут 15с, лимит тела запроса И ответа 5 МБ (итерация #30) |
 | A07 Authentication Failures | Собственной аутентификации нет — делегировано Grocy (API-ключ/сессия); 401 от Grocy → экран подключения; N/A для самописных протоколов |
 | A08 Software or Data Integrity Failures | SHA256 релизных архивов (SHA256SUMS.txt); lock-файл; десериализация только через zod (никаких eval/Function) |
 | A09 Logging & Alerting Failures | BFF логирует метод/путь/статус/длительность — без тел и ключей; клиентские ошибки — через error boundary, без PII |
 | A10 Mishandling of Exceptional Conditions | Ошибки наружу — нормализованный JSON без стека; таймауты (AbortController) и лимит размера на прокси; error boundary на вьюхах |
 
-## dangerouslySetInnerHTML — инвентарь осознанных мест (итерация #30)
+## dangerouslySetInnerHTML — инвентарь осознанных мест (итерация #31)
 
-До итерации #30 этот файл заявлял «dangerouslySetInnerHTML отсутствует/запрещён линтом» — декларация протухла. Фактически 3 места, все разобраны по источнику входа:
+До итерации #30 этот файл заявлял «dangerouslySetInnerHTML отсутствует/запрещён линтом» — декларация протухла; #30 заменила её честным инвентарём, #31 закрыла два из трёх мест санитизацией DOMPurify (L3 одобрено человеком):
 
 | Файл | Источник HTML | Вердикт |
 |------|---------------|---------|
-| `src/modules/household/rich-text.tsx` | описания дел/оборудования из Grocy (автор — владелец инстанса, тот же уровень доверия, что у родного UI Grocy) | принятый риск: CSP nonce+strict-dynamic блокирует инлайн-хендлеры и `<script>`; style-src 'unsafe-inline' допускает инъекцию стилей (ограниченное влияние); самостоятельная санитизация (DOMPurify) — кандидат в docs/plans, требует новой зависимости (L3) |
-| `src/modules/recipes/recipe-detail.tsx` | описания рецептов из Grocy | тот же вердикт |
-| `src/modules/assets/qr-label.tsx` | SVG из `uqr` renderSVG по строго валидированному пейлоуду `kladovaya://asset/<slug>/<id>` | safe-by-construction: недоверенный ввод в строку SVG не попадает |
+| `src/modules/household/rich-text.tsx` | описания дел/оборудования/батарей из Grocy | **санитизировано** DOMPurify (`sanitizeGrocyHtml`, итерация #31): on*-хендлеры, `<script>`/`<iframe>`, `javascript:`-URI, инлайн-стили и DOM-clobbering вырезаны до рендера; ссылки получают `target=_blank rel=noopener noreferrer` (табнаббинг); fail-secure фолбэк без DOM |
+| `src/modules/recipes/recipe-detail.tsx` | описания рецептов из Grocy | тот же вердикт — санитизировано DOMPurify |
+| `src/modules/assets/qr-label.tsx` | SVG из `uqr` renderSVG по строго валидированному пейлоуду `kladovaya://asset/<slug>/<id>` | safe-by-construction: недоверенный ввод в строку SVG не попадает (санитизация не требуется) |
 
-## SAST/DAST-сканеры (итерация #30, RULES.md 7.2/7.3)
+## SAST/DAST-сканеры (RULES.md 7.2/7.3)
 
-- `scripts/sast-30.mjs` — статический скан: DOM-XSS sinks, динамический код, tabnabbing, секреты, CSV-формулы, лимиты BFF, command/SQL/proto/postMessage/CORS/redirect-паттерны, инвентарь поверхности + 19 позитивных контролей.
-- `scripts/dast-30.mjs` — динамический прогон против живой сборки: 56 тестов (traversal ×15 включая смешанное кодирование `.%2e`, SSRF-фильтры схем/userinfo/фрагментов, host-override через путь, CORS-рефлексия, CRLF, XSS-рефлексия, HPP, cookie-флаги, cache-обманы, лимит тела 413).
-- Payload-корпус (7.1): [PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings), скачивается вне репозитория: `mkdir -p security && curl -sL https://codeload.github.com/swisskyrepo/PayloadsAllTheThings/tar.gz/refs/heads/master | tar -xz -C security --strip-components=1` (каталог `security/` в .gitignore/eslint-ignores).
+- `scripts/sast-30.mjs` (итерация #30) → `scripts/sast-31.mjs` (актуальная): статический скан — DOM-XSS-стоки с классификацией санитизации, динамический код, tabnabbing, секреты, CSV-формулы, лимиты BFF, command/SQL/proto/postMessage/CORS/redirect-паттерны, инвентарь поверхности + 22 позитивных контроля (в т.ч. DSIH-SANITIZED, DOMPURIFY-DEP, DOMPURIFY-PAT-TESTS).
+- `scripts/dast-30.mjs` → `scripts/dast-31.mjs` (актуальная): динамический прогон против живой сборки — 56 тестов (traversal ×15 включая смешанное кодирование `.%2e`, SSRF-фильтры схем/userinfo/фрагментов, host-override через путь, CORS-рефлексия, CRLF, XSS-рефлексия, HPP, cookie-флаги, cache-обманы, лимит тела 413, 404 на удалённом скаффолд-роуте /api).
+- Payload-корпус (7.1): [PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings), скачивается вне репозитория: `mkdir -p security && curl -sL https://codeload.github.com/swisskyrepo/PayloadsAllTheThings/tar.gz/refs/heads/master | tar -xz -C security --strip-components=1` (каталог `security/` в .gitignore/eslint-ignores; песочница затирает его при перезапуске сессии — перекачать перед прогоном сканеров).
 
 ## Секреты
 
@@ -113,3 +113,20 @@
 **Итог сканеров**: SAST — 3 находки, все dSIH с ручной классификацией «осознанный дизайн» (инвентарь выше), 19/19 позитивных контролей зелёные (CSV-нейтрализация и request-cap закрыты фиксами). DAST — 56 тестов, 0 FAIL, 8 INFO (известные/задокументированные: dev-CSP unsafe-inline для HMR, x-powered-by, TRACE-500 фреймворка, IP-кодировки, Secure-флаг в dev-http, скаффолд /api «Hello, world!», sw.js by-design, дубли-параметры). Критичных и high — 0: ворота 2.2 №6 (SAST) и №7 (DAST) пройдены.
 
 **Докá-дрейф закрыт**: прежние декларации «dangerouslySetInnerHTML отсутствует/запрещён линтом» (0.1.0) заменены честным инвентарём 3 мест с обоснованием доверия; ограничение «активный DAST не запускался — инструментов нет» снято: собственные сканеры sast-30/dast-30 выполняются локально на живой сборке, ZAP-baseline остаётся в CI.
+
+## Самоаудит релиза 0.25.5 (2026-10-23) — DOMPurify-санитизация + сокращение поверхности (RULES.md 7.7)
+
+| Код | Категория | Статус | Детали |
+|-----|-----------|--------|--------|
+| A01 | Broken Access Control | ✅ | Сокращение поверхности: скаффолд-роут `/api` «Hello, world!» (create-next-app) удалён по L3-одобрению — DAST DISC-API-ROOT инвертирован и PASS (404 живьём); остальное без изменений #30: deny-by-default BFF, SameSite=Strict, метод-allowlist, IDOR N/A (объекты в Grocy) |
+| A02 | Security Misconfiguration | ✅ | Без изменений #30: 6 security-заголовков (HDR-1 PASS), CSP nonce+strict-dynamic в проде; CORS-заголовков нет (CORS-1/2 PASS); x-powered-by — известный INFO |
+| A03 | Supply Chain Failures | ✅ | Новые зависимости: dompurify 3.4.17 (prod, L3 одобрён) + jsdom 30.1.3 (dev-only, для PAT-тестов — happy-dom ломает обход DOMPurify); `npm audit --omit=dev` = 0 vulns; SBOM перегенерирован; lock-файлы синхронизированы |
+| A04 | Cryptographic Failures | ✅ | Без изменений: AES-256-GCM cookie, SESSION_SECRET в env; dompurify не касается криптоконтура |
+| A05 | Injection | ✅ | **Усилено**: Grocy-HTML (описания дел/оборудования/батарей/рецептов) санитизируется DOMPurify до dSIH — on*-хендлеры, script/iframe/object/embed/base, javascript:/vbscript:/data:text/html-URI, инлайн-стили, DOM-clobbering, mXSS-мутации вырезаны; ссылки — target=_blank+noopener noreferrer (табнаббинг); 40 негативных PAT-тестов (jsdom) + верификация в Chromium (agent-browser); SAST: 0 medium по dSIH (было 3), контроль DSIH-SANITIZED зелёный |
+| A06 | Insecure Design | ✅ | Fail-secure обёртка sanitizeGrocyHtml: без DOM (SSR) — экранирование в текст, не fail-open sanitize; кэш знаний docs/lib/dompurify (гоччи окружений) |
+| A07 | Authentication Failures | ✅/N/A | Без изменений: делегировано Grocy |
+| A08 | Software or Data Integrity Failures | ✅ | Без изменений: zod-границы, SHA256 архивов; dompurify запинен в bun.lock |
+| A09 | Logging & Alerting Failures | ✅ | Без изменений; санитайзер в логи ничего секретного не пишет |
+| A10 | Mishandling of Exceptional Conditions | ✅ | Без DOM DOMPurify не бросает — ветка isSupported покрывает отказ экранированием; SSR-гидрация громко сигнализирует (mismatch), а не молчит |
+
+**Итог сканеров #31**: SAST — 5 находок, все LOW (3 dSIH-стока санитизированы DOMPurify + qr-label safe-by-construction + упоминание в комментарии sanitize-html.ts), 0 critical/high/medium, 22/22 позитивных контролей. DAST — 56 тестов, 0 FAIL, 7 INFO (DISC-API-ROOT перешёл из INFO в PASS — роут удалён). Ворота 2.2 №6 (SAST) и №7 (DAST) пройдены с усилением против #30.

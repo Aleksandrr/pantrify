@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.5 — 2026-10-23
+
+### Исправления (security)
+- **DOMPurify-санитизация Grocy-HTML** (итерация #31, оба изменения — L3-одобрение человека «1,2-делаем»): описания дел/оборудования/батарей (`RichText`) и рецептов (`RecipeDetail`) перед `dangerouslySetInnerHTML` проходят `sanitizeGrocyHtml` (dompurify 3.4.17, новая prod-зависимость). Поверх CSP nonce+strict-dynamic (который блокирует исполнение, но не саму DOM-инъекцию) вырезается вектор целиком: on*-хендлеры, `<script>`/`<iframe>`/`<object>`/`<embed>`/`<base>`, `javascript:`/`vbscript:`/`data:text/html`-URI, mXSS-мутации, DOM-clobbering; инлайн-стили запрещены (закрывает задокументированную оговорку `style-src 'unsafe-inline'`); ссылки получают `target="_blank" rel="noopener noreferrer"` (табнаббинг, PAT Tabnabbing). Fail-secure: без DOM (SSR клиентских компонентов) — экранирование в текст, а не fail-open-возврат грязной разметки. 40 негативных тестов на пейлоадах PAT (`tests/unit/sanitize-html.test.tsx`, jsdom-окружение) + верификация прод-поведения в настоящем Chromium (agent-browser).
+- **Скаффолд-роут `/api` «Hello, world!» удалён** (из create-next-app, никакой функциональности не нёс): сокращение поверхности на единицу; DAST-тест DISC-API-ROOT инвертирован — ожидает 404 и PASS живьём.
+
+### Безопасность (процесс)
+- **Гочча окружения поймана и закэширована**: happy-dom ломает обход DOMPurify (`createNodeIterator`/`DOMParser` из чужого документа — пустые nodeName в хуках, атрибуты не посещаются, `<div>/<a>` разворачиваются в текст, а `<source onerror>` выживает) — PAT-тесты переведены под jsdom (новая dev-зависимость jsdom 30.1.3, в прод-бандл не входит); прод-поведение независимо сверено в Chromium. Кэш знаний: `docs/lib/dompurify/{README,api,gotchas}.md` (5.2).
+- **Сканеры #30 → #31**: `scripts/sast-31.mjs` — классификация dSIH-стоков по санитизации (3 medium → 5 LOW, все закрыты или safe-by-construction), новые контроли DSIH-SANITIZED / DOMPURIFY-DEP / DOMPURIFY-PAT-TESTS — итого 22/22 зелёные; `scripts/dast-31.mjs` — 56 тестов, 0 FAIL, 7 INFO (было 8 — скаффолд-роут закрылся удалением). Отчёты — `docs/project/security-qa-31/`; самоаудит OWASP Top 10:2025 релиза 0.25.5 — `docs/project/security.md`.
+- PAT-корпус (15 МБ) перекачан после затирания песочницей; путь распаковки зафиксирован в security.md.
+
 ## 0.25.4 — 2026-10-23
 
 ### Исправления (security)
