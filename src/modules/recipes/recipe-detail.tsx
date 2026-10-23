@@ -20,6 +20,7 @@ import { AddMissingDialog, CookDialog } from "./recipe-dialogs";
 import { RecipeFormDialog, ServingsStepper } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { grocyPictureUrl } from "@/lib/grocy/file-url";
+import { sanitizeGrocyHtml } from "@/lib/sanitize-html";
 import { useCurrency, useProductGroups, useProducts, useQuantityUnits, useStock } from "@/modules/stock/use-stock";
 import { useShoppingItems, useShoppingLists } from "@/modules/shopping/use-shopping";
 import { settingBoolean, useUserSettings } from "@/modules/settings/use-user-settings";
@@ -248,10 +249,12 @@ export function RecipeDetail({
         <section className="rounded-xl border bg-card p-4">
           <h3 className="mb-2 text-sm font-semibold">{t("preparation")}</h3>
           {/* The user's own Grocy data, same trust level as the stock Grocy UI;
-              inline handlers are blocked by the nonce CSP. */}
+              sanitized with DOMPurify (RULES.md 7.1, PAT XSS Injection) on top
+              of the nonce CSP: on*-handlers, scripts, javascript: URIs and
+              inline styles are stripped. */}
           <div
             className="prose prose-sm max-w-none text-sm leading-relaxed [&_h1]:mt-3 [&_h1]:text-base [&_h1]:font-bold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-2"
-            dangerouslySetInnerHTML={{ __html: recipe.description }}
+            dangerouslySetInnerHTML={{ __html: sanitizeGrocyHtml(recipe.description) }}
           />
         </section>
       )}
