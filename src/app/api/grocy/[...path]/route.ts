@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { grocyApiUrl, resolveConnection } from "@/lib/grocy/config";
+import { isTrustedOrigin } from "@/lib/http-origin-guard";
 
 /**
  * BFF proxy: forwards /api/grocy/* to the configured Grocy instance.
  *
  * Security properties (docs/project/security.md):
  * - deny by default: no resolved connection -> 503, nothing is proxied
+ * - origin gate on state-changing methods (iteration #33, PAT CSRF): a
+ *   cross-site "simple request" (text/plain) must not mutate anything
  * - the Grocy API key lives only in the encrypted server-side cookie / env,
  *   it is added here and never exposed to the browser
  * - method allowlist, no redirect following, 15s timeout,
@@ -19,7 +22,7 @@ const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 
 interface ProxyError {
-  readonly code: "no_connection" | "method_not_allowed" | "network" | "timeout" | "too_large" | "invalid_target";
+  readonly code: "no_connection" | "method_not_allowed" | "network" | "timeout" | "too_large" | "invalid_target" | "forbidden_origin";
   readonly message: string;
 }
 
@@ -30,6 +33,13 @@ function errorResponse(status: number, error: ProxyError): NextResponse {
 async function proxy(req: NextRequest, path: readonly string[]): Promise<NextResponse> {
   if (!ALLOWED_METHODS.has(req.method)) {
     return errorResponse(405, { code: "method_not_allowed", message: "Method not allowed" });
+  }
+
+  // Origin gate (iteration #33): state-changing methods must come from the
+  // app itself — cross-site "simple requests" are rejected before anything
+  // is read or forwarded (PAT: Cross-Site Request Forgery).
+  if (req.method !== "GET" && !isTrustedOrigin(req)) {
+    return errorResponse(403, { code: "forbidden_origin", message: "Cross-site request rejected" });
   }
 
   const resolved = await resolveConnection();

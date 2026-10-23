@@ -27,8 +27,11 @@ bunx tsc --noEmit    # типы
 bunx vitest run      # юнит/интеграционные тесты (MSW)
 node scripts/generate-icons.mjs  # перегенерация PWA-иконок (требует sharp: bun add -d sharp)
 node scripts/gen-sbom.mjs        # CycloneDX SBOM
-node scripts/sast-31.mjs         # SAST-сканер ворот 2.2 (7.2)
-node scripts/dast-31.mjs         # DAST-сканер ворот 2.2 (7.3), требует dev на :3000
+node scripts/sast-33.mjs         # SAST-сканер ворот 2.2 (7.2): методики PAT + eslint-plugin-security + semgrep + gitleaks
+node scripts/dast-33.mjs http://localhost:3000 dev   # DAST-сканер ворот 2.2 (7.3), требует dev на :3000
+# вторая цель — прод standalone (строгая CSP, source maps 404):
+#   PORT=3001 HOSTNAME=127.0.0.1 GROCY_BASE_URL=… SESSION_SECRET=… node .next/standalone/server.js
+#   node scripts/dast-33.mjs http://127.0.0.1:3001 prod
 bash scripts/build-release.sh <version>  # релизные архивы + SHA256SUMS (11.2/11.3)
 ```
 

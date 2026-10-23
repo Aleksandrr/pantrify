@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
+import { isTrustedOrigin } from "@/lib/http-origin-guard";
 
 /**
  * Connection management endpoint.
@@ -9,6 +10,10 @@ import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection 
  * POST   -> validate { url, apiKey? } against the live Grocy instance
  *           and store it in an encrypted httpOnly cookie on success
  * DELETE -> drop the cookie (falls back to env defaults, if any)
+ *
+ * POST/DELETE are origin-gated (iteration #33, PAT CSRF): SameSite=Strict
+ * protects cookies in transit, but a cross-site "simple request" could
+ * still reconfigure the connection — the gate closes that vector.
  */
 
 const connectSchema = z.object({
@@ -84,6 +89,12 @@ async function probe(baseUrl: string, apiKey?: string): Promise<
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  if (!isTrustedOrigin(req)) {
+    return NextResponse.json(
+      { error: { code: "forbidden_origin", message: "Cross-site request rejected" } },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const contentLength = Number(req.headers.get("content-length") ?? "0");
   if (contentLength > 4096) {
     return NextResponse.json(
@@ -141,7 +152,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-export async function DELETE(): Promise<NextResponse> {
+export async function DELETE(req: NextRequest): Promise<NextResponse> {
+  if (!isTrustedOrigin(req)) {
+    return NextResponse.json(
+      { error: { code: "forbidden_origin", message: "Cross-site request rejected" } },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const response = NextResponse.json({ connected: false }, { headers: { "Cache-Control": "no-store" } });
   response.cookies.set(CONNECTION_COOKIE, "", {
     httpOnly: true,
