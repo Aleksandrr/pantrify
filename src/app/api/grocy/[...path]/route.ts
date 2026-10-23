@@ -8,13 +8,15 @@ import { grocyApiUrl, resolveConnection } from "@/lib/grocy/config";
  * - deny by default: no resolved connection -> 503, nothing is proxied
  * - the Grocy API key lives only in the encrypted server-side cookie / env,
  *   it is added here and never exposed to the browser
- * - method allowlist, no redirect following, 15s timeout, 5 MiB response cap
+ * - method allowlist, no redirect following, 15s timeout,
+ *   5 MiB caps on BOTH the request body and the response (iteration #30 DAST)
  * - upstream CORS headers and cookies are never passed through
  */
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
 const TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 
 interface ProxyError {
   readonly code: "no_connection" | "method_not_allowed" | "network" | "timeout" | "too_large" | "invalid_target";
@@ -57,7 +59,18 @@ async function proxy(req: NextRequest, path: readonly string[]): Promise<NextRes
     signal: AbortSignal.timeout(TIMEOUT_MS),
   };
   if (req.method === "POST" || req.method === "PUT") {
+    // Cheap guard on the declared size, then a hard guard on the actual body:
+    // the request must never be buffered into memory unbounded (DAST #30, DoS).
+    const declaredLength = Number(req.headers.get("content-length") ?? "0");
+    if (declaredLength > MAX_REQUEST_BYTES) {
+      console.info(`[grocy-proxy] ${req.method} /${path.join("/")} -> request too large (${declaredLength})`);
+      return errorResponse(413, { code: "too_large", message: "Request body too large" });
+    }
     const raw = await req.arrayBuffer();
+    if (raw.byteLength > MAX_REQUEST_BYTES) {
+      console.info(`[grocy-proxy] ${req.method} /${path.join("/")} -> request too large (${raw.byteLength})`);
+      return errorResponse(413, { code: "too_large", message: "Request body too large" });
+    }
     if (raw.byteLength > 0) {
       init.body = raw;
       headers.set("content-type", req.headers.get("content-type") ?? "application/json");
