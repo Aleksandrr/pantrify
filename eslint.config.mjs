@@ -38,6 +38,17 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-console": ["warn", { allow: ["warn", "error", "info"] }],
   },
 }, {
+  // Self-config override (must come LAST — flat config: last matching entry
+  // wins). eslint-config-next >=16.4 ships subpath types as `export =` (CJS),
+  // which does not resolve through projectService default-project for this
+  // .mjs file — no-unsafe-* would misfire on the imports above. Dev tooling
+  // config, not shipped code: only those two rules are disabled for it.
+  files: ["eslint.config.mjs"],
+  rules: {
+    "@typescript-eslint/no-unsafe-assignment": "off",
+    "@typescript-eslint/no-unsafe-call": "off",
+  },
+}, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "mini-services/**", "docs/**", "download/**", "upload/**", "scripts/**", "public/**", "tests/**", ".grocy-src/**"]
 }];
 
