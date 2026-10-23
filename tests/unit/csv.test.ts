@@ -31,6 +31,26 @@ describe("csvCell", () => {
   it("serializes dates as ISO strings", () => {
     expect(csvCell(new Date("2026-10-21T12:00:00.000Z"))).toBe("2026-10-21T12:00:00.000Z");
   });
+
+  it("neutralizes spreadsheet-formula string cells with a leading apostrophe (PAT CSV Injection)", () => {
+    expect(csvCell("=2+5+cmd|' /C calc'!A0")).toBe("'=2+5+cmd|' /C calc'!A0");
+    expect(csvCell("@SUM(1+1)*cmd|' /C calc'!A0")).toBe("'@SUM(1+1)*cmd|' /C calc'!A0");
+    expect(csvCell("+HYPERLINK(\"http://evil\")")).toBe(`"'+HYPERLINK(""http://evil"")"`);
+    expect(csvCell("-rundll32|'URL.dll,OpenURL calc.exe'!A")).toBe(`"'-rundll32|'URL.dll,OpenURL calc.exe'!A"`);
+    expect(csvCell("\t=IMPORTXML(\"http://evil\",\"//a\")")).toBe(`"'\t=IMPORTXML(""http://evil"",""//a"")"`);
+    expect(csvCell("=cmd")).toBe("'=cmd");
+  });
+
+  it("leaves numeric negatives, dates and plain text untouched — only strings are guarded", () => {
+    expect(csvCell(-1.5)).toBe("-1.5");
+    expect(csvCell(-42)).toBe("-42");
+    expect(csvCell("plain")).toBe("plain");
+    expect(csvCell(true)).toBe("true");
+  });
+
+  it("guards before quoting: a formula cell that needs quoting keeps the apostrophe inside quotes", () => {
+    expect(csvCell("=1,cmd|' /C calc'!A0")).toBe(`"'=1,cmd|' /C calc'!A0"`);
+  });
 });
 
 describe("buildCsv", () => {
