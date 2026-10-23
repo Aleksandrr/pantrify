@@ -1,6 +1,6 @@
 # DAST-отчёт — итерация #31 (RULES.md 7.3, референс 7.1)
 
-Дата: 2026-10-23T06:44:43Z · цель: http://localhost:3000 (dev, BFF → demo.grocy.info) · сканер: scripts/dast-31.mjs
+Дата: 2026-10-23T08:46:20Z · цель: http://localhost:3000 (dev, BFF → demo.grocy.info) · сканер: scripts/dast-31.mjs
 Payload-классы: PayloadsAllTheThings (github.com/swisskyrepo) — Directory Traversal, File Inclusion, SSRF, CRLF, CORS Misconfiguration, XSS Injection, HPP, Clickjacking, Web Cache Deception, DoS.
 
 Тестов: 56 · FAIL: 0 · PASS: 49 · INFO: 7

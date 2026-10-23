@@ -1,6 +1,6 @@
 # SAST-отчёт — итерация #31 (RULES.md 7.2, референс 7.1)
 
-Дата: 2026-10-23T06:44:12Z · цель: Кладовая 0.25.5 · сканер: scripts/sast-31.mjs
+Дата: 2026-10-23T08:46:03Z · цель: Кладовая 0.25.5 · сканер: scripts/sast-31.mjs
 Методика/payload-классы: PayloadsAllTheThings (github.com/swisskyrepo), разделы: XSS Injection, CSV Injection, Command Injection, Upload Insecure Files, API Key Leaks, Tabnabbing, Open Redirect, Denial of Service, Prototype Pollution, CORS Misconfiguration.
 
 ## Сводка
