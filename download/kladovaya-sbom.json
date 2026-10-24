@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:397bfa4f-b65c-4725-bddb-0e9061c3ddbe",
+  "serialNumber": "urn:uuid:03da3feb-d683-47cb-ab76-a2b71f6664f9",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-23T11:57:08.719Z",
+    "timestamp": "2026-10-24T18:53:38.503Z",
     "component": {
       "type": "application",
       "name": "Pantrify",
@@ -999,6 +999,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@oxc-project/types@0.155.0",
+      "name": "@oxc-project/types",
+      "version": "0.155.0",
+      "purl": "pkg:npm/@oxc-project%2Ftypes@0.155.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@parcel/watcher@2.6.0",
       "name": "@parcel/watcher",
       "version": "2.6.0",
@@ -1231,6 +1239,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@radix-ui/react-popover@1.3.1",
+      "name": "@radix-ui/react-popover",
+      "version": "1.3.1",
+      "purl": "pkg:npm/@radix-ui%2Freact-popover@1.3.1",
+      "scope": "required"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@radix-ui/react-popper@1.4.0",
       "name": "@radix-ui/react-popper",
       "version": "1.4.0",
@@ -1363,6 +1379,134 @@
       "name": "@radix-ui/rect",
       "version": "1.1.3",
       "purl": "pkg:npm/@radix-ui%2Frect@1.1.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-android-arm-eabi@1.2.15",
+      "name": "@rolldown/binding-android-arm-eabi",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-android-arm-eabi@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-android-arm64@1.2.15",
+      "name": "@rolldown/binding-android-arm64",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-android-arm64@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-darwin-arm64@1.2.15",
+      "name": "@rolldown/binding-darwin-arm64",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-darwin-arm64@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-darwin-x64@1.2.15",
+      "name": "@rolldown/binding-darwin-x64",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-darwin-x64@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-freebsd-x64@1.2.15",
+      "name": "@rolldown/binding-freebsd-x64",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-freebsd-x64@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.2.15",
+      "name": "@rolldown/binding-linux-arm-gnueabihf",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-arm-gnueabihf@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm64-gnu@1.2.15",
+      "name": "@rolldown/binding-linux-arm64-gnu",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-arm64-gnu@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.2.15",
+      "name": "@rolldown/binding-linux-arm64-musl",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-arm64-musl@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-ppc64-gnu@1.2.15",
+      "name": "@rolldown/binding-linux-ppc64-gnu",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-ppc64-gnu@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.2.15",
+      "name": "@rolldown/binding-linux-s390x-gnu",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-s390x-gnu@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.2.15",
+      "name": "@rolldown/binding-linux-x64-gnu",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-x64-gnu@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-musl@1.2.15",
+      "name": "@rolldown/binding-linux-x64-musl",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-linux-x64-musl@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-openharmony-arm64@1.2.15",
+      "name": "@rolldown/binding-openharmony-arm64",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-openharmony-arm64@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.2.15",
+      "name": "@rolldown/binding-win32-arm64-msvc",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-win32-arm64-msvc@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.2.15",
+      "name": "@rolldown/binding-win32-x64-msvc",
+      "version": "1.2.15",
+      "purl": "pkg:npm/@rolldown%2Fbinding-win32-x64-msvc@1.2.15",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/pluginutils@1.0.1",
+      "name": "@rolldown/pluginutils",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@rolldown%2Fpluginutils@1.0.1",
       "scope": "transitive"
     },
     {
@@ -1711,6 +1855,30 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@testing-library/dom@10.4.2",
+      "name": "@testing-library/dom",
+      "version": "10.4.2",
+      "purl": "pkg:npm/@testing-library%2Fdom@10.4.2",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@testing-library/dom/node_modules/aria-query@5.3.0",
+      "name": "@testing-library/dom/node_modules/aria-query",
+      "version": "5.3.0",
+      "purl": "pkg:npm/@testing-library%2Fdom%2Fnode_modules%2Faria-query@5.3.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@testing-library/dom/node_modules/dom-accessibility-api@0.5.16",
+      "name": "@testing-library/dom/node_modules/dom-accessibility-api",
+      "version": "0.5.16",
+      "purl": "pkg:npm/@testing-library%2Fdom%2Fnode_modules%2Fdom-accessibility-api@0.5.16",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@testing-library/jest-dom@7.0.1",
       "name": "@testing-library/jest-dom",
       "version": "7.0.1",
@@ -1739,6 +1907,14 @@
       "name": "@tybys/wasm-util",
       "version": "0.10.4",
       "purl": "pkg:npm/@tybys%2Fwasm-util@0.10.4",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/aria-query@5.0.4",
+      "name": "@types/aria-query",
+      "version": "5.0.4",
+      "purl": "pkg:npm/@types%2Faria-query@5.0.4",
       "scope": "transitive"
     },
     {
@@ -2191,6 +2367,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@zxing/library@0.23.0",
+      "name": "@zxing/library",
+      "version": "0.23.0",
+      "purl": "pkg:npm/@zxing%2Flibrary@0.23.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@zxing/text-encoding@0.9.0",
       "name": "@zxing/text-encoding",
       "version": "0.9.0",
@@ -2215,10 +2399,18 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/ajv@6.15.0",
-      "name": "ajv",
-      "version": "6.15.0",
-      "purl": "pkg:npm/ajv@6.15.0",
+      "bom-ref": "pkg:npm/ansi-regex@5.0.1",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "purl": "pkg:npm/ansi-regex@5.0.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ansi-styles@5.2.0",
+      "name": "ansi-styles",
+      "version": "5.2.0",
+      "purl": "pkg:npm/ansi-styles@5.2.0",
       "scope": "transitive"
     },
     {
@@ -2671,6 +2863,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/dequal@2.0.3",
+      "name": "dequal",
+      "version": "2.0.3",
+      "purl": "pkg:npm/dequal@2.0.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/detect-libc@2.1.2",
       "name": "detect-libc",
       "version": "2.1.2",
@@ -3047,6 +3247,22 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/eslint/node_modules/ajv@6.15.0",
+      "name": "eslint/node_modules/ajv",
+      "version": "6.15.0",
+      "purl": "pkg:npm/eslint%2Fnode_modules%2Fajv@6.15.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/eslint/node_modules/json-schema-traverse@0.4.1",
+      "name": "eslint/node_modules/json-schema-traverse",
+      "version": "0.4.1",
+      "purl": "pkg:npm/eslint%2Fnode_modules%2Fjson-schema-traverse@0.4.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/espree@11.2.0",
       "name": "espree",
       "version": "11.2.0",
@@ -3227,6 +3443,14 @@
       "name": "for-each",
       "version": "0.3.5",
       "purl": "pkg:npm/for-each@0.3.5",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fsevents@2.3.3",
+      "name": "fsevents",
+      "version": "2.3.3",
+      "purl": "pkg:npm/fsevents@2.3.3",
       "scope": "transitive"
     },
     {
@@ -3839,14 +4063,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/json-schema-traverse@0.4.1",
-      "name": "json-schema-traverse",
-      "version": "0.4.1",
-      "purl": "pkg:npm/json-schema-traverse@0.4.1",
-      "scope": "transitive"
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/json-stable-stringify-without-jsonify@1.0.1",
       "name": "json-stable-stringify-without-jsonify",
       "version": "1.0.1",
@@ -4028,6 +4244,14 @@
       "version": "1.61.0",
       "purl": "pkg:npm/lucide-react@1.61.0",
       "scope": "required"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lz-string@1.5.0",
+      "name": "lz-string",
+      "version": "1.5.0",
+      "purl": "pkg:npm/lz-string@1.5.0",
+      "scope": "transitive"
     },
     {
       "type": "library",
@@ -4423,6 +4647,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/pretty-format@27.5.1",
+      "name": "pretty-format",
+      "version": "27.5.1",
+      "purl": "pkg:npm/pretty-format@27.5.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/prop-types@15.8.1",
       "name": "prop-types",
       "version": "15.8.1",
@@ -4492,6 +4724,14 @@
       "version": "7.90.0",
       "purl": "pkg:npm/react-hook-form@7.90.0",
       "scope": "required"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react-is@17.0.2",
+      "name": "react-is",
+      "version": "17.0.2",
+      "purl": "pkg:npm/react-is@17.0.2",
+      "scope": "transitive"
     },
     {
       "type": "library",
@@ -4579,6 +4819,14 @@
       "name": "reusify",
       "version": "1.1.0",
       "purl": "pkg:npm/reusify@1.1.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/rolldown@1.2.15",
+      "name": "rolldown",
+      "version": "1.2.15",
+      "purl": "pkg:npm/rolldown@1.2.15",
       "scope": "transitive"
     },
     {
@@ -4999,6 +5247,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/ts-custom-error@3.3.1",
+      "name": "ts-custom-error",
+      "version": "3.3.1",
+      "purl": "pkg:npm/ts-custom-error@3.3.1",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/tsconfig-paths@3.15.0",
       "name": "tsconfig-paths",
       "version": "3.15.0",
@@ -5171,6 +5427,110 @@
       "name": "use-sidecar",
       "version": "1.1.3",
       "purl": "pkg:npm/use-sidecar@1.1.3",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite@8.3.5",
+      "name": "vite",
+      "version": "8.3.5",
+      "purl": "pkg:npm/vite@8.3.5",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss@1.33.0",
+      "name": "vite/node_modules/lightningcss",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-android-arm64@1.33.0",
+      "name": "vite/node_modules/lightningcss-android-arm64",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-android-arm64@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-darwin-arm64@1.33.0",
+      "name": "vite/node_modules/lightningcss-darwin-arm64",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-darwin-arm64@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-darwin-x64@1.33.0",
+      "name": "vite/node_modules/lightningcss-darwin-x64",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-darwin-x64@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-freebsd-x64@1.33.0",
+      "name": "vite/node_modules/lightningcss-freebsd-x64",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-freebsd-x64@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-linux-arm-gnueabihf@1.33.0",
+      "name": "vite/node_modules/lightningcss-linux-arm-gnueabihf",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-linux-arm-gnueabihf@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-linux-arm64-gnu@1.33.0",
+      "name": "vite/node_modules/lightningcss-linux-arm64-gnu",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-linux-arm64-gnu@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-linux-arm64-musl@1.33.0",
+      "name": "vite/node_modules/lightningcss-linux-arm64-musl",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-linux-arm64-musl@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-linux-x64-gnu@1.33.0",
+      "name": "vite/node_modules/lightningcss-linux-x64-gnu",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-linux-x64-gnu@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-linux-x64-musl@1.33.0",
+      "name": "vite/node_modules/lightningcss-linux-x64-musl",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-linux-x64-musl@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-win32-arm64-msvc@1.33.0",
+      "name": "vite/node_modules/lightningcss-win32-arm64-msvc",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-win32-arm64-msvc@1.33.0",
+      "scope": "transitive"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite/node_modules/lightningcss-win32-x64-msvc@1.33.0",
+      "name": "vite/node_modules/lightningcss-win32-x64-msvc",
+      "version": "1.33.0",
+      "purl": "pkg:npm/vite%2Fnode_modules%2Flightningcss-win32-x64-msvc@1.33.0",
       "scope": "transitive"
     },
     {
