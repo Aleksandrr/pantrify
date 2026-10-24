@@ -28,24 +28,24 @@ export function WidgetCard({
   sub?: string;
   icon: typeof Wallet;
   tone?: "default" | "warning" | "destructive" | "success";
-  onClick: () => void;
+  /** Optional since iteration #39: a widget with its own inner controls
+   *  (store chips, breakdown rows) is a plain container — nested buttons
+   *  inside a button would be invalid HTML. */
+  onClick?: () => void;
   span: WidgetSize;
   children?: React.ReactNode;
   loading?: boolean;
 }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        // Adaptive height (iteration #16, audit C1): min-h instead of a fixed
-        // h-32 so two-line labels grow the card instead of being cut with an
-        // ellipsis; grid rows keep equal heights within a row.
-        "group flex min-h-32 w-full flex-col justify-between gap-2 rounded-xl border bg-card p-4 text-left transition-colors",
-        "hover:border-ring/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        span === "wide" && "col-span-2",
-      )}
-    >
+  const className = cn(
+    // Adaptive height (iteration #16, audit C1): min-h instead of a fixed
+    // h-32 so two-line labels grow the card instead of being cut with an
+    // ellipsis; grid rows keep equal heights within a row.
+    "group flex min-h-32 w-full flex-col justify-between gap-2 rounded-xl border bg-card p-4 text-left transition-colors",
+    "hover:border-ring/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    span === "wide" && "col-span-2",
+  );
+  const body = (
+    <>
       <span className="flex items-center justify-between gap-2">
         <span
           className={cn(
@@ -78,6 +78,14 @@ export function WidgetCard({
           )}
         </span>
       )}
+    </>
+  );
+  if (onClick === undefined) {
+    return <div className={className}>{body}</div>;
+  }
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {body}
     </button>
   );
 }

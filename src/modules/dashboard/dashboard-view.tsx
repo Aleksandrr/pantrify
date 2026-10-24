@@ -19,6 +19,7 @@ import {
   useVolatileStock,
 } from "@/modules/stock/use-stock";
 import { useShoppingItems, useShoppingLists } from "@/modules/shopping/use-shopping";
+import { useStores } from "@/modules/stock/use-stock";
 import { useBatteriesCurrent, useChoresCurrent, useEquipment, useTasks } from "@/modules/household/use-household";
 import { batteryCounts, choreCounts, scheduleStatus, taskCounts } from "@/modules/household/household-logic";
 import { useMealPlanEntries, useRecipeFulfillments, useRecipes } from "@/modules/recipes/use-recipes";
@@ -26,7 +27,7 @@ import { joinRecipeFulfillment } from "@/modules/recipes/recipes-logic";
 import { volatileCounts } from "@/lib/grocy";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { formatPrice } from "@/lib/format";
-import { dueTimeline, stockValueByGroups, weeklyExpenses } from "./dashboard-logic";
+import { dueTimeline, expensesByStores, stockValueByGroups, weeklyExpenses } from "./dashboard-logic";
 import {
   DashboardSettingsDialog,
   useDashboardPrefs,
@@ -53,13 +54,20 @@ export type DashboardTarget =
   | { kind: "view"; view: View }
   | { kind: "householdTab"; tab: HouseholdTab }
   | { kind: "stockStatus"; status: StockStatusParam }
-  | { kind: "mealPlan" };
+  | { kind: "mealPlan" }
+  /** Iteration #39: a store element of the expenses widget opens the
+   *  purchases journal with this store pre-applied (null — no store). */
+  | { kind: "historyStore"; store: number | "none" | null };
 
 export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTarget) => void }) {
   const t = useTranslations("dashboard");
   const locale = useLocale();
   const { hidden, toggle, showAll } = useDashboardPrefs();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Store scope of the expenses widget (iteration #39): null — all stores,
+  // a shopping location id — only its purchases. The breakdown rows keep
+  // showing every store; the chips switch the line chart's scope.
+  const [storeFilter, setStoreFilter] = useState<number | null>(null);
 
   const currency = useCurrency();
   const { data: userSettings } = useUserSettings();
@@ -71,6 +79,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
   const { data: stock, isLoading: stockLoading } = useStock();
   const { data: volatile, isLoading: volatileLoading } = useVolatileStock();
   const { data: stockLog, isLoading: logLoading } = useStockLog();
+  const { data: stores } = useStores();
   const { data: groups } = useProductGroups();
   const { data: shoppingLists } = useShoppingLists();
   const { data: shoppingItems } = useShoppingItems();
@@ -114,8 +123,19 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
     [joinedRecipes],
   );
 
-  const expenses = useMemo(() => weeklyExpenses(stockLog ?? [], now), [stockLog, now]);
+  // The line chart follows the selected store; the per-store breakdown is
+  // always computed from the full log (its rows navigate to the journal).
+  const scopedLog = useMemo(
+    () => (storeFilter === null ? (stockLog ?? []) : (stockLog ?? []).filter((entry) => entry.shopping_location_id === storeFilter)),
+    [stockLog, storeFilter],
+  );
+  const expenses = useMemo(() => weeklyExpenses(scopedLog, now), [scopedLog, now]);
   const expensesTotal = useMemo(() => expenses.reduce((sum, week) => sum + week.total, 0), [expenses]);
+  const storeExpenses = useMemo(() => expensesByStores(stockLog ?? [], stores ?? [], now), [stockLog, stores, now]);
+  const storeFilterName = useMemo(
+    () => (storeFilter === null ? null : (stores ?? []).find((store) => store.id === storeFilter)?.name ?? null),
+    [storeFilter, stores],
+  );
   const dueDays = useMemo(() => dueTimeline(stock ?? [], now), [stock, now]);
   const dueTotal = useMemo(() => dueDays.reduce((sum, day) => sum + day.count, 0), [dueDays]);
   const groupValues = useMemo(() => stockValueByGroups(stock ?? [], groups ?? []), [stock, groups]);
@@ -197,6 +217,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (target: DashboardTa
         dueTotal={dueTotal}
         expenses={expenses}
         expensesTotal={expensesTotal}
+        storeExpenses={storeExpenses}
+        storeFilter={storeFilter}
+        storeFilterName={storeFilterName}
+        onStoreFilter={setStoreFilter}
         groupValues={groupValues}
         shoppingOpen={shoppingOpen}
         shoppingLists={shoppingLists}

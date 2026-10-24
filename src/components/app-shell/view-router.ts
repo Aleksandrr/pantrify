@@ -83,14 +83,52 @@ export function parseEntity(value: string | null | undefined, view: View): strin
   return trimmed.length > 0 && trimmed.length <= 128 && /^[a-z0-9-]+$/i.test(trimmed) ? trimmed.toLowerCase() : null;
 }
 
+/** ?store= — shopping location filter for the transactions view (the
+ *  dashboard expenses widget navigates here with a pre-applied store).
+ *  "none" = purchases recorded without a store; absent/"all" = no filter. */
+export type HistoryStoreParam = number | "none" | null;
+
+export function parseHistoryStore(value: string | null | undefined, view: View): HistoryStoreParam {
+  if (view !== "history") return null;
+  if (value === null || value === undefined) return null;
+  if (value === "none") return "none";
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** ?type= — transaction type filter deep-link (validated against the same
+ *  vocabulary the journal's type select offers). */
+const HISTORY_TYPES: readonly string[] = [
+  "purchase",
+  "consume",
+  "inventory-correction",
+  "transfer",
+  "product-opened",
+  "self-production",
+  "stock-edit",
+];
+
+export function parseHistoryType(value: string | null | undefined, view: View): string | null {
+  if (view !== "history") return null;
+  return value !== null && value !== undefined && HISTORY_TYPES.includes(value) ? value : null;
+}
+
+/** Pre-applied filters for the transactions view (?store= + ?type=). */
+export interface HistoryFilter {
+  store?: HistoryStoreParam;
+  type?: string | null;
+}
+
 export function useViewRouter(): {
   view: View;
   productId: number | null;
   tab: ViewTab | null;
   entity: string | null;
   stockStatus: StockStatusParam;
-  navigate: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam) => void;
-  replace: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam) => void;
+  historyStore: HistoryStoreParam;
+  historyType: string | null;
+  navigate: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam, history?: HistoryFilter) => void;
+  replace: (view: View, productId?: number, tab?: ViewTab, entity?: string, stockStatus?: StockStatusParam, history?: HistoryFilter) => void;
 } {
   const params = useSearchParams();
   const router = useRouter();
@@ -99,6 +137,8 @@ export function useViewRouter(): {
   const tab = parseTab(params.get("tab"), view);
   const entity = parseEntity(params.get("entity"), view);
   const stockStatus = parseStockStatus(params.get("status"), view);
+  const historyStore = parseHistoryStore(params.get("store"), view);
+  const historyType = parseHistoryType(params.get("type"), view);
 
   const buildUrl = (
     nextView: View,
@@ -106,6 +146,7 @@ export function useViewRouter(): {
     nextTab?: ViewTab,
     nextEntity?: string,
     nextStockStatus?: StockStatusParam,
+    nextHistory?: HistoryFilter,
   ): string => {
     const search = new URLSearchParams();
     if (nextView !== "dashboard") search.set("view", nextView);
@@ -117,23 +158,31 @@ export function useViewRouter(): {
     if (nextStockStatus !== undefined && nextStockStatus !== "all" && nextView === "stock") {
       search.set("status", nextStockStatus);
     }
+    if (nextView === "history" && nextHistory !== undefined) {
+      if (nextHistory.store !== undefined && nextHistory.store !== null) {
+        search.set("store", String(nextHistory.store));
+      }
+      if (nextHistory.type !== undefined && nextHistory.type !== null) {
+        search.set("type", nextHistory.type);
+      }
+    }
     const query = search.toString();
     return query.length > 0 ? `/?${query}` : "/";
   };
 
   const navigate = useCallback(
-    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam) => {
-      router.push(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus), { scroll: false });
+    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam, nextHistory?: HistoryFilter) => {
+      router.push(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus, nextHistory), { scroll: false });
     },
     [router],
   );
 
   const replace = useCallback(
-    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam) => {
-      router.replace(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus), { scroll: false });
+    (nextView: View, nextProductId?: number, nextTab?: ViewTab, nextEntity?: string, nextStockStatus?: StockStatusParam, nextHistory?: HistoryFilter) => {
+      router.replace(buildUrl(nextView, nextProductId, nextTab, nextEntity, nextStockStatus, nextHistory), { scroll: false });
     },
     [router],
   );
 
-  return { view, productId, tab, entity, stockStatus, navigate, replace };
+  return { view, productId, tab, entity, stockStatus, historyStore, historyType, navigate, replace };
 }

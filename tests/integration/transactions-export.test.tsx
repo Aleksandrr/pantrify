@@ -206,4 +206,64 @@ describe("TransactionsView — selection & export (iteration #25)", () => {
       expect(screen.queryByText(/Выбран[ао] \d+/)).not.toBeInTheDocument();
     });
   });
+
+  // ── iteration #39: store filter + the «Магазин» column ────────────────────
+
+  function registerStoreHandlers(): void {
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/shopping_locations`, () =>
+        HttpResponse.json([
+          { id: 3, name: "Лента", description: null, row_created_timestamp: TS, active: 1 },
+          { id: 4, name: "Пятёрочка", description: null, row_created_timestamp: TS, active: 1 },
+        ]),
+      ),
+      http.get(`${ORIGIN}/api/grocy/objects/stock_log`, () =>
+        HttpResponse.json([
+          journalEntry({ id: 1, amount: 2, transaction_type: "purchase", shopping_location_id: 3 }),
+          journalEntry({ id: 2, amount: 1, transaction_type: "purchase", shopping_location_id: 4 }),
+          journalEntry({ id: 3, amount: 5, transaction_type: "purchase", shopping_location_id: null }),
+          journalEntry({ id: 4, amount: 1, transaction_type: "consume", shopping_location_id: null }),
+        ]),
+      ),
+    );
+  }
+
+  it("applies the store deep-link from the dashboard expenses widget (iteration #39)", async () => {
+    registerHandlers();
+    registerStoreHandlers();
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
+        <QueryClientProvider client={queryClient}>
+          <TransactionsView onOpenProduct={() => undefined} initialStore={3} initialType="purchase" />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Type=purchase + store=3 keeps exactly ONE row: the Лента purchase.
+    const checkboxes = await screen.findAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(1);
+    // The card's meta line carries the store caption.
+    expect(screen.getAllByText("Лента").length).toBeGreaterThan(0);
+    // The store filter select is present and labelled.
+    expect(screen.getByRole("combobox", { name: "Магазин" })).toBeInTheDocument();
+  });
+
+  it("shows the store column in table mode with Excel filter and sorting (iteration #39)", async () => {
+    window.localStorage.setItem("kladovaya-list-journal", JSON.stringify({ mode: "table", pageSize: 25 }));
+    registerHandlers();
+    registerStoreHandlers();
+    renderJournal();
+    await screen.findByRole("table");
+
+    const headers = screen.getAllByRole("columnheader").map((node) => node.textContent ?? "");
+    expect(headers).toContain("Магазин");
+    // Store cells resolve via the stores list; storeless rows show «—».
+    expect(screen.getByText("Пятёрочка")).toBeInTheDocument();
+    // The store column has the Excel AutoFilter funnel.
+    expect(screen.getByRole("button", { name: "Магазин — фильтр" })).toBeInTheDocument();
+  });
 });

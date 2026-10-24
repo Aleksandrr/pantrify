@@ -65,7 +65,7 @@ function AppShellInner() {
   const tScanner = useTranslations("scanner");
   const tSettings = useTranslations("settings");
   const tNav = useTranslations("nav");
-  const { view, productId, tab, entity, stockStatus, navigate } = useViewRouter();
+  const { view, productId, tab, entity, stockStatus, historyStore, historyType, navigate } = useViewRouter();
 
   // Collapsible sidebar (desktop): 256px <-> 56px icon rail (docs/project/design.md §4).
   const [rail, toggleSidebar] = useSidebarRail();
@@ -128,6 +128,12 @@ function AppShellInner() {
         return;
       case "mealPlan":
         navigate("recipes", undefined, "mealPlan");
+        return;
+      // Iteration #39: a store element of the expenses widget opens the
+      // journal with the store filter AND the purchase type pre-applied —
+      // «список покупок этого магазина».
+      case "historyStore":
+        navigate("history", undefined, undefined, undefined, undefined, { store: target.store, type: "purchase" });
         return;
     }
   };
@@ -289,7 +295,14 @@ function AppShellInner() {
               ) : (
                 <ViewFallback />
               ))}
-            {view === "history" && <TransactionsView onOpenProduct={(id) => navigate("product", id)} />}
+            {view === "history" && (
+              <TransactionsView
+                key={`history:${historyStore ?? "all"}:${historyType ?? "all"}`}
+                initialStore={historyStore}
+                initialType={historyType}
+                onOpenProduct={(id) => navigate("product", id)}
+              />
+            )}
             {view === "master" && <MasterDataView />}
             {view === "scanner" && (
               <ScannerView

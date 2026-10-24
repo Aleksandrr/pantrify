@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, History, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { AssetDeleteDialog } from "./asset-dialogs";
@@ -130,6 +130,10 @@ export function RecordDetail({
   const { can } = usePermissions();
   const canEdit = can("MASTER_DATA_EDIT");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Iteration #39: the change history moves behind an explicit «История»
+  // button (opens a dialog) instead of an always-inline section — the card
+  // stays compact, the journal is still one click away.
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentTarget, setCommentTarget] = useState("");
   const [comment, setComment] = useState("");
@@ -171,9 +175,21 @@ export function RecordDetail({
             {t("recordCreated", { when: formatDateTime(row.row_created_timestamp, locale) })}
           </p>
         </div>
-        {/* flex-wrap: at 360px the three actions (QR / Изменить / Удалить)
-            do not fit one row — they wrap instead of overflowing the edge. */}
+        {/* flex-wrap: at 360px the four actions (История / QR / Изменить /
+            Удалить) do not fit one row — they wrap instead of overflowing
+            the edge. «История» shows only when the section keeps a journal. */}
         <div className="flex flex-wrap justify-end gap-1.5">
+          {journal !== null && (
+            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+              <History className="size-4" aria-hidden />
+              {t("journalHistory")}
+              {entries.length > 0 && (
+                <span className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+                  {entries.length}
+                </span>
+              )}
+            </Button>
+          )}
           <QrLabelButton entity={entity} title={title} recordId={row.id} />
           {canEdit && (
             <Button variant="outline" size="sm" onClick={onEdit}>
@@ -265,31 +281,46 @@ export function RecordDetail({
         )}
       </section>
 
-      {entries.length > 0 && (
-        <section className="rounded-xl border bg-card p-4">
-          <h3 className="mb-3 text-sm font-semibold">{t("journalSection")}</h3>
-          <ol className="space-y-2.5">
-            {entries.map((entry) => (
-              <li
-                key={entry.id}
-                className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b pb-2.5 text-sm last:border-b-0 last:pb-0"
-              >
-                <span className="tabular-nums text-xs text-muted-foreground">
-                  {formatDateTime(entry.row_created_timestamp, locale)}
-                </span>
-                <span className="font-medium">
-                  {entry.values["from_status"] ?? ""} → {entry.values["to_status"] ?? ""}
-                </span>
-                {entry.values["author"] !== undefined && entry.values["author"].length > 0 && (
-                  <span className="text-xs text-muted-foreground">{entry.values["author"]}</span>
-                )}
-                {entry.values["comment"] !== undefined && entry.values["comment"].length > 0 && (
-                  <span className="w-full text-xs text-muted-foreground">{entry.values["comment"]}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
+      {/* Iteration #39: journal timeline in a dialog (was an inline section):
+          the same rows — moment, from → to, author, full-line comment. */}
+      {historyOpen && (
+        <Dialog open onOpenChange={(open) => (!open ? setHistoryOpen(false) : undefined)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t("journalHistoryTitle", { title })}</DialogTitle>
+            </DialogHeader>
+            {entries.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("journalHistoryEmpty")}</p>
+            ) : (
+              <ol className="max-h-[55vh] space-y-2.5 overflow-y-auto">
+                {entries.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b pb-2.5 text-sm last:border-b-0 last:pb-0"
+                  >
+                    <span className="tabular-nums text-xs text-muted-foreground">
+                      {formatDateTime(entry.row_created_timestamp, locale)}
+                    </span>
+                    <span className="font-medium">
+                      {entry.values["from_status"] ?? ""} → {entry.values["to_status"] ?? ""}
+                    </span>
+                    {entry.values["author"] !== undefined && entry.values["author"].length > 0 && (
+                      <span className="text-xs text-muted-foreground">{entry.values["author"]}</span>
+                    )}
+                    {entry.values["comment"] !== undefined && entry.values["comment"].length > 0 && (
+                      <span className="w-full text-xs text-muted-foreground">{entry.values["comment"]}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setHistoryOpen(false)}>
+                {tCommon("close")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {transition.isError && (

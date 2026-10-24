@@ -42,6 +42,52 @@ export function weeklyExpenses(
   }));
 }
 
+export interface StoreExpense {
+  /** Shopping location id; null — purchases recorded without a store. */
+  storeId: number | null;
+  name: string;
+  total: number;
+  count: number;
+}
+
+/**
+ * Purchase expenses grouped by store over the SAME window as weeklyExpenses
+ * (iteration #39): purchase rows with a price, undone skipped, the last
+ * `weeks` ISO weeks. Sorted by total desc — the dashboard widget's breakdown
+ * order. Unknown store ids fall back to «#id» (a store deleted server-side).
+ */
+export function expensesByStores(
+  log: readonly StockLogEntry[],
+  stores: readonly { id: number; name: string }[],
+  now: Date,
+  weeks = 8,
+  noStoreName = "—",
+): StoreExpense[] {
+  const storeName = new Map<number, string>();
+  for (const store of stores) storeName.set(store.id, store.name);
+  const monday = startOfIsoWeek(now);
+  const minWeek = new Date(monday.getTime() - (weeks - 1) * 7 * 24 * 60 * 60 * 1000);
+  const totals = new Map<number | null, { total: number; count: number }>();
+  for (const entry of log) {
+    if (entry.transaction_type !== "purchase" || entry.undone || entry.price === null) continue;
+    const day = entry.purchased_date ?? entry.row_created_timestamp.slice(0, 10);
+    const date = new Date(`${day}T00:00:00`);
+    if (Number.isNaN(date.getTime()) || date < minWeek) continue;
+    const bucket = totals.get(entry.shopping_location_id) ?? { total: 0, count: 0 };
+    bucket.total += entry.price * entry.amount;
+    bucket.count += 1;
+    totals.set(entry.shopping_location_id, bucket);
+  }
+  return [...totals.entries()]
+    .map(([storeId, { total, count }]) => ({
+      storeId,
+      name: storeId === null ? noStoreName : (storeName.get(storeId) ?? `#${storeId}`),
+      total,
+      count,
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
 function startOfIsoWeek(date: Date): Date {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const day = (d.getDay() + 6) % 7; // Monday = 0

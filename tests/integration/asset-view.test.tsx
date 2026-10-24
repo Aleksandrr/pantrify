@@ -245,6 +245,23 @@ describe("AssetView (integration, MSW)", () => {
     expect(screen.getByText("Текст · в списке")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Новое поле" })).toBeInTheDocument();
   });
+
+  it("edits one field right from the record dialog — per-field pencil (iteration #39)", async () => {
+    registerAssetHandlers();
+    renderAssetView("home-inventory", 3);
+
+    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
+    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" });
+
+    // Each field's label row carries its own pencil (aria-labelled by caption).
+    await userEvent.click(screen.getByRole("button", { name: "Изменить — Где лежит" }));
+
+    // The nested field editor opens with the caption prefilled — no need to
+    // open the full fields manager to rename/retype one field.
+    expect(await screen.findByRole("heading", { name: "Изменить · Где лежит" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Название поля")).toHaveValue("Где лежит");
+  });
 });
 
 describe("UserentityDialog icon picker + auto-slug (iteration #11, MSW)", () => {
@@ -349,14 +366,29 @@ describe("AssetView lifecycle (integration, MSW)", () => {
     expect(await screen.findByText("Тостер")).toBeInTheDocument();
   });
 
-  it("record detail shows the timeline entries from the journal", async () => {
+  it("record detail shows the journal history behind the «История» button (iteration #39)", async () => {
     registerLifecycleHandlers();
     renderAssetView("home-inventory", 3);
 
     expect(await screen.findByRole("heading", { name: "Пылесос Dyson V8" })).toBeInTheDocument();
-    expect(await screen.findByText("История изменений")).toBeInTheDocument();
+    // The inline timeline section is GONE — the button in the actions row
+    // carries the entries count instead (arrives with the journal query).
+    expect(screen.queryByText("История изменений")).not.toBeInTheDocument();
+    const historyButton = screen.getByRole("button", { name: /История/ });
+    await waitFor(() => expect(historyButton).toHaveTextContent("1"));
+
+    await userEvent.click(historyButton);
+    // The dialog lists the record's journal entries from the hidden entity.
+    expect(await screen.findByRole("heading", { name: "История · Пылесос Dyson V8" })).toBeInTheDocument();
     expect(await screen.findByText(/→ в эксплуатации/)).toBeInTheDocument();
-    expect(await screen.findByText("Demo User")).toBeInTheDocument();
+    expect(screen.getByText("Demo User")).toBeInTheDocument();
+    // Two «Закрыть» buttons: the footer one and the dialog's built-in X —
+    // the footer button is the first in DOM order.
+    const closeButtons = screen.getAllByRole("button", { name: "Закрыть" });
+    await userEvent.click(closeButtons[0] ?? (() => { throw new Error("close button"); })());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "История · Пылесос Dyson V8" })).not.toBeInTheDocument(),
+    );
   });
 
   it("a status transition writes the status PUT and a journal row", async () => {

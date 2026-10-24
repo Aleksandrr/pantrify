@@ -351,6 +351,10 @@ export function UserobjectDialog({
   const [values, setValue] = useEntityUserfieldValues(entityKey, object?.values ?? null);
   const { data: fields } = useEntityUserfields(entityKey);
   const [fieldsManagerOpen, setFieldsManagerOpen] = useState(false);
+  // Iteration #39: the per-field pencil opens the field editor directly —
+  // renaming/retyping one field no longer requires the full fields manager.
+  // undefined — closed; a field — editing it.
+  const [editingField, setEditingField] = useState<Userfield | null | undefined>(undefined);
 
   const submit = (): void => {
     save.mutate(
@@ -396,7 +400,28 @@ export function UserobjectDialog({
           )}
           {(fields ?? []).map((field) => (
             <div key={field.id} className="space-y-2">
-              <Label htmlFor={`uf-${field.name}`}>{field.caption}</Label>
+              {/* Iteration #39: the label line carries a pencil (gated by
+                  MASTER_DATA_EDIT, same as the «Поля · N» button) — edit this
+                  exact field without opening the whole fields manager. */}
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`uf-${field.name}`} className="min-w-0 truncate">
+                  {field.caption}
+                </Label>
+                {canManageFields && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+                    aria-label={`${tCommon("edit")} — ${field.caption}`}
+                    title={t("editFieldHint")}
+                    disabled={save.isPending}
+                    onClick={() => setEditingField(field)}
+                  >
+                    <Pencil className="size-3.5" aria-hidden />
+                  </Button>
+                )}
+              </div>
               <UserfieldControl
                 field={field}
                 value={values[field.name] ?? ""}
@@ -430,6 +455,17 @@ export function UserobjectDialog({
           entity={entity}
           fields={fields ?? []}
           onClose={() => setFieldsManagerOpen(false)}
+        />
+      )}
+
+      {/* Per-field editor (iteration #39): same live-refresh contract as the
+          manager — the field definition query is invalidated on save, the
+          form re-renders with the new caption/type, values survive. */}
+      {editingField !== undefined && (
+        <UserfieldDialog
+          entityKey={entityKey}
+          field={editingField}
+          onClose={() => setEditingField(undefined)}
         />
       )}
     </>

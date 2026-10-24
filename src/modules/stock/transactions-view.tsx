@@ -3,7 +3,7 @@
 import { AlertTriangle, Search, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { useProducts, useStockLog, useUndoTransaction } from "./use-stock";
+import { useProducts, useStockLog, useStores, useUndoTransaction } from "./use-stock";
 import { TransactionTypeBadge, transactionTypeLabelKey } from "./stock-ui";
 import { formatDateTime, formatSignedAmount } from "@/lib/format";
 import { downloadCsv } from "@/lib/csv";
@@ -11,6 +11,7 @@ import { downloadXlsx, type XlsxSheet } from "@/lib/xlsx";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
+import type { HistoryStoreParam } from "@/components/app-shell/view-router";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
@@ -34,21 +35,28 @@ const TYPE_FILTERS = [
 
 interface TransactionsViewProps {
   onOpenProduct: (productId: number) => void;
+  /** Iteration #39: pre-applied filters (deep-link ?store=/?type= — the
+   *  dashboard expenses widget navigates here with a store + purchase). */
+  initialStore?: HistoryStoreParam;
+  initialType?: string | null;
 }
 
-export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
+export function TransactionsView({ onOpenProduct, initialStore = null, initialType = null }: TransactionsViewProps) {
   const t = useTranslations("transactions");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const { data: log, isLoading, isError, error, refetch } = useStockLog();
   const { data: products } = useProducts();
+  const { data: stores } = useStores();
   const undo = useUndoTransaction();
   const decimals = useDecimalPlaces();
   const { can } = usePermissions();
   const canUndo = can("STOCK_EDIT");
 
   const [search, setSearch] = useState("");
-  const [type, setType] = useState<string>("all");
+  const [type, setType] = useState<string>(initialType ?? "all");
+  // null — all stores; "none" — purchases without a store; id — that store.
+  const [store, setStore] = useState<HistoryStoreParam>(initialStore);
 
   const prefs = useListPrefs("journal");
   const tList = useTranslations("list");
@@ -59,16 +67,24 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
     return (id: number) => map.get(id) ?? `#${id}`;
   }, [products]);
 
+  const storeName = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const row of stores ?? []) map.set(row.id, row.name);
+    return (id: number | null) => (id === null ? "—" : (map.get(id) ?? `#${id}`));
+  }, [stores]);
+
   const entries = useMemo(() => {
     const query = search.trim().toLowerCase();
     return [...(log ?? [])]
       .sort((a, b) => b.row_created_timestamp.localeCompare(a.row_created_timestamp))
       .filter((entry) => {
         if (type !== "all" && entry.transaction_type !== type) return false;
+        if (store !== null && store !== "none" && entry.shopping_location_id !== store) return false;
+        if (store === "none" && entry.shopping_location_id !== null) return false;
         if (query.length > 0 && !productName(entry.product_id).toLowerCase().includes(query)) return false;
         return true;
       });
-  }, [log, type, search, productName]);
+  }, [log, type, store, search, productName]);
 
   // Column filters (iteration #23): «Товар» and «Тип» inputs under the table
   // headers — the reader scans for a name or a transaction kind without
@@ -111,6 +127,19 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
       cell: (entry) => <TransactionTypeBadge type={entry.transaction_type} />,
     },
     {
+      // Iteration #39: the store column — the journal doubles as the
+      // «purchases of this store» list (deep-link from the dashboard).
+      header: t("colStore"),
+      filterText: (entry) => storeName(entry.shopping_location_id ?? null),
+      sortValue: (entry) => storeName(entry.shopping_location_id ?? null),
+      cell: (entry) => (
+        <span className="text-sm text-muted-foreground">
+          {storeName(entry.shopping_location_id ?? null)}
+        </span>
+      ),
+      hiddenOnMobile: true,
+    },
+    {
       header: t("colTime"),
       sortValue: (entry) => entry.row_created_timestamp,
       cell: (entry) => (
@@ -147,9 +176,9 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   // is hidden) but re-pages, like the stock list.
   const selection = useListSelection<(typeof entries)[number]>(
     (entry) => entry.id,
-    `${search}|${type}|${JSON.stringify(filters.values)}`,
+    `${search}|${type}|${String(store)}|${JSON.stringify(filters.values)}`,
   );
-  const paged = usePagedItems(sorted, prefs.pageSize, `${search}|${type}|${JSON.stringify(filters.values)}|${sortKey}`);
+  const paged = usePagedItems(sorted, prefs.pageSize, `${search}|${type}|${String(store)}|${JSON.stringify(filters.values)}|${sortKey}`);
 
   // Export the selected journal rows: the same four columns as the reports
   // dialog, so the two exports stay interchangeable.
@@ -209,6 +238,21 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
           allLabel={t("typeAll")}
           className="sm:w-44"
         />
+        {/* Iteration #39: store filter — «все / магазин / без магазина».
+            String values for LabeledSelect ("all" | "none" | store id). */}
+        <LabeledSelect
+          label={t("colStore")}
+          value={store === null ? "all" : store === "none" ? "none" : String(store)}
+          onChange={(value) => {
+            setStore(value === "all" ? null : value === "none" ? "none" : Number(value));
+          }}
+          options={[
+            ...(stores ?? []).map((row) => ({ value: String(row.id), label: row.name })),
+            { value: "none", label: t("storeNone") },
+          ]}
+          allLabel={t("typeAll")}
+          className="sm:w-44"
+        />
         <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
       </section>
 
@@ -263,6 +307,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
                 isPending={undo.isPending}
                 onUndo={() => undo.mutate(entry.transaction_id ?? "")}
                 onOpenProduct={onOpenProduct}
+                storeName={entry.shopping_location_id !== null ? storeName(entry.shopping_location_id) : undefined}
               />
             )}
             renderCompact={(entry) => (
@@ -275,6 +320,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
                 isPending={undo.isPending}
                 onUndo={() => undo.mutate(entry.transaction_id ?? "")}
                 onOpenProduct={onOpenProduct}
+                storeName={entry.shopping_location_id !== null ? storeName(entry.shopping_location_id) : undefined}
                 compact
               />
             )}
@@ -304,6 +350,7 @@ function JournalRowContent({
   isPending,
   onUndo,
   onOpenProduct,
+  storeName,
   compact = false,
 }: {
   entry: {
@@ -323,6 +370,8 @@ function JournalRowContent({
   isPending: boolean;
   onUndo: () => void;
   onOpenProduct: (productId: number) => void;
+  /** Store caption for the card/compact meta line (absent — no store). */
+  storeName?: string | undefined;
   compact?: boolean;
 }) {
   const tCommon = useTranslations("common");
@@ -353,6 +402,7 @@ function JournalRowContent({
           <time dateTime={entry.row_created_timestamp.replace(" ", "T")}>
             {formatDateTime(entry.row_created_timestamp, locale)}
           </time>
+          {storeName !== undefined && <span className="truncate">{storeName}</span>}
           {entry.spoiled && <AlertTriangle className="size-3.5 text-destructive" aria-hidden />}
         </div>
       </div>

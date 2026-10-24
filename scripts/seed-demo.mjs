@@ -250,8 +250,9 @@ async function main() {
   console.log(`Группы: ${Object.keys(groupIds).length}`);
 
   const stores = await ensureList("shopping_locations");
+  const storeIds = {};
   for (const name of STORES) {
-    await stores.id(name);
+    storeIds[name] = await stores.id(name);
   }
   console.log(`Магазины: ${STORES.length}`);
 
@@ -288,6 +289,7 @@ async function main() {
   const stockRows = await api("stock");
   const inStock = new Set(stockRows.map((row) => row.product_id));
   let stockAdded = 0;
+  let stockIndex = 0;
   for (const [name, spec] of Object.entries(STOCK)) {
     const productId = byName.get(name.toLowerCase());
     if (productId === undefined || inStock.has(productId)) continue;
@@ -297,8 +299,12 @@ async function main() {
       price,
       best_before_date: day(spec.due),
       purchased_date: day(0),
+      // Итерация #39: круглый обход магазинов — свежий стенд сразу получает
+      // покупки с shopping_location_id для разбивки расходов по магазинам.
+      shopping_location_id: storeIds[STORES[stockIndex % STORES.length]],
     });
     stockAdded += 1;
+    stockIndex += 1;
   }
   console.log(`Сток: пополнено ${stockAdded} позиций`);
 

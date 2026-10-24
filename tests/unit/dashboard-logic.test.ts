@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueTimeline, stockValueByGroups, weeklyExpenses } from "@/modules/dashboard/dashboard-logic";
+import { dueTimeline, expensesByStores, stockValueByGroups, weeklyExpenses } from "@/modules/dashboard/dashboard-logic";
 import type { StockLogEntry, CurrentStockItem } from "@/lib/grocy/schemas/stock";
 
 function logEntry(overrides: Partial<StockLogEntry>): StockLogEntry {
@@ -54,6 +54,43 @@ describe("weeklyExpenses", () => {
     const entries = [logEntry({ purchased_date: null, row_created_timestamp: "2026-10-19 08:00:00", price: 7, amount: 3 })];
     const result = weeklyExpenses(entries, NOW, 2);
     expect(result[1]!.total).toBe(21);
+  });
+});
+
+describe("expensesByStores", () => {
+  const stores = [
+    { id: 1, name: "Лента" },
+    { id: 2, name: "Пятёрочка" },
+  ];
+
+  it("groups purchase totals per store, sorted desc, null bucket last by name", () => {
+    const entries = [
+      logEntry({ id: 1, purchased_date: "2026-10-19", price: 100, amount: 2, shopping_location_id: 1 }), // Лента 200
+      logEntry({ id: 2, purchased_date: "2026-10-18", price: 50, amount: 1, shopping_location_id: 2 }), // Пятёрочка 50
+      logEntry({ id: 3, purchased_date: "2026-10-17", price: 70, amount: 1, shopping_location_id: 1 }), // Лента +70 → 270
+      logEntry({ id: 4, purchased_date: "2026-10-16", price: 30, amount: 1, shopping_location_id: null }), // без магазина 30
+    ];
+    const result = expensesByStores(entries, stores, NOW, 4);
+    expect(result.map((row) => row.name)).toEqual(["Лента", "Пятёрочка", "—"]);
+    expect(result[0]).toMatchObject({ storeId: 1, total: 270, count: 2 });
+    expect(result[1]).toMatchObject({ storeId: 2, total: 50, count: 1 });
+    expect(result[2]).toMatchObject({ storeId: null, total: 30, count: 1 });
+  });
+
+  it("skips non-purchases, undone rows, priceless rows and out-of-window dates", () => {
+    const entries = [
+      logEntry({ id: 1, purchased_date: "2026-10-19", price: 100, amount: 1, shopping_location_id: 1, transaction_type: "consume" }),
+      logEntry({ id: 2, purchased_date: "2026-10-19", price: 100, amount: 1, shopping_location_id: 1, undone: true }),
+      logEntry({ id: 3, purchased_date: "2026-10-19", price: null, amount: 1, shopping_location_id: 1 }),
+      logEntry({ id: 4, purchased_date: "2026-08-01", price: 999, amount: 1, shopping_location_id: 1 }),
+    ];
+    expect(expensesByStores(entries, stores, NOW, 4)).toEqual([]);
+  });
+
+  it("unknown store ids fall back to #id, names resolve via the stores list", () => {
+    const entries = [logEntry({ id: 1, purchased_date: "2026-10-19", price: 10, amount: 1, shopping_location_id: 7 })];
+    const result = expensesByStores(entries, stores, NOW, 2);
+    expect(result[0]!.name).toBe("#7");
   });
 });
 
