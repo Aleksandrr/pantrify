@@ -55,7 +55,16 @@ export function assetColumns({
     ...columns.slice(1, 4).map(
       (field): ListColumn<UserobjectRow> => ({
         header: field.caption,
-        filterText: (row) => formatUserfieldValue(field, row.values[field.name] ?? ""),
+        // Date-typed userfields get the day/range funnel (iteration #36);
+        // every other type keeps the Excel value list.
+        ...(field.type === "date"
+          ? {
+              filterDate: (row: UserobjectRow) => {
+                const value = row.values[field.name];
+                return value !== undefined && value.length > 0 ? value : null;
+              },
+            }
+          : { filterText: (row: UserobjectRow) => formatUserfieldValue(field, row.values[field.name] ?? "") }),
         cell: (row) => {
           const value = row.values[field.name] ?? "";
           if (field.type === "checkbox") {

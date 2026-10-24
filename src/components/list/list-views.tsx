@@ -3,7 +3,7 @@
 import type { Key, ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
 import type { ListMode } from "./list-prefs";
-import { ColumnFilterMenu } from "./column-filter-menu";
+import { ColumnFilterMenu, isDateRange, type DateRange } from "./column-filter-menu";
 import { pageSelectState, RowCheckbox, togglePage, type ListSelection } from "./list-selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,31 +30,44 @@ export interface ListColumn<T> {
    *  renders a funnel button in its header (table mode); card/compact modes
    *  keep their own search affordances. */
   filterText?: (item: T) => string;
+  /** ISO date (yyyy-mm-dd) projection for DATE columns (iteration #36):
+   *  the popup becomes a day/range picker (presets + От/До) instead of the
+   *  value list. null = «без даты» («Бессрочно»). Mutually exclusive with
+   *  filterText — a column declares exactly one filter flavor. */
+  filterDate?: (item: T) => string | null;
 }
+
+/** One column's filter state: a value selection (Excel AutoFilter) or a
+ *  date range (iteration #36). An ABSENT key = «все» (no filter). */
+export type ColumnFilterValue = readonly string[] | DateRange;
 
 /** Per-column filter state wired into ListView's table header. */
 export interface ColumnFiltersState {
-  /** Selected values per column header; a missing key = «все» (no filter). */
-  values: Record<string, readonly string[]>;
-  /** Unique sorted values per column header — the popup's checkbox list. */
+  values: Record<string, ColumnFilterValue>;
+  /** Unique sorted values per filterText column — the popup's checkbox list. */
   options: Record<string, readonly string[]>;
-  /** Set the selection for a column; an empty array resets to «все». */
-  onChange: (header: string, next: readonly string[]) => void;
+  /** Set the selection/range for a column; an empty value resets to «все». */
+  onChange: (header: string, next: ColumnFilterValue | null) => void;
 }
 
 /**
- * Column filtering hook (iteration #23, Excel AutoFilter since #35): the
- * caller describes each column's plain-text projection (filterText — the
- * display-ready cell value); the hook collects the unique values (options)
- * and keeps the per-column SELECTION. A row survives while EVERY active
- * column shows one of its selected values (AND, exact match). Keyed by
+ * Column filtering hook (iteration #23, Excel AutoFilter since #35, date
+ * ranges since #36): the caller describes each column's projection —
+ * filterText (display-ready cell value) for value selection or filterDate
+ * (ISO date / null) for day-range filtering. The hook collects the unique
+ * values (options) for value columns and keeps the per-column selection /
+ * range. A row survives while EVERY active column passes (AND). Keyed by
  * header — headers are unique per list.
  */
 export function useColumnFilters<T>(
   items: readonly T[],
-  columns: readonly { header: string; filterText?: (item: T) => string }[],
+  columns: readonly {
+    header: string;
+    filterText?: (item: T) => string;
+    filterDate?: (item: T) => string | null;
+ }[],
 ): { filtered: readonly T[]; filters: ColumnFiltersState; activeCount: number } {
-  const [values, setValues] = useState<Record<string, readonly string[]>>({});
+  const [values, setValues] = useState<Record<string, ColumnFilterValue>>({});
 
   const options = useMemo(() => {
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -69,20 +82,42 @@ export function useColumnFilters<T>(
   }, [items, columns]);
 
   const filtered = useMemo(() => {
-    const selectors: { allowed: ReadonlySet<string>; textOf: (item: T) => string }[] = [];
+    const selectors: ((item: T) => boolean)[] = [];
     for (const column of columns) {
-      if (column.filterText === undefined) continue;
-      const selected = values[column.header];
-      if (selected === undefined || selected.length === 0) continue;
-      selectors.push({ allowed: new Set(selected), textOf: column.filterText });
+      const value = values[column.header];
+      if (value === undefined) continue;
+      if (isDateRange(value)) {
+        if (value.blank === true) {
+          const dateOf = column.filterDate;
+          if (dateOf === undefined) continue;
+          selectors.push((item) => dateOf(item) === null);
+        } else if (value.from !== null || value.to !== null) {
+          const dateOf = column.filterDate;
+          if (dateOf === undefined) continue;
+          selectors.push((item) => {
+            const date = dateOf(item);
+            if (date === null) return false;
+            if (value.from !== null && date < value.from) return false;
+            if (value.to !== null && date > value.to) return false;
+            return true;
+          });
+        }
+      } else if (value.length > 0) {
+        const textOf = column.filterText;
+        if (textOf === undefined) continue;
+        const allowed = new Set(value);
+        selectors.push((item) => allowed.has(textOf(item)));
+      }
     }
     if (selectors.length === 0) return items;
-    return items.filter((item) => selectors.every(({ allowed, textOf }) => allowed.has(textOf(item))));
+    return items.filter((item) => selectors.every((passes) => passes(item)));
   }, [items, columns, values]);
 
-  const onChange = useCallback((header: string, next: readonly string[]) => {
+  const onChange = useCallback((header: string, next: ColumnFilterValue | null) => {
     setValues((prev) => {
-      if (next.length === 0) {
+      const empty =
+        next === null || (Array.isArray(next) ? next.length === 0 : isDateRange(next) && next.blank !== true && next.from === null && next.to === null);
+      if (empty) {
         const { [header]: _dropped, ...rest } = prev;
         return rest;
       }
@@ -90,7 +125,11 @@ export function useColumnFilters<T>(
     });
   }, []);
 
-  const activeCount = Object.entries(values).filter(([, selected]) => selected.length > 0).length;
+  const activeCount = Object.values(values).filter((value) => {
+    if (Array.isArray(value)) return value.length > 0;
+    if (isDateRange(value)) return value.blank === true || value.from !== null || value.to !== null;
+    return false;
+  }).length;
 
   return { filtered, filters: { values, options, onChange }, activeCount };
 }
@@ -145,7 +184,8 @@ export function ListView<T>({
   columnFilters?: ColumnFiltersState;
 }) {
   if (mode === "table") {
-    const filterable = columnFilters !== undefined && columns.some((column) => column.filterText !== undefined);
+    const filterable =
+      columnFilters !== undefined && columns.some((column) => column.filterText !== undefined || column.filterDate !== undefined);
     return (
       <div className="overflow-x-auto rounded-xl border">
         <Table>
@@ -171,8 +211,25 @@ export function ListView<T>({
                       <ColumnFilterMenu
                         label={column.header}
                         options={columnFilters.options[column.header] ?? []}
-                        selected={columnFilters.values[column.header]}
+                        selected={
+                          isDateRange(columnFilters.values[column.header])
+                            ? undefined
+                            : (columnFilters.values[column.header] as readonly string[] | undefined)
+                        }
                         onApply={(next) => columnFilters.onChange(column.header, next)}
+                      />
+                    </span>
+                  ) : filterable && columnFilters !== undefined && column.filterDate !== undefined ? (
+                    <span className="inline-flex items-center gap-1">
+                      {column.header}
+                      <ColumnFilterMenu
+                        label={column.header}
+                        selectedDate={
+                          isDateRange(columnFilters.values[column.header])
+                            ? (columnFilters.values[column.header] as DateRange)
+                            : undefined
+                        }
+                        onApplyDate={(next) => columnFilters.onChange(column.header, next)}
                       />
                     </span>
                   ) : (

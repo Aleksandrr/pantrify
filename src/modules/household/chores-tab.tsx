@@ -128,6 +128,10 @@ export function ChoresTab({
     },
     {
       header: t("colNext"),
+      // Date column (iteration #36): the funnel offers day/range presets —
+      // «что нужно сделать на этой неделе». datetime → date part; null
+      // («без расписания») filters as «без даты».
+      filterDate: (row) => (row.next_estimated_execution_time !== null ? row.next_estimated_execution_time.slice(0, 10) : null),
       cell: (row) => (
         <ScheduleBadge status={scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays)} time={row.next_estimated_execution_time} />
       ),

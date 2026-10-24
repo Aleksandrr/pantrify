@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -11,8 +12,8 @@ import { registerDefaultHandlers, server } from "../msw-server";
 const ORIGIN = "http://localhost:3000";
 const TS = "2026-10-21 12:00:00";
 
-/** Price history section (iteration #25): purchases over time in the product
- *  card, newest first, hidden entirely while there is nothing to show. */
+/** Price history (iteration #25 → tab since #36): purchases over time on
+ *  a dedicated tab of the product card, newest first. */
 
 function productObject(id: number, name: string): Record<string, unknown> {
   return {
@@ -140,7 +141,7 @@ function renderDetail() {
   );
 }
 
-describe("ProductDetail — price history (iteration #25)", () => {
+describe("ProductDetail — price history tab (iteration #36)", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -149,24 +150,27 @@ describe("ProductDetail — price history (iteration #25)", () => {
     registerHandlers(null);
     renderDetail();
 
-    expect(await screen.findByText("История цен")).toBeInTheDocument();
+    // The tab strip is there; the history lives one click away.
+    expect(await screen.findByRole("tab", { name: "История цен" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "История цен" }));
+    expect(await screen.findByText("85,50 $")).toBeInTheDocument();
     // Newest first: 21 окт. (85.50) above 16 окт. (0.64, ДемоМаркет).
     const dates = await screen.findAllByText(/окт\./);
     expect(dates.map((node) => node.textContent)).toEqual(["21 окт.", "16 окт."]);
     // USD prices formatted for the ru locale (85.5 differs from the card's
     // last_price 89.9, so the values are unique to this section).
-    expect(screen.getByText("85,50 $")).toBeInTheDocument();
     expect(screen.getByText("0,64 $")).toBeInTheDocument();
     expect(screen.getByText("ДемоМаркет")).toBeInTheDocument();
     // The no-store row renders the dash placeholder.
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
-  it("hides the section entirely when the history is empty", async () => {
+  it("keeps the tab with an empty-state message when the history is empty", async () => {
     registerHandlers([]);
     renderDetail();
 
     expect(await screen.findByText("Молоко")).toBeInTheDocument();
-    expect(screen.queryByText("История цен")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "История цен" }));
+    expect(await screen.findByText(/Пока нет покупок с ценой/)).toBeInTheDocument();
   });
 });

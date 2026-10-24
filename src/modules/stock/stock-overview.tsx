@@ -20,7 +20,6 @@ import {
   filterStock,
   sortStock,
 } from "@/lib/stock-logic";
-import { formatShortDate } from "@/lib/format";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
 import { downloadXlsx } from "@/lib/xlsx";
@@ -89,21 +88,17 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
   const [sort, setSort] = useState<StockSort>("product");
 
-  // Column filters (iteration #24, Excel AutoFilter since #35): the stock
-  // table keeps its own layout, so the shared useColumnFilters drives the
-  // funnel popups in its headers. filterText must be display-ready — the
-  // «Срок» values mirror the DueBadge text (formatted date / «Бессрочно»).
+  // Column filters (iteration #24, Excel AutoFilter since #35, date ranges
+  // #36): the stock table keeps its own layout, so the shared
+  // useColumnFilters drives the funnel popups in its headers. «Срок» is a
+  // DATE column — day/range picker; «Бессрочно» items count as «без даты».
   const stockFilterColumns = useMemo(
     () => [
       { header: t("colProduct"), filterText: (item: StockItemView) => item.name },
-      {
-        header: t("colDue"),
-        filterText: (item: StockItemView) =>
-          item.dueStatus === "never" || item.dueDate === null ? t("neverExpires") : formatShortDate(item.dueDate, locale),
-      },
+      { header: t("colDue"), filterDate: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate) },
       { header: t("colLocation"), filterText: (item: StockItemView) => item.location },
     ],
-    [t, locale],
+    [t],
   );
 
   // Bulk selection (iteration #12): «В покупки» for the checked rows. Lives

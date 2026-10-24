@@ -2,8 +2,8 @@
 
 import { ArrowLeft, ArrowLeftRight, ClipboardList, Minus, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries, usePriceHistory } from "./use-stock";
+import { useMemo, useState } from "react";
+import { useCurrency, useLocations, useProductGroups, useQuantityUnits, useStockProduct, useStockProductEntries, useStores, usePriceHistory } from "./use-stock";
 import { useAddShoppingItem } from "@/modules/shopping/use-shopping";
 import { AddToListDialog } from "@/modules/shopping/add-to-list-dialog";
 import { useProductObject } from "@/modules/master-data/use-master-data";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type ActionKind = "purchase" | "consume" | "inventory" | "transfer" | "open";
 
@@ -27,6 +28,13 @@ interface ProductDetailProps {
   onBack: () => void;
 }
 
+/**
+ * Product card (iteration #36): three tabs — Обзор (info + actions),
+ * Партии (purchase history of the stock entries: bought — price — amount —
+ * best before), История цен (moved out of the overview per the user
+ * request). The tab row keeps the page short: the overview stays scannable
+ * while the tables live one click away.
+ */
 export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const t = useTranslations("product");
   const tStock = useTranslations("stock");
@@ -36,12 +44,11 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
   const currency = useCurrency();
   const { data: product, isLoading, isError, error, refetch } = useStockProduct(productId);
   const { data: entries } = useStockProductEntries(productId);
-  // Price history (iteration #25): purchases over time — the section stays
-  // hidden until the first priced purchase exists (no empty essays).
   const { data: priceHistory } = usePriceHistory(productId);
   const { data: locations } = useLocations();
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
+  const { data: stores } = useStores();
   const { data: productObject } = useProductObject(productId);
   const { data: productUserfields } = useEntityUserfields("products");
   const addToShoppingList = useAddShoppingItem();
@@ -56,15 +63,30 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
     return qu?.name ?? "";
   };
   const locationName = (id: number | null): string => {
-    if (id === null) return "—";
     const loc = (locations ?? []).find((item) => item.id === id);
     return loc?.name ?? "—";
   };
   const groupName = (id: number | null): string => {
-    if (id === null) return "—";
     const group = (groups ?? []).find((item) => item.id === id);
     return group?.name ?? "—";
   };
+  const storeName = (id: number | null): string => {
+    if (id === null) return "—";
+    const store = (stores ?? []).find((item) => item.id === id);
+    return store?.name ?? "—";
+  };
+
+  // Purchase history (iteration #36): newest purchase first — the table
+  // answers «когда и по чем я это брал»; expired batches read at a glance
+  // thanks to the due badge on the right.
+  const purchaseRows = useMemo(() => {
+    return [...(entries ?? [])].sort((a, b) => {
+      const aDate = a.purchased_date ?? "";
+      const bDate = b.purchased_date ?? "";
+      if (aDate !== bDate) return bDate.localeCompare(aDate);
+      return (b.best_before_date ?? "").localeCompare(a.best_before_date ?? "");
+    });
+  }, [entries]);
 
   if (isError) {
     return (
@@ -110,6 +132,9 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
     });
   };
 
+  const entryCount = purchaseRows.length;
+  const priceCount = priceHistory?.length ?? 0;
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
@@ -129,44 +154,190 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2" role="toolbar" aria-label={tCommon("done")}>
-        {can("STOCK_PURCHASE") && (
-          <Button onClick={() => setAction("purchase")}>
-            <Plus className="mr-1.5 size-4" aria-hidden />
-            {tD("purchaseTitle")}
-          </Button>
-        )}
-        {can("STOCK_CONSUME") && (
-          <Button variant="outline" onClick={() => setAction("consume")}>
-            <Minus className="mr-1.5 size-4" aria-hidden />
-            {tD("consumeTitle")}
-          </Button>
-        )}
-        {can("STOCK_INVENTORY") && (
-          <Button variant="outline" onClick={() => setAction("inventory")}>
-            <ClipboardList className="mr-1.5 size-4" aria-hidden />
-            {tD("inventoryTitle")}
-          </Button>
-        )}
-        {can("STOCK_TRANSFER") && (
-          <Button variant="outline" onClick={() => setAction("transfer")}>
-            <ArrowLeftRight className="mr-1.5 size-4" aria-hidden />
-            {tD("transferTitle")}
-          </Button>
-        )}
-        {can("STOCK_OPEN") && (
-          <Button variant="outline" onClick={() => setAction("open")} disabled={!canOpen}>
-            <PackageOpen className="mr-1.5 size-4" aria-hidden />
-            {tD("openTitle")}
-          </Button>
-        )}
-        {can("SHOPPINGLIST_ITEMS_ADD") && (
-          <Button variant="outline" onClick={() => setPickListOpen(true)} disabled={addToShoppingList.isPending}>
-            <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
-            {t("addToList")}
-          </Button>
-        )}
-      </div>
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">{t("tabOverview")}</TabsTrigger>
+          <TabsTrigger value="entries">
+            {t("tabEntries")}
+            {entryCount > 0 && (
+              <span aria-hidden className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                {entryCount}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="prices">
+            {t("tabPrices")}
+            {priceCount > 0 && (
+              <span aria-hidden className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                {priceCount}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="flex flex-wrap gap-2" role="toolbar" aria-label={tCommon("done")}>
+            {can("STOCK_PURCHASE") && (
+              <Button onClick={() => setAction("purchase")}>
+                <Plus className="mr-1.5 size-4" aria-hidden />
+                {tD("purchaseTitle")}
+              </Button>
+            )}
+            {can("STOCK_CONSUME") && (
+              <Button variant="outline" onClick={() => setAction("consume")}>
+                <Minus className="mr-1.5 size-4" aria-hidden />
+                {tD("consumeTitle")}
+              </Button>
+            )}
+            {can("STOCK_INVENTORY") && (
+              <Button variant="outline" onClick={() => setAction("inventory")}>
+                <ClipboardList className="mr-1.5 size-4" aria-hidden />
+                {tD("inventoryTitle")}
+              </Button>
+            )}
+            {can("STOCK_TRANSFER") && (
+              <Button variant="outline" onClick={() => setAction("transfer")}>
+                <ArrowLeftRight className="mr-1.5 size-4" aria-hidden />
+                {tD("transferTitle")}
+              </Button>
+            )}
+            {can("STOCK_OPEN") && (
+              <Button variant="outline" onClick={() => setAction("open")} disabled={!canOpen}>
+                <PackageOpen className="mr-1.5 size-4" aria-hidden />
+                {tD("openTitle")}
+              </Button>
+            )}
+            {can("SHOPPINGLIST_ITEMS_ADD") && (
+              <Button variant="outline" onClick={() => setPickListOpen(true)} disabled={addToShoppingList.isPending}>
+                <ShoppingBasket className="mr-1.5 size-4" aria-hidden />
+                {t("addToList")}
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-start gap-4">
+            {p.picture_file_name !== null && p.picture_file_name.length > 0 && (
+              <img
+                src={grocyPictureUrl("productpictures", p.picture_file_name, 400)}
+                alt={p.name}
+                className="size-20 shrink-0 rounded-xl border object-cover"
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+              />
+            )}
+            <dl className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
+              <InfoRow label={t("currentStock")} value={`${formatAmount(product.stock_amount)} ${quName(p.qu_id_stock)}`} />
+              <InfoRow label={t("location")} value={locationName(p.location_id)} />
+              <InfoRow label={t("group")} value={groupName(p.product_group_id)} />
+              <InfoRow label={t("minStock")} value={formatAmount(p.min_stock_amount)} />
+              <InfoRow label={t("quStock")} value={quName(p.qu_id_stock)} />
+              <InfoRow label={t("quPurchase")} value={quName(p.qu_id_purchase)} />
+              {p.calories !== null && <InfoRow label={t("calories")} value={formatAmount(p.calories)} />}
+              <InfoRow label={t("avgPrice")} value={product.avg_price !== null ? formatPrice(product.avg_price, currency) : "—"} />
+              <InfoRow label={t("lastPrice")} value={product.last_price !== null ? formatPrice(product.last_price, currency) : "—"} />
+              {(productUserfields ?? []).map((field) => {
+                const raw = productObject?.userfields?.[field.name];
+                if (raw === undefined || raw === null) return null;
+                const value = field.type === "checkbox" ? (String(raw) === "1" ? tCommon("yes") : tCommon("no")) : String(raw);
+                if (value.length === 0) return null;
+                return <InfoRow key={field.id} label={field.caption} value={value} />;
+              })}
+            </dl>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="entries" className="mt-4">
+          <section aria-label={t("stockEntries")}>
+            {purchaseRows.length === 0 ? (
+              <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
+                {t("notInStock")}
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="pl-4">{t("entryPurchased")}</TableHead>
+                      <TableHead>{t("entryPrice")}</TableHead>
+                      <TableHead className="text-right">{t("entryAmount")}</TableHead>
+                      <TableHead>{t("entryDue")}</TableHead>
+                      <TableHead className="hidden pr-4 sm:table-cell">{t("entryStore")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {purchaseRows.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell className="pl-4 font-medium tabular-nums">
+                          {entry.purchased_date !== null ? formatShortDate(entry.purchased_date) : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <ValueText value={entry.price} currency={currency} />
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {formatAmount(entry.amount)}
+                          {entry.open && (
+                            <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                              {tStock("opened")}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {isNeverDue(entry.best_before_date, entry.due_type ?? 1) ? (
+                            <span className="text-xs text-muted-foreground">{tStock("neverExpires")}</span>
+                          ) : (
+                            <DueBadge status="ok" date={entry.best_before_date} />
+                          )}
+                        </TableCell>
+                        <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
+                          {storeName(entry.shopping_location_id ?? null)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="prices" className="mt-4">
+          <section aria-label={t("priceHistory")}>
+            {priceCount === 0 ? (
+              <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
+                {t("priceHistoryEmpty")}
+              </p>
+            ) : (
+              <div className="overflow-hidden rounded-xl border">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="pl-4">{t("phDate")}</TableHead>
+                      <TableHead className="text-right">{t("phPrice")}</TableHead>
+                      <TableHead className="pr-4">{t("phStore")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...(priceHistory ?? [])]
+                      .sort((a, b) => b.date.localeCompare(a.date))
+                      .map((entry) => (
+                        <TableRow key={`${entry.date}-${entry.price ?? ""}`}>
+                          <TableCell className="pl-4 tabular-nums text-muted-foreground">
+                            {formatShortDate(entry.date)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <ValueText value={entry.price} currency={currency} />
+                          </TableCell>
+                          <TableCell className="pr-4">{entry.shopping_location?.name ?? "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </section>
+        </TabsContent>
+      </Tabs>
 
       {pickListOpen && (
         <AddToListDialog
@@ -177,122 +348,6 @@ export function ProductDetail({ productId, onBack }: ProductDetailProps) {
             addToList(listId);
           }}
         />
-      )}
-
-      <div className="flex items-start gap-4">
-        {p.picture_file_name !== null && p.picture_file_name.length > 0 && (
-          <img
-            src={grocyPictureUrl("productpictures", p.picture_file_name, 400)}
-            alt={p.name}
-            className="size-20 shrink-0 rounded-xl border object-cover"
-            onError={(event) => {
-              event.currentTarget.style.display = "none";
-            }}
-          />
-        )}
-        <dl className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
-          <InfoRow label={t("currentStock")} value={`${formatAmount(product.stock_amount)} ${quName(p.qu_id_stock)}`} />
-          <InfoRow label={t("location")} value={locationName(p.location_id)} />
-          <InfoRow label={t("group")} value={groupName(p.product_group_id)} />
-          <InfoRow label={t("minStock")} value={formatAmount(p.min_stock_amount)} />
-          <InfoRow label={t("quStock")} value={quName(p.qu_id_stock)} />
-          <InfoRow label={t("quPurchase")} value={quName(p.qu_id_purchase)} />
-          {p.calories !== null && <InfoRow label={t("calories")} value={formatAmount(p.calories)} />}
-          <InfoRow label={t("avgPrice")} value={product.avg_price !== null ? formatPrice(product.avg_price, currency) : "—"} />
-          <InfoRow label={t("lastPrice")} value={product.last_price !== null ? formatPrice(product.last_price, currency) : "—"} />
-          {(productUserfields ?? []).map((field) => {
-            const raw = productObject?.userfields?.[field.name];
-            if (raw === undefined || raw === null) return null;
-            const value = field.type === "checkbox" ? (String(raw) === "1" ? tCommon("yes") : tCommon("no")) : String(raw);
-            if (value.length === 0) return null;
-            return <InfoRow key={field.id} label={field.caption} value={value} />;
-          })}
-        </dl>
-      </div>
-
-      <section aria-label={t("stockEntries")}>
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("stockEntries")}
-        </h3>
-        {(entries ?? []).length === 0 ? (
-          <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
-            {t("notInStock")}
-          </p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableHead className="pl-4">{t("entryDue")}</TableHead>
-                  <TableHead className="text-right">{t("entryAmount")}</TableHead>
-                  <TableHead>{t("entryPrice")}</TableHead>
-                  <TableHead className="pr-4">{t("entryPurchased")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(entries ?? []).map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell className="pl-4">
-                      {isNeverDue(entry.best_before_date, entry.due_type ?? 1) ? (
-                        <span className="text-xs text-muted-foreground">{tStock("neverExpires")}</span>
-                      ) : (
-                        <DueBadge status="ok" date={entry.best_before_date} />
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {formatAmount(entry.amount)}
-                      {entry.open && (
-                        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          {tStock("opened")}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <ValueText value={entry.price} currency={currency} />
-                    </TableCell>
-                    <TableCell className="pr-4 text-muted-foreground">
-                      {entry.purchased_date !== null ? formatShortDate(entry.purchased_date) : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </section>
-
-      {priceHistory !== undefined && priceHistory.length > 0 && (
-        <section aria-label={t("priceHistory")}>
-          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            {t("priceHistory")}
-          </h3>
-          <div className="overflow-hidden rounded-xl border">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableHead className="pl-4">{t("phDate")}</TableHead>
-                  <TableHead className="text-right">{t("phPrice")}</TableHead>
-                  <TableHead className="pr-4">{t("phStore")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {[...priceHistory]
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((entry) => (
-                    <TableRow key={`${entry.date}-${entry.price ?? ""}`}>
-                      <TableCell className="pl-4 tabular-nums text-muted-foreground">
-                        {formatShortDate(entry.date)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <ValueText value={entry.price} currency={currency} />
-                      </TableCell>
-                      <TableCell className="pr-4">{entry.shopping_location?.name ?? "—"}</TableCell>
-                    </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
-          </div>
-        </section>
       )}
 
       {action === "purchase" && <PurchaseDialog product={product} onClose={() => setAction(null)} />}

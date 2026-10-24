@@ -68,6 +68,7 @@ export function taskColumns({
     },
     {
       header: t("dueDateLabel"),
+      filterDate: (row) => row.due_date,
       cell: (row) => <TaskDueBadge status={taskDueStatus(row.due_date, now)} dueDate={row.due_date} />,
     },
     {

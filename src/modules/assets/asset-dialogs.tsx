@@ -123,42 +123,45 @@ export function UserfieldDialog({
               </p>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="userfield-type">{t("fieldType")}</Label>
-              <Select value={type} onValueChange={setType}>
-                <SelectTrigger id="userfield-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {USERFIELD_TYPES.map((typeOption) => (
-                    <SelectItem key={typeOption} value={typeOption}>
-                      {tMaster(userfieldTypeLabels[typeOption])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              {/* The wrapping <label> already names the checkbox — an extra
-                  sr-only Label made screen readers announce it twice. */}
-              <label htmlFor="userfield-required" className="flex h-9.5 items-center gap-2 text-sm">
-                <Checkbox
-                  id="userfield-required"
-                  checked={inputRequired}
-                  onCheckedChange={(checked) => setInputRequired(checked === true)}
-                />
-                {t("fieldRequired")}
-              </label>
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="userfield-type">{t("fieldType")}</Label>
+            <Select value={type} onValueChange={setType}>
+              <SelectTrigger id="userfield-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {USERFIELD_TYPES.map((typeOption) => (
+                  <SelectItem key={typeOption} value={typeOption}>
+                    {tMaster(userfieldTypeLabels[typeOption])}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           {needsOptions && (
             <FieldOptionsEditor options={options} onChange={setOptions} disabled={save.isPending} />
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={showAsColumn} onCheckedChange={(checked) => setShowAsColumn(checked === true)} />
-            {t("fieldColumn")}
-          </label>
+          {/* Two behavior flags side by side (iteration #36): same rhythm,
+              same height — no more checkbox dangling next to the type
+              select at the label line. */}
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <label htmlFor="userfield-required" className="flex h-8 items-center gap-2 text-sm">
+              <Checkbox
+                id="userfield-required"
+                checked={inputRequired}
+                onCheckedChange={(checked) => setInputRequired(checked === true)}
+              />
+              {t("fieldRequired")}
+            </label>
+            <label htmlFor="userfield-column" className="flex h-8 items-center gap-2 text-sm">
+              <Checkbox
+                id="userfield-column"
+                checked={showAsColumn}
+                onCheckedChange={(checked) => setShowAsColumn(checked === true)}
+              />
+              {t("fieldColumn")}
+            </label>
+          </div>
           {save.isError && (
             <p className="text-sm text-destructive" role="alert">
               {translateGrocyError(save.error, tCommon)}
