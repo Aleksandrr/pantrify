@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils";
  * tells a non-technical user WHAT the control filters («Место», «Статус»…)
  * — the plain value ("Все") no longer has to guess its own meaning.
  * Works in every list layout, including the table mode.
+ *
+ * Iteration #35 removed LabeledSearch (the plain per-column search string):
+ * the table columns now use the Excel AutoFilter (column-filter-menu.tsx).
  */
 
 export interface FilterOption {
@@ -49,39 +52,6 @@ export function LabeledSelect({
           ))}
         </SelectContent>
       </Select>
-    </div>
-  );
-}
-
-/** Search field with the same caption rhythm as LabeledSelect. */
-export function LabeledSearch({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="text-xs font-medium text-muted-foreground" aria-hidden>
-        {label}
-      </span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
-        type="search"
-        autoComplete="off"
-        className={cn(
-          "h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm shadow-xs transition-colors",
-          "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-        )}
-      />
     </div>
   );
 }

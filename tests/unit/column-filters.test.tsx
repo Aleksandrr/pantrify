@@ -19,40 +19,43 @@ const items: Row[] = [
   { name: "Хлеб", category: "Выпечка" },
 ];
 
-describe("useColumnFilters", () => {
-  it("returns everything untouched while no filter has text", () => {
+describe("useColumnFilters (Excel AutoFilter, iteration #35)", () => {
+  it("returns everything untouched while no filter is applied", () => {
     const { result } = renderHook(() => useColumnFilters(items, columns));
     expect(result.current.filtered).toEqual(items);
     expect(result.current.activeCount).toBe(0);
   });
 
-  it("filters by one column, case-insensitively", () => {
+  it("exposes the unique sorted values per column for the popup", () => {
     const { result } = renderHook(() => useColumnFilters(items, columns));
-    act(() => result.current.filters.onChange("Название", "мол"));
-    expect(result.current.filtered).toEqual([{ name: "Молоко", category: "Молочное" }]);
+    expect(result.current.filters.options["Категория"]).toEqual(["Выпечка", "Молочное"]);
+    expect(result.current.filters.options["Название"]).toEqual(["Кефир", "Молоко", "Хлеб"]);
+    expect(result.current.filters.options[""]).toBeUndefined();
+  });
+
+  it("keeps only the rows whose value is selected", () => {
+    const { result } = renderHook(() => useColumnFilters(items, columns));
+    act(() => result.current.filters.onChange("Категория", ["Молочное"]));
+    expect(result.current.filtered).toEqual([
+      { name: "Молоко", category: "Молочное" },
+      { name: "Кефир", category: "Молочное" },
+    ]);
     expect(result.current.activeCount).toBe(1);
   });
 
   it("ANDs two active column filters", () => {
     const { result } = renderHook(() => useColumnFilters(items, columns));
-    act(() => result.current.filters.onChange("Название", "о"));
-    expect(result.current.filtered.length).toBe(1); // Молоко
-    act(() => result.current.filters.onChange("Категория", "молоч"));
-    expect(result.current.filtered).toEqual([{ name: "Молоко", category: "Молочное" }]);
+    act(() => result.current.filters.onChange("Категория", ["Молочное"]));
+    act(() => result.current.filters.onChange("Название", ["Кефир"]));
+    expect(result.current.filtered).toEqual([{ name: "Кефир", category: "Молочное" }]);
   });
 
-  it("ignores whitespace-only input", () => {
+  it("an empty selection resets the column to «all»", () => {
     const { result } = renderHook(() => useColumnFilters(items, columns));
-    act(() => result.current.filters.onChange("Название", "   "));
+    act(() => result.current.filters.onChange("Категория", ["Выпечка"]));
+    expect(result.current.filtered.length).toBe(1);
+    act(() => result.current.filters.onChange("Категория", []));
     expect(result.current.filtered).toEqual(items);
     expect(result.current.activeCount).toBe(0);
-  });
-
-  it("clearing a filter restores the full list", () => {
-    const { result } = renderHook(() => useColumnFilters(items, columns));
-    act(() => result.current.filters.onChange("Категория", "Выпечка"));
-    expect(result.current.filtered.length).toBe(1);
-    act(() => result.current.filters.onChange("Категория", ""));
-    expect(result.current.filtered).toEqual(items);
   });
 });

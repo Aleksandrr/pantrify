@@ -2,12 +2,11 @@
 
 import type { Key, ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
 import type { ListMode } from "./list-prefs";
+import { ColumnFilterMenu } from "./column-filter-menu";
 import { pageSelectState, RowCheckbox, togglePage, type ListSelection } from "./list-selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,49 +24,75 @@ export interface ListColumn<T> {
   className?: string;
   /** Hide on screens below md (keeps the table usable on phones). */
   hiddenOnMobile?: boolean;
-  /** Text representation for the per-column filter (iteration #23). A
-   *  column WITH filterText renders a filter input under its header in the
-   *  table mode; card/compact modes keep their own search affordances. */
+  /** Text representation of the cell used as the column's filter VALUE
+   *  (iteration #35, Excel AutoFilter): must be display-ready — the popup
+   *  lists these exact strings as checkboxes. A column WITH filterText
+   *  renders a funnel button in its header (table mode); card/compact modes
+   *  keep their own search affordances. */
   filterText?: (item: T) => string;
 }
 
 /** Per-column filter state wired into ListView's table header. */
 export interface ColumnFiltersState {
-  values: Record<string, string>;
-  onChange: (header: string, next: string) => void;
+  /** Selected values per column header; a missing key = «все» (no filter). */
+  values: Record<string, readonly string[]>;
+  /** Unique sorted values per column header — the popup's checkbox list. */
+  options: Record<string, readonly string[]>;
+  /** Set the selection for a column; an empty array resets to «все». */
+  onChange: (header: string, next: readonly string[]) => void;
 }
 
 /**
- * Column filtering hook (iteration #23): the caller describes each column's
- * plain-text projection (filterText); the hook keeps the per-column inputs'
- * state and filters the rows by case-insensitive substring matches. All
- * active filters AND together. Keyed by header — headers are unique per list.
+ * Column filtering hook (iteration #23, Excel AutoFilter since #35): the
+ * caller describes each column's plain-text projection (filterText — the
+ * display-ready cell value); the hook collects the unique values (options)
+ * and keeps the per-column SELECTION. A row survives while EVERY active
+ * column shows one of its selected values (AND, exact match). Keyed by
+ * header — headers are unique per list.
  */
 export function useColumnFilters<T>(
   items: readonly T[],
   columns: readonly { header: string; filterText?: (item: T) => string }[],
 ): { filtered: readonly T[]; filters: ColumnFiltersState; activeCount: number } {
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, readonly string[]>>({});
 
-  const filtered = useMemo(() => {
-    const needles: { needle: string; textOf: (item: T) => string }[] = [];
+  const options = useMemo(() => {
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const map: Record<string, readonly string[]> = {};
     for (const column of columns) {
       if (column.filterText === undefined) continue;
-      const raw = values[column.header];
-      const needle = raw?.trim().toLowerCase() ?? "";
-      if (needle.length > 0) needles.push({ needle, textOf: column.filterText });
+      const unique = new Set<string>();
+      for (const item of items) unique.add(column.filterText(item));
+      map[column.header] = Array.from(unique).sort(collator.compare);
     }
-    if (needles.length === 0) return items;
-    return items.filter((item) => needles.every(({ needle, textOf }) => textOf(item).toLowerCase().includes(needle)));
+    return map;
+  }, [items, columns]);
+
+  const filtered = useMemo(() => {
+    const selectors: { allowed: ReadonlySet<string>; textOf: (item: T) => string }[] = [];
+    for (const column of columns) {
+      if (column.filterText === undefined) continue;
+      const selected = values[column.header];
+      if (selected === undefined || selected.length === 0) continue;
+      selectors.push({ allowed: new Set(selected), textOf: column.filterText });
+    }
+    if (selectors.length === 0) return items;
+    return items.filter((item) => selectors.every(({ allowed, textOf }) => allowed.has(textOf(item))));
   }, [items, columns, values]);
 
-  const onChange = useCallback((header: string, next: string) => {
-    setValues((prev) => ({ ...prev, [header]: next }));
+  const onChange = useCallback((header: string, next: readonly string[]) => {
+    setValues((prev) => {
+      if (next.length === 0) {
+        const { [header]: _dropped, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [header]: next };
+    });
   }, []);
 
-  const activeCount = Object.values(values).filter((value) => value.trim().length > 0).length;
+  const activeCount = Object.entries(values).filter(([, selected]) => selected.length > 0).length;
 
-  return { filtered, filters: { values, onChange }, activeCount };
+  return { filtered, filters: { values, options, onChange }, activeCount };
 }
 
 /** Selection wiring rendered identically in every layout. */
@@ -115,12 +140,10 @@ export function ListView<T>({
   keyOf: (item: T) => Key;
   ariaLabel: string;
   selectionAdapter?: SelectionAdapter<T>;
-  /** Per-column filter inputs (table mode only). Filter the rows on the
-   *  caller side with useColumnFilters and pass the state through. */
+  /** Per-column Excel AutoFilter state (table mode only). Build it with
+   *  useColumnFilters on the caller side and pass it through. */
   columnFilters?: ColumnFiltersState;
 }) {
-  const tList = useTranslations("list");
-  const filterAriaLabel = tList("filterColumn");
   if (mode === "table") {
     const filterable = columnFilters !== undefined && columns.some((column) => column.filterText !== undefined);
     return (
@@ -142,36 +165,22 @@ export function ListView<T>({
                     column.className,
                   )}
                 >
-                  {column.header}
+                  {filterable && columnFilters !== undefined && column.filterText !== undefined ? (
+                    <span className="inline-flex items-center gap-1">
+                      {column.header}
+                      <ColumnFilterMenu
+                        label={column.header}
+                        options={columnFilters.options[column.header] ?? []}
+                        selected={columnFilters.values[column.header]}
+                        onApply={(next) => columnFilters.onChange(column.header, next)}
+                      />
+                    </span>
+                  ) : (
+                    column.header
+                  )}
                 </TableHead>
               ))}
             </TableRow>
-            {filterable && (
-              <TableRow className="bg-muted/25 hover:bg-muted/25">
-                {selectionAdapter !== undefined && <TableHead className="w-10" />}
-                {columns.map((column, index) => (
-                  <TableHead
-                    key={column.header}
-                    className={cn(
-                      "py-1.5",
-                      index === 0 && selectionAdapter === undefined && "pl-4",
-                      column.hiddenOnMobile && "hidden md:table-cell",
-                    )}
-                  >
-                    {column.filterText !== undefined ? (
-                      <Input
-                        value={columnFilters.values[column.header] ?? ""}
-                        onChange={(event) => columnFilters.onChange(column.header, event.target.value)}
-                        placeholder={column.header}
-                        aria-label={`${column.header} — ${filterAriaLabel}`}
-                        type="search"
-                        className="h-8 border-input bg-background"
-                      />
-                    ) : null}
-                  </TableHead>
-                ))}
-              </TableRow>
-            )}
           </TableHeader>
           <TableBody>
             {items.map((item) => (

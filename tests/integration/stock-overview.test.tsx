@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
 import { StockOverview } from "@/modules/stock/stock-overview";
-import { registerDefaultHandlers, server } from "../msw-server";
+import { registerDefaultHandlers, server, stockFixture } from "../msw-server";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -39,34 +39,81 @@ describe("StockOverview (integration, MSW)", () => {
     });
   });
 
-  it("filters rows through the column inputs under the table header (iteration #24)", async () => {
+  it("filters rows through the Excel-style column popups (iteration #35)", async () => {
     registerDefaultHandlers(ORIGIN);
+    // A second row so the popups have a real choice of values — the Excel
+    // AutoFilter lists the values that occur in the column.
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/stock`, () =>
+        HttpResponse.json([
+          stockFixture[0],
+          {
+            ...stockFixture[0],
+            product_id: 2,
+            amount: 1,
+            value: 1.5,
+            best_before_date: "2026-11-20",
+            product: { ...stockFixture[0].product, id: 2, name: "Milk", location_id: 2 },
+          },
+        ]),
+      ),
+    );
     renderOverview();
     expect(await screen.findAllByText("Cookies")).not.toHaveLength(0);
+    expect(screen.getAllByText("Milk").length).toBeGreaterThan(0);
 
-    // Location column: substring match keeps the row for its own location.
-    const locationFilter = screen.getByRole("searchbox", { name: "Место — фильтр" });
-    fireEvent.change(locationFilter, { target: { value: "cupboard" } });
+    // Location column: keep only the row's own location — Cookies survives, Milk hides.
+    fireEvent.click(screen.getByRole("button", { name: "Место — фильтр" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fridge" }));
+    fireEvent.click(screen.getByRole("button", { name: "ОК" }));
     await waitFor(() => {
-      expect(screen.getByText("Cookies")).toBeInTheDocument();
+      expect(screen.queryAllByText("Cookies").length).toBeGreaterThan(0);
+      expect(screen.queryAllByText("Milk")).toHaveLength(0);
     });
 
-    // A location that holds nothing hides the row (empty state, not a crash).
-    fireEvent.change(locationFilter, { target: { value: "Fridge" } });
+    // Keeping only the other location hides Cookies (empty state, not a crash).
+    // The popup reopens with the CURRENT selection — swap the checkboxes.
+    fireEvent.click(screen.getByRole("button", { name: "Место — фильтр" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fridge" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Candy cupboard" }));
+    fireEvent.click(screen.getByRole("button", { name: "ОК" }));
     await waitFor(() => {
-      expect(screen.queryByText("Cookies")).not.toBeInTheDocument();
+      expect(screen.queryAllByText("Cookies")).toHaveLength(0);
+      expect(screen.queryAllByText("Milk").length).toBeGreaterThan(0);
     });
 
-    // Due column: the fixture expires 2027-04-15 — typing the year keeps it.
-    fireEvent.change(locationFilter, { target: { value: "" } });
-    const dueFilter = screen.getByRole("searchbox", { name: "Срок — фильтр" });
-    fireEvent.change(dueFilter, { target: { value: "2027" } });
+    // «Сбросить» restores the unfiltered view.
+    fireEvent.click(screen.getByRole("button", { name: "Место — фильтр" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сбросить" }));
     await waitFor(() => {
-      expect(screen.getByText("Cookies")).toBeInTheDocument();
+      expect(screen.queryAllByText("Cookies").length).toBeGreaterThan(0);
+      expect(screen.queryAllByText("Milk").length).toBeGreaterThan(0);
     });
-    fireEvent.change(dueFilter, { target: { value: "2020" } });
+
+    // Due column: the values are display-ready («15 апр.», not ISO
+    // 2027-04-15) — the popup search narrows the list by the formatted
+    // text; keeping only Milk's due date hides Cookies.
+    fireEvent.click(screen.getByRole("button", { name: "Срок — фильтр" }));
+    const dueSearch = screen.getByRole("searchbox", { name: "Срок — Поиск по значениям" });
+    fireEvent.change(dueSearch, { target: { value: "2027" } });
+    expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
+    fireEvent.change(dueSearch, { target: { value: "апр" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "15 апр." }));
+    fireEvent.click(screen.getByRole("button", { name: "ОК" }));
     await waitFor(() => {
-      expect(screen.queryByText("Cookies")).not.toBeInTheDocument();
+      expect(screen.queryAllByText("Cookies")).toHaveLength(0);
+      expect(screen.queryAllByText("Milk").length).toBeGreaterThan(0);
+    });
+
+    // An empty selection cannot be applied (ОК disabled, like Excel);
+    // «Отмена» closes the popup keeping the current filter intact.
+    fireEvent.click(screen.getByRole("button", { name: "Срок — фильтр" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "20 нояб." }));
+    expect(screen.getByRole("button", { name: "ОК" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    await waitFor(() => {
+      expect(screen.queryAllByText("Milk").length).toBeGreaterThan(0);
+      expect(screen.queryAllByText("Cookies")).toHaveLength(0);
     });
   });
 

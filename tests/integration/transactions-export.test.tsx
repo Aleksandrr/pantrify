@@ -196,9 +196,12 @@ describe("TransactionsView — selection & export (iteration #25)", () => {
     fireEvent.click(firstRow);
     expect(await screen.findByText(/Выбрана 1 строка/)).toBeInTheDocument();
 
-    // «Продукт» column filter narrows the table to nothing — the selection
+    // «Тип» column filter (Excel AutoFilter, iteration #35) keeps only the
+    // consume rows — the selected purchase row disappears, so the selection
     // resets instead of lingering invisibly.
-    fireEvent.change(screen.getByRole("searchbox", { name: "Продукт — фильтр" }), { target: { value: "Нет такого продукта" } });
+    fireEvent.click(screen.getByRole("button", { name: "Тип — фильтр" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Покупка" }));
+    fireEvent.click(screen.getByRole("button", { name: "ОК" }));
     await waitFor(() => {
       expect(screen.queryByText(/Выбран[ао] \d+/)).not.toBeInTheDocument();
     });
