@@ -77,6 +77,9 @@ const ru = {
     quickPurchase: "Добавить 1",
     bulkAddToList: "В покупки",
     createProductInline: "Создать продукт «{name}»",
+    addToStock: "Пополнить склад",
+    addToStockTitle: "Пополнить склад",
+    addToStockPlaceholder: "Начните вводить название продукта…",
     open: "Вскрыть",
   },
   product: {
@@ -268,6 +271,7 @@ const ru = {
     dueChartSub: "упаковок по дням",
     expensesChart: "Расходы на покупки",
     expensesChartSub: "за {weeks} нед.",
+    expensesWeekRange: "Неделя: {from} – {to}",
     groupsChart: "Стоимость по группам",
     groupsChartSub: "топ-{count} групп товаров",
     shoppingOpen: "Позиций к покупке",

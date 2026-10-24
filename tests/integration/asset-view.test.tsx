@@ -228,6 +228,23 @@ describe("AssetView (integration, MSW)", () => {
     expect(await screen.findByText("Раздел не найден — возможно, он был удалён")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "На главную" })).toBeInTheDocument();
   });
+
+  it("opens the fields manager from inside the record dialog (iteration #38)", async () => {
+    registerAssetHandlers();
+    renderAssetView("home-inventory", 3);
+
+    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
+    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
+
+    // The record dialog's header carries the fields entry with the live count.
+    expect(await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Поля · 3" }));
+
+    // The nested manager lists the section's fields OVER the record form.
+    expect(await screen.findByRole("heading", { name: "Поля · Домашний инвентарь" })).toBeInTheDocument();
+    expect(screen.getByText("Текст · в списке")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Новое поле" })).toBeInTheDocument();
+  });
 });
 
 describe("UserentityDialog icon picker + auto-slug (iteration #11, MSW)", () => {
@@ -445,6 +462,29 @@ describe("AssetView lifecycle (integration, MSW)", () => {
     expect(fieldNames).not.toContain("status");
     expect(fieldNames).not.toContain("warranty_until");
     expect(createdFields.every((field) => field.entity === "userentity-journal-9")).toBe(true);
+  });
+
+  it("opens the fields manager from the section editor (iteration #38)", async () => {
+    registerAssetHandlers();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
+        <QueryClientProvider client={queryClient}>
+          <UserentityDialog entity={userentitiesFixture[0] as never} onClose={() => undefined} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // The editor shows the section's field count and the manage button.
+    expect(await screen.findByText("Поля · 3")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Поля раздела" }));
+
+    // The nested manager lists the section's fields.
+    expect(await screen.findByRole("heading", { name: "Поля · Домашний инвентарь" })).toBeInTheDocument();
+    expect(screen.getByText("Текст · в списке")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Новое поле" })).toBeInTheDocument();
   });
 });
 

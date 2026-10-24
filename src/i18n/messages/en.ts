@@ -79,6 +79,9 @@ const en: typeof ru = {
     quickPurchase: "Add 1",
     bulkAddToList: "Add to shopping list",
     createProductInline: "Create product “{name}”",
+    addToStock: "Add to stock",
+    addToStockTitle: "Add to stock",
+    addToStockPlaceholder: "Start typing a product name…",
     open: "Open",
   },
   product: {
@@ -270,6 +273,7 @@ const en: typeof ru = {
     dueChartSub: "packages per day",
     expensesChart: "Shopping expenses",
     expensesChartSub: "over {weeks} weeks",
+    expensesWeekRange: "Week: {from} – {to}",
     groupsChart: "Value by groups",
     groupsChartSub: "top-{count} product groups",
     shoppingOpen: "Items to buy",

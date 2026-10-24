@@ -25,7 +25,7 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useProductGroups, useStock } from "@/modules/stock/use-stock";
 import { useShoppingItems, useShoppingLists } from "@/modules/shopping/use-shopping";
 import { useBatteriesCurrent, useChoresCurrent, useEquipment, useTasks } from "@/modules/household/use-household";
@@ -36,6 +36,7 @@ import { volatileCounts } from "@/lib/grocy";
 import { useCanHousehold, usePermissions } from "@/modules/user/use-permissions";
 import { dueTimeline, stockValueByGroups, weeklyExpenses } from "./dashboard-logic";
 import { BarChart, HBarChart } from "./dashboard-charts";
+import { ExpenseChart } from "./expense-chart";
 import { SECTION_ORDER, WIDGETS, useDashboardPrefs, type WidgetDef } from "./dashboard-settings";
 import { WidgetCard, WidgetRow } from "./dashboard-cards";
 import type { DashboardTarget } from "./dashboard-view";
@@ -83,6 +84,7 @@ export interface DashboardGridProps {
 
 export function DashboardGrid(props: DashboardGridProps) {
   const t = useTranslations("dashboard");
+  const locale = useLocale();
   const { can } = usePermissions();
   const canHousehold = useCanHousehold();
   const { hidden, showAll } = useDashboardPrefs();
@@ -210,6 +212,9 @@ export function DashboardGrid(props: DashboardGridProps) {
           </WidgetCard>
         );
       case "expensesChart":
+        // Iteration #38: the expenses widget is a real SVG LINE chart now
+        // (line + area + hover tooltip), same ink as the price chart — the
+        // CSS bars survive only in the due-timeline widget.
         return (
           <WidgetCard label={t("expensesChart", { weeks: 8 })} icon={ShoppingCart} onClick={() => onNavigate({ kind: "view", view: "history" })} span="wide" loading={logLoading}>
             <span className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
@@ -217,14 +222,11 @@ export function DashboardGrid(props: DashboardGridProps) {
                 <span>{t("expensesChartSub", { weeks: 8 })}</span>
                 <span className="shrink-0 font-medium tabular-nums">{price(expensesTotal)}</span>
               </span>
-              <BarChart
+              <ExpenseChart
+                expenses={expenses}
+                price={price}
+                locale={locale}
                 ariaLabel={`${t("expensesChart", { weeks: 8 })}: ${price(expensesTotal)}`}
-                data={expenses.map((week) => ({
-                  key: week.weekStart,
-                  label: week.label,
-                  value: week.total,
-                  displayValue: price(week.total),
-                }))}
               />
             </span>
           </WidgetCard>

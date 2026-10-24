@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import {
@@ -331,10 +331,15 @@ export function SectionFieldsDialog({
 export function UserobjectDialog({
   entity,
   object,
+  canManageFields = false,
   onClose,
 }: {
   entity: Userentity;
   object: UserobjectRow | null;
+  /** Iteration #38: shows the «Поля · N» button that opens the section
+   *  fields manager right from the record form — add a missing field or fix
+   *  a caption without leaving the dialog. Gated by MASTER_DATA_EDIT. */
+  canManageFields?: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("assets");
@@ -345,6 +350,7 @@ export function UserobjectDialog({
   // after the dialog mounts, stored values are not wiped on save (gotchas №32).
   const [values, setValue] = useEntityUserfieldValues(entityKey, object?.values ?? null);
   const { data: fields } = useEntityUserfields(entityKey);
+  const [fieldsManagerOpen, setFieldsManagerOpen] = useState(false);
 
   const submit = (): void => {
     save.mutate(
@@ -359,15 +365,31 @@ export function UserobjectDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {object === null
-              ? `${t("newRecord")} · ${entity.caption}`
-              : `${tCommon("edit")} · ${entity.caption}`}
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            {/* sm:pr-8 keeps the button clear of the dialog's absolute close X. */}
+            <div className="flex items-center justify-between gap-2 sm:pr-8">
+              <DialogTitle className="min-w-0 truncate">
+                {object === null
+                  ? `${t("newRecord")} · ${entity.caption}`
+                  : `${tCommon("edit")} · ${entity.caption}`}
+              </DialogTitle>
+              {canManageFields && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 shrink-0 gap-1 px-2.5 text-xs"
+                  onClick={() => setFieldsManagerOpen(true)}
+                >
+                  <ListPlus className="size-3.5" aria-hidden />
+                  {t("manageFieldsCount", { count: (fields ?? []).length })}
+                </Button>
+              )}
+            </div>
+          </DialogHeader>
         <div className="space-y-4">
           {(fields ?? []).length === 0 && (
             <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
@@ -397,8 +419,20 @@ export function UserobjectDialog({
             {tCommon("save")}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+
+      {/* Nested fields manager (iteration #38): mutations invalidate the
+          userfields query, so the record form's field list refreshes in place
+          — typed values survive (keyed by the immutable technical names). */}
+      {fieldsManagerOpen && canManageFields && (
+        <SectionFieldsDialog
+          entity={entity}
+          fields={fields ?? []}
+          onClose={() => setFieldsManagerOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

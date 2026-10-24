@@ -7,6 +7,7 @@ import {
   useCurrency,
   useLocations,
   useProductGroups,
+  useProducts,
   useQuantityUnits,
   useStock,
   useStockProduct,
@@ -42,6 +43,7 @@ import { StockTableSection } from "./stock-table";
 import { EmptyPantryIllustration } from "@/components/illustrations/illustrations";
 import { ProductFormDialog } from "@/modules/master-data/master-data-dialogs";
 import { PurchaseDialog } from "./stock-dialogs";
+import { AddToStockDialog } from "./add-to-stock-dialog";
 
 interface StockOverviewProps {
   onOpenProduct: (productId: number) => void;
@@ -79,10 +81,12 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const { data: groups } = useProductGroups();
   const { data: quantityUnits } = useQuantityUnits();
   const { data: conversions } = useProductConversions();
+  const { data: products } = useProducts();
 
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [createName, setCreateName] = useState<string | null>(null);
+  const [addToStockOpen, setAddToStockOpen] = useState(false);
   const [locationId, setLocationId] = useState<string>("all");
   const [groupId, setGroupId] = useState<string>("all");
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
@@ -287,7 +291,13 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
             allLabel={tCommon("all")}
             options={(groups ?? []).map((group) => ({ value: String(group.id), label: group.name }))}
           />
-          <div className="col-span-2 flex justify-end sm:col-span-1 lg:col-span-1">
+          <div className="col-span-2 flex justify-end gap-2 sm:col-span-1 lg:col-span-1">
+            {/* Iteration #38: the explicit add entry — the create path was
+                buried in the search field's dropdown before. */}
+            <Button type="button" onClick={() => setAddToStockOpen(true)}>
+              <PackagePlus className="size-4" aria-hidden />
+              {t("addToStock")}
+            </Button>
             <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
           </div>
         </div>
@@ -350,6 +360,12 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
             <EmptyPantryIllustration className="mx-auto h-36 w-56" />
           ) : null}
           <p className="text-sm font-medium">{stock !== undefined && stock.length > 0 ? tCommon("empty") : t("empty")}</p>
+          {stock !== undefined && stock.length === 0 && (
+            <Button type="button" size="sm" className="mx-auto" onClick={() => setAddToStockOpen(true)}>
+              <PackagePlus className="size-4" aria-hidden />
+              {t("addToStock")}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -416,6 +432,20 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         </div>
       )}
 
+      {addToStockOpen && (
+        <AddToStockDialog
+          products={products ?? []}
+          onPick={(productId) => {
+            setPurchaseTargetId(productId);
+            setAddToStockOpen(false);
+          }}
+          onCreateProduct={(name) => {
+            setCreateName(name);
+            setAddToStockOpen(false);
+          }}
+          onClose={() => setAddToStockOpen(false)}
+        />
+      )}
       {createName !== null && (
         <ProductFormDialog
           product={null}

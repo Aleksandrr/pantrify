@@ -254,6 +254,7 @@ export function AssetView({
           <UserobjectDialog
             entity={objectDialog.entity}
             object={objectDialog.object}
+            canManageFields={canEdit}
             onClose={() => setObjectDialog(null)}
           />
         )}
@@ -451,6 +452,7 @@ export function AssetView({
         <UserobjectDialog
           entity={objectDialog.entity}
           object={objectDialog.object}
+          canManageFields={canEdit}
           onClose={() => setObjectDialog(null)}
         />
       )}

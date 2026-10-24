@@ -1,8 +1,14 @@
 "use client";
 
+import { ListPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useSaveUserentity, useUserentities, useUserobjects } from "@/modules/master-data/use-custom-data";
+import {
+  useEntityUserfields,
+  useSaveUserentity,
+  useUserentities,
+  useUserobjects,
+} from "@/modules/master-data/use-custom-data";
 import {
   useCreateSectionLifecycle,
   useDeleteJournal,
@@ -10,9 +16,14 @@ import {
 } from "./use-lifecycle";
 import { IconPicker } from "./icon-picker";
 import { autoSlug } from "@/lib/slug";
-import { journalEntityName, type Userentity } from "@/lib/grocy/schemas/custom";
+import { journalEntityName, userentityFieldKey, type Userentity } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
+// Same-family dialog: section fields manager opened right from the section
+// editor (iteration #38). The mutual import with asset-dialogs.tsx (which
+// re-exports this dialog) is safe — both symbols are hoisted function
+// declarations used only at render time.
+import { SectionFieldsDialog } from "./asset-dialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -43,6 +54,7 @@ export function UserentityDialog({
   const deleteJournal = useDeleteJournal();
   const { data: entities } = useUserentities();
   const { data: objects } = useUserobjects();
+  const { data: fields } = useEntityUserfields(entity !== null ? userentityFieldKey(entity.name) : "");
 
   const [caption, setCaption] = useState(entity?.caption ?? "");
   const [description, setDescription] = useState(entity?.description ?? "");
@@ -50,6 +62,7 @@ export function UserentityDialog({
   const [showInSidebar, setShowInSidebar] = useState<boolean>(entity?.show_in_sidebar_menu ?? true);
   const [keepJournal, setKeepJournal] = useState(true);
   const [disableJournalOpen, setDisableJournalOpen] = useState(false);
+  const [fieldsManagerOpen, setFieldsManagerOpen] = useState(false);
   const [touched, setTouched] = useState(false);
 
   const journal =
@@ -168,6 +181,27 @@ export function UserentityDialog({
             />
             {t("journalToggle")}
           </label>
+          {/* Section fields (iteration #38): the editor used to manage the
+              section's shape only through the page's chip — now the fields
+              manager is one click away while editing. New sections get the
+              button AFTER they exist (nothing to manage yet). */}
+          {entity !== null && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+              <span className="min-w-0 truncate text-sm text-muted-foreground">
+                {t("manageFieldsCount", { count: (fields ?? []).length })}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setFieldsManagerOpen(true)}
+              >
+                <ListPlus className="size-4" aria-hidden />
+                {t("manageFields")}
+              </Button>
+            </div>
+          )}
           {save.isError && (
             <p className="text-sm text-destructive" role="alert">
               {translateGrocyError(save.error, tCommon)}
@@ -193,6 +227,14 @@ export function UserentityDialog({
           busy={deleteJournal.isPending}
           onClose={() => setDisableJournalOpen(false)}
           onConfirm={() => deleteJournal.mutate(journal, { onSettled: () => setDisableJournalOpen(false) })}
+        />
+      )}
+
+      {fieldsManagerOpen && entity !== null && (
+        <SectionFieldsDialog
+          entity={entity}
+          fields={fields ?? []}
+          onClose={() => setFieldsManagerOpen(false)}
         />
       )}
     </>

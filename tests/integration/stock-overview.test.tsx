@@ -215,4 +215,62 @@ describe("StockOverview (integration, MSW)", () => {
     expect(await screen.findByText(/Не удалось связаться с сервером Grocy|Grocy connection/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Повторить" })).toBeInTheDocument();
   });
+
+  it("restocks through the «Пополнить склад» picker: pick chains into purchase, typing offers create (iteration #38)", async () => {
+    registerDefaultHandlers(ORIGIN);
+    const stockProductFixture = {
+      product: stockFixture[0]?.product,
+      product_barcodes: [],
+      last_purchased: null,
+      last_used: null,
+      next_due_date: null,
+      last_price: 2.5,
+      oldest_price: null,
+      avg_price: null,
+      current_price: null,
+      last_shopping_location_id: null,
+      default_shopping_location_id: null,
+      quantity_unit_stock: {},
+      quantity_unit_price: null,
+      default_quantity_unit_purchase: {},
+      default_quantity_unit_consume: null,
+      qu_conversion_factor_purchase_to_stock: 1,
+      qu_conversion_factor_price_to_stock: 1,
+      location: null,
+      default_consume_location: null,
+      average_shelf_life_days: 0,
+      spoil_rate_percent: 0,
+      is_aggregated_amount: 0,
+      has_childs: false,
+      stock_amount: 12,
+      stock_amount_aggregated: 12,
+      stock_amount_opened: 0,
+      stock_amount_opened_aggregated: 0,
+      stock_value: 30,
+    };
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/products`, () => HttpResponse.json([stockFixture[0]?.product])),
+      http.get(`${ORIGIN}/api/grocy/stock/products/1`, () => HttpResponse.json(stockProductFixture)),
+    );
+    renderOverview();
+    await screen.findAllByText("Cookies");
+
+    // The toolbar button opens the picker dialog.
+    fireEvent.click(screen.getByRole("button", { name: "Пополнить склад" }));
+    expect(await screen.findByRole("heading", { name: "Пополнить склад" })).toBeInTheDocument();
+
+    // A typed name with no matches offers the inline create entry (the same
+    // chain the search field had — now reachable from the button too).
+    // The picker's input AND its listbox both carry the «Продукт» label —
+    // the textbox role disambiguates.
+    const pickerInput = await screen.findByRole("textbox", { name: "Продукт" });
+    fireEvent.change(pickerInput, { target: { value: "Квас" } });
+    expect(screen.getByRole("button", { name: "Создать продукт «Квас»" })).toBeInTheDocument();
+
+    // Picking an existing product chains straight into the purchase dialog.
+    fireEvent.change(pickerInput, { target: { value: "Cook" } });
+    fireEvent.click(screen.getByRole("option", { name: "Cookies" }));
+    expect(await screen.findByRole("heading", { name: "Пополнить — Cookies" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Количество")).toBeInTheDocument();
+  });
 });

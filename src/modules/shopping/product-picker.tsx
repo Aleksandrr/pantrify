@@ -17,11 +17,15 @@ export function ProductPicker({
   value,
   onSelect,
   placeholder,
+  onQueryChange,
 }: {
   products: Product[];
   value: Product | null;
   onSelect: (product: Product | null) => void;
   placeholder: string;
+  /** Reports the raw search text (iteration #38): the stock «Пополнить»
+   *  dialog offers «Создать продукт «query»» while nothing is selected. */
+  onQueryChange?: (query: string) => void;
 }) {
   const t = useTranslations("shopping");
   const [query, setQuery] = useState("");
@@ -45,6 +49,7 @@ export function ProductPicker({
           onChange={(event) => {
             onSelect(null);
             setQuery(event.target.value);
+            onQueryChange?.(event.target.value);
           }}
           placeholder={placeholder}
           className="pl-9"
