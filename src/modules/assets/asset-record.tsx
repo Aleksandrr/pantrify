@@ -282,7 +282,8 @@ export function RecordDetail({
       </section>
 
       {/* Iteration #39: journal timeline in a dialog (was an inline section):
-          the same rows — moment, from → to, author, full-line comment. */}
+          the same rows — moment, field (record-edit entries, #40), from → to,
+          author, full-line comment. Empty sides render as «—». */}
       {historyOpen && (
         <Dialog open onOpenChange={(open) => (!open ? setHistoryOpen(false) : undefined)}>
           <DialogContent className="sm:max-w-md">
@@ -293,25 +294,35 @@ export function RecordDetail({
               <p className="text-sm text-muted-foreground">{t("journalHistoryEmpty")}</p>
             ) : (
               <ol className="max-h-[55vh] space-y-2.5 overflow-y-auto">
-                {entries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b pb-2.5 text-sm last:border-b-0 last:pb-0"
-                  >
-                    <span className="tabular-nums text-xs text-muted-foreground">
-                      {formatDateTime(entry.row_created_timestamp, locale)}
-                    </span>
-                    <span className="font-medium">
-                      {entry.values["from_status"] ?? ""} → {entry.values["to_status"] ?? ""}
-                    </span>
-                    {entry.values["author"] !== undefined && entry.values["author"].length > 0 && (
-                      <span className="text-xs text-muted-foreground">{entry.values["author"]}</span>
-                    )}
-                    {entry.values["comment"] !== undefined && entry.values["comment"].length > 0 && (
-                      <span className="w-full text-xs text-muted-foreground">{entry.values["comment"]}</span>
-                    )}
-                  </li>
-                ))}
+                {entries.map((entry) => {
+                  const field = entry.values["field"] ?? "";
+                  const from = entry.values["from_status"] ?? "";
+                  const to = entry.values["to_status"] ?? "";
+                  const author = entry.values["author"] ?? "";
+                  const comment = entry.values["comment"] ?? "";
+                  return (
+                    <li
+                      key={entry.id}
+                      className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b pb-2.5 text-sm last:border-b-0 last:pb-0"
+                    >
+                      <span className="tabular-nums text-xs text-muted-foreground">
+                        {formatDateTime(entry.row_created_timestamp, locale)}
+                      </span>
+                      <span className="font-medium">
+                        {field.length > 0 && (
+                          <span className="text-xs font-normal text-muted-foreground">{field}: </span>
+                        )}
+                        {from.length > 0 ? from : "—"} → {to.length > 0 ? to : "—"}
+                      </span>
+                      {author.length > 0 && (
+                        <span className="text-xs text-muted-foreground">{author}</span>
+                      )}
+                      {comment.length > 0 && (
+                        <span className="w-full text-xs text-muted-foreground">{comment}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             )}
             <DialogFooter>

@@ -134,6 +134,16 @@ const rowValues: Record<number, Record<string, unknown>> = {
   4: { name: "Тостер", room: "Кухня", link: null },
 };
 
+const userFixture = {
+  id: 1,
+  username: "Demo User",
+  first_name: null,
+  last_name: null,
+  display_name: "Demo User",
+  picture_file_name: null,
+  row_created_timestamp: TS,
+};
+
 function registerAssetHandlers(): void {
   registerDefaultHandlers(ORIGIN);
   server.use(
@@ -142,6 +152,8 @@ function registerAssetHandlers(): void {
     http.get(`${ORIGIN}/api/grocy/objects/userfields`, () => HttpResponse.json(userfieldDefinitionsFixture)),
     http.get(`${ORIGIN}/api/grocy/userfields/userentity-home-inventory/3`, () => HttpResponse.json(rowValues[3])),
     http.get(`${ORIGIN}/api/grocy/userfields/userentity-home-inventory/4`, () => HttpResponse.json(rowValues[4])),
+    // The record dialog resolves the journal author (iteration #40).
+    http.get(`${ORIGIN}/api/grocy/user`, () => HttpResponse.json(userFixture)),
   );
 }
 
@@ -261,6 +273,30 @@ describe("AssetView (integration, MSW)", () => {
     // open the full fields manager to rename/retype one field.
     expect(await screen.findByRole("heading", { name: "Изменить · Где лежит" })).toBeInTheDocument();
     expect(screen.getByLabelText("Название поля")).toHaveValue("Где лежит");
+  });
+
+  it("deletes a field right from the record dialog — trash beside the pencil (iteration #40)", async () => {
+    registerAssetHandlers();
+    const deleted: number[] = [];
+    server.use(
+      http.delete(`${ORIGIN}/api/grocy/objects/userfields/:id`, ({ params }) => {
+        deleted.push(Number(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAssetView("home-inventory", 3);
+
+    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
+    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" });
+
+    // The trash sits beside the pencil on every field's label row.
+    await userEvent.click(screen.getByRole("button", { name: "Удалить — Где лежит" }));
+
+    // Confirmed deletion — the values-loss warning is spelled out.
+    expect(await screen.findByText("Значения поля во всех записях будут потеряны")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Удалить" }));
+    await waitFor(() => expect(deleted).toEqual([11]));
   });
 });
 
@@ -429,6 +465,108 @@ describe("AssetView lifecycle (integration, MSW)", () => {
     );
   });
 
+  it("a record edit through the dialog journals every changed field (iteration #40)", async () => {
+    registerLifecycleHandlers();
+    const recordPuts: unknown[] = [];
+    const journalCreated: unknown[] = [];
+    const journalPuts: unknown[] = [];
+    const fieldEnsures: Record<string, unknown>[] = [];
+    server.use(
+      http.put(`${ORIGIN}/api/grocy/objects/userobjects/3`, () => new HttpResponse(null, { status: 204 })),
+      http.put(`${ORIGIN}/api/grocy/userfields/userentity-home-inventory/3`, async ({ request }) => {
+        recordPuts.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+      // The old journal fixture lacks the «field» column — it must be ensured
+      // (idempotently) before the first per-field append.
+      http.post(`${ORIGIN}/api/grocy/objects/userfields`, async ({ request }) => {
+        fieldEnsures.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ created_object_id: 50 });
+      }),
+      http.post(`${ORIGIN}/api/grocy/objects/userobjects`, async ({ request }) => {
+        journalCreated.push(await request.json());
+        return HttpResponse.json({ created_object_id: 77 });
+      }),
+      http.put(`${ORIGIN}/api/grocy/userfields/userentity-journal-2/77`, async ({ request }) => {
+        journalPuts.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAssetView("home-inventory", 3);
+
+    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
+    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" });
+
+    const name = screen.getByLabelText("Название");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Пылесос Dyson V10");
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    // The record PUT carries every live field value.
+    await waitFor(() => expect(recordPuts).toHaveLength(1));
+    expect(recordPuts[0]).toMatchObject({
+      name: "Пылесос Dyson V10",
+      room: "Гостиная",
+      status: "в эксплуатации",
+    });
+    // The pre-#40 journal is migrated lazily: the «field» column is created.
+    await waitFor(() => expect(fieldEnsures).toHaveLength(1));
+    expect(fieldEnsures[0]).toMatchObject({ entity: "userentity-journal-2", name: "field", caption: "Поле" });
+    // One journal row per changed field — attributed to the record + author.
+    await waitFor(() => expect(journalCreated).toEqual([{ userentity_id: 5 }]));
+    await waitFor(() => expect(journalPuts).toHaveLength(1));
+    expect(journalPuts[0]).toEqual({
+      asset_id: "3",
+      field: "Название",
+      from_status: "Пылесос Dyson V8",
+      to_status: "Пылесос Dyson V10",
+      comment: "",
+      author: "Demo User",
+    });
+  });
+
+  it("creating a record with the journal on journals the filled fields (iteration #40)", async () => {
+    registerLifecycleHandlers();
+    const created: unknown[] = [];
+    const journalPuts: unknown[] = [];
+    let objectCounter = 0;
+    server.use(
+      http.post(`${ORIGIN}/api/grocy/objects/userobjects`, async ({ request }) => {
+        created.push(await request.json());
+        objectCounter += 1;
+        // First POST — the record itself (id 9); the journal row follows (77).
+        return HttpResponse.json({ created_object_id: objectCounter === 1 ? 9 : 77 });
+      }),
+      http.post(`${ORIGIN}/api/grocy/objects/userfields`, () => HttpResponse.json({ created_object_id: 50 })),
+      http.put(`${ORIGIN}/api/grocy/userfields/userentity-home-inventory/9`, () => new HttpResponse(null, { status: 204 })),
+      http.put(`${ORIGIN}/api/grocy/userfields/userentity-journal-2/77`, async ({ request }) => {
+        journalPuts.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAssetView("home-inventory", null);
+
+    await screen.findByText("Пылесос Dyson V8");
+    await userEvent.click(screen.getByRole("button", { name: "Новая запись" }));
+    const name = await screen.findByLabelText("Название");
+    await userEvent.type(name, "Робот-пылесос");
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    // The record row, then one journal row for the single filled field —
+    // untouched blanks (room/link/status at their defaults) journal nothing.
+    await waitFor(() => expect(created).toEqual([{ userentity_id: 2 }, { userentity_id: 5 }]));
+    await waitFor(() => expect(journalPuts).toHaveLength(1));
+    expect(journalPuts[0]).toEqual({
+      asset_id: "9",
+      field: "Название",
+      from_status: "",
+      to_status: "Робот-пылесос",
+      comment: "",
+      author: "Demo User",
+    });
+  });
+
   it("creation checkbox creates ONLY the journal entity — no section fields (iteration #16)", async () => {
     registerLifecycleHandlers();
     const createdFields: Record<string, unknown>[] = [];
@@ -486,10 +624,10 @@ describe("AssetView lifecycle (integration, MSW)", () => {
 
     await waitFor(() => expect(journalEntityCreated).toBe(true), { timeout: 4000 });
     const fieldNames = createdFields.map((field) => field.name);
-    // The journal's OWN five fields — and nothing on the section itself:
+    // The journal's OWN six fields — and nothing on the section itself:
     // the field kit (name/status/dates/warranty) is gone by design (#16).
     expect(fieldNames).toEqual(
-      expect.arrayContaining(["asset_id", "from_status", "to_status", "comment", "author"]),
+      expect.arrayContaining(["asset_id", "field", "from_status", "to_status", "comment", "author"]),
     );
     expect(fieldNames).not.toContain("status");
     expect(fieldNames).not.toContain("warranty_until");

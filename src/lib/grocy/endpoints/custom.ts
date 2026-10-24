@@ -172,8 +172,10 @@ export interface UserobjectInput {
   values: Record<string, string>;
 }
 
-/** Create/update a row of a custom entity plus its field values. */
-export async function saveUserobject(input: UserobjectInput): Promise<void> {
+/** Create/update a row of a custom entity plus its field values. Returns the
+ *  row's id (created or updated) — the journal layer needs it to attribute
+ *  history rows to a freshly created record (iteration #40). */
+export async function saveUserobject(input: UserobjectInput): Promise<number> {
   const entityKey = userentityFieldKey(input.userentityName);
   let objectId = input.id;
   if (objectId === null) {
@@ -186,6 +188,7 @@ export async function saveUserobject(input: UserobjectInput): Promise<void> {
     method: "PUT",
     body: input.values,
   });
+  return objectId;
 }
 
 export function deleteUserobject(id: number): Promise<undefined> {

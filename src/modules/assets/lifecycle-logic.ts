@@ -1,5 +1,6 @@
 import {
   isListUserfield,
+  userfieldInitialValue,
   type Userfield,
   type UserobjectRow,
 } from "@/lib/grocy/schemas/custom";
@@ -103,6 +104,40 @@ export function journalEntriesForAsset(
   return rows
     .filter((row) => Number(row.values["asset_id"]) === assetId)
     .sort((a, b) => b.row_created_timestamp.localeCompare(a.row_created_timestamp));
+}
+
+/** One field value change of a record save — the unit the journal stores. */
+export interface RecordFieldChange {
+  field: Userfield;
+  from: string;
+  to: string;
+}
+
+/**
+ * Per-field diff between the stored row and the submitted form (iteration
+ * #40 — every CRUD change of a record's fields is journaled). Only fields
+ * with a live definition are considered: a deleted field has no caption to
+ * attribute, and its value must not resurrect on save.
+ *
+ * A field ABSENT from `previous` (a fresh record, or a field added to the
+ * section after the record was created) journals only when the user actually
+ * set something — untouched controls sit at their blank defaults
+ * (checkbox "0", default_value), which is not a change worth a history row.
+ */
+export function diffRecordValues(
+  fields: readonly Userfield[],
+  previous: Record<string, string>,
+  next: Record<string, string>,
+): RecordFieldChange[] {
+  const changes: RecordFieldChange[] = [];
+  for (const field of fields) {
+    const from = previous[field.name] ?? "";
+    const to = next[field.name] ?? "";
+    if (from === to) continue;
+    if (!(field.name in previous) && to === userfieldInitialValue(field, undefined)) continue;
+    changes.push({ field, from, to });
+  }
+  return changes;
 }
 
 /** The human title of a record row: the first table column's value, falling

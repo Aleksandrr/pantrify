@@ -40,6 +40,8 @@ export interface LifecycleFieldSpec {
 /** Captions for the fields the journal entity needs (localized by the caller). */
 export interface JournalFieldLabels {
   assetId: string;
+  /** The «which field changed» column (iteration #40 — record-edit entries). */
+  field: string;
   from: string;
   to: string;
   comment: string;
@@ -96,6 +98,7 @@ export async function ensureJournalEntity(
   }
   await createLifecycleFields(userentityFieldKey(journal.name), [
     { name: "asset_id", caption: fieldLabels.assetId, type: "number-integral", showAsColumn: true },
+    { name: "field", caption: fieldLabels.field, type: "text-single-line", showAsColumn: true },
     { name: "from_status", caption: fieldLabels.from, type: "text-single-line", showAsColumn: true },
     { name: "to_status", caption: fieldLabels.to, type: "text-single-line", showAsColumn: true },
     { name: "comment", caption: fieldLabels.comment, type: "text-multi-line", showAsColumn: false },
@@ -104,9 +107,24 @@ export async function ensureJournalEntity(
   return journal;
 }
 
-/** One status transition to append to a section's journal. */
+/** The «field» column is younger than the journal schema itself: journals
+ *  created by earlier releases lack it, so it is ensured lazily (idempotent,
+ *  matched by name) right before the first per-field append. */
+export async function ensureJournalFieldColumn(
+  journal: Userentity,
+  caption: string,
+): Promise<void> {
+  await createLifecycleFields(userentityFieldKey(journal.name), [
+    { name: "field", caption, type: "text-single-line", showAsColumn: true },
+  ]);
+}
+
+/** One journal row: a field transition of a record. `field` (the caption of
+ *  the changed field) is set by record-edit entries; status transitions keep
+ *  it unset, matching rows written by earlier releases. */
 export interface JournalEntryInput {
   assetId: number;
+  field?: string | undefined;
   from: string;
   to: string;
   comment: string;
@@ -120,13 +138,15 @@ export async function appendJournalEntry(
   entry: JournalEntryInput,
 ): Promise<void> {
   const created = await createObject("userobjects", { userentity_id: journal.id });
-  await setUserfieldValues(userentityFieldKey(journal.name), created.created_object_id, {
+  const values: Record<string, string> = {
     asset_id: String(entry.assetId),
     from_status: entry.from,
     to_status: entry.to,
     comment: entry.comment,
     author: entry.author,
-  });
+  };
+  if (entry.field !== undefined) values.field = entry.field;
+  await setUserfieldValues(userentityFieldKey(journal.name), created.created_object_id, values);
 }
 
 /** Journal rows that reference one asset (needs values to read asset_id). */

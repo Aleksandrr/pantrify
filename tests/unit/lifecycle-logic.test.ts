@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyStatusFilter,
   countByStatus,
+  diffRecordValues,
   findStatusField,
   isInactiveStatus,
   journalEntriesForAsset,
@@ -148,5 +149,60 @@ describe("lifecycle-logic (unit)", () => {
     expect(isJournalEntity({ name: "home-inventory" })).toBe(false);
     expect(isJournalEntity({ name: "journal" })).toBe(false);
     expect(isJournalEntity({ name: "journal-x" })).toBe(false);
+  });
+
+  describe("diffRecordValues (iteration #40 — every field CRUD is journaled)", () => {
+    const fields = [
+      field({ id: 10, name: "name", caption: "Название" }),
+      field({ id: 11, name: "room", caption: "Где лежит", type: "preset-list", config: "Кухня\nГостиная" }),
+      field({ id: 12, name: "ok", caption: "Ок", type: "checkbox" }),
+    ];
+
+    it("update: reports only changed fields, with from/to", () => {
+      const changes = diffRecordValues(
+        fields,
+        { name: "Пылесос", room: "Кухня", ok: "0" },
+        { name: "Пылесос", room: "Гостиная", ok: "1" },
+      );
+      expect(changes.map((change) => change.field.name)).toEqual(["room", "ok"]);
+      expect(changes.map((change) => [change.from, change.to])).toEqual([
+        ["Кухня", "Гостиная"],
+        ["0", "1"],
+      ]);
+    });
+
+    it("update: a cleared value reports an empty «to»", () => {
+      const changes = diffRecordValues(fields, { name: "Пылесос", room: "Кухня", ok: "1" }, {
+        name: "",
+        room: "Кухня",
+        ok: "1",
+      });
+      expect(changes).toHaveLength(1);
+      expect(changes[0]?.field.name).toBe("name");
+      expect(changes[0]?.to).toBe("");
+    });
+
+    it("create: only fields the user actually filled are reported", () => {
+      // «Ок» sits at its untouched checkbox default ("0") — not a change
+      // worth a history row; «Название» was typed.
+      const changes = diffRecordValues(fields, {}, { name: "Пылесос", room: "", ok: "0" });
+      expect(changes).toHaveLength(1);
+      expect(changes[0]?.field.name).toBe("name");
+      expect(changes[0]?.from).toBe("");
+      expect(changes[0]?.to).toBe("Пылесос");
+    });
+
+    it("a field added after the record was created reports only real input", () => {
+      const changes = diffRecordValues([fields[1]!], {}, { room: "Кухня" });
+      expect(changes).toHaveLength(1);
+      expect(changes[0]?.to).toBe("Кухня");
+    });
+
+    it("values of fields without a live definition are never considered", () => {
+      // A field deleted mid-session: its key may linger in the form state,
+      // but there is no definition — nothing to journal or resurrect.
+      const changes = diffRecordValues([fields[0]!], { name: "a", legacy: "x" }, { name: "a", legacy: "y" });
+      expect(changes).toEqual([]);
+    });
   });
 });

@@ -7,12 +7,12 @@ import {
   useDeleteUserfieldDefinition,
   useEntityUserfieldValues,
   useSaveUserfieldDefinition,
-  useSaveUserobject,
   useEntityUserfields,
   useSetUserfieldOrder,
 } from "@/modules/master-data/use-custom-data";
-import { useDeleteAssetRecord, useDeleteSection } from "./use-lifecycle";
+import { useDeleteAssetRecord, useDeleteSection, useJournalEntity, useSaveUserobjectWithJournal } from "./use-lifecycle";
 import { UserfieldControl, userfieldTypeLabels } from "@/modules/master-data/userfield-controls";
+import { useCurrentUser, userDisplayName } from "@/modules/user/use-current-user";
 import { autoSlug } from "@/lib/slug";
 import {
   USERFIELD_TYPES,
@@ -344,8 +344,13 @@ export function UserobjectDialog({
 }) {
   const t = useTranslations("assets");
   const tCommon = useTranslations("common");
-  const save = useSaveUserobject();
+  // Iteration #40: the save goes through the journaling hook — when the
+  // section keeps a journal, every changed field lands in the history too
+  // (best-effort after the record PUT, exactly like status transitions).
+  const save = useSaveUserobjectWithJournal();
   const entityKey = userentityFieldKey(entity.name);
+  const journal = useJournalEntity(entity);
+  const { data: user } = useCurrentUser();
   // Back-filled values (use-custom-data): when the field definitions arrive
   // after the dialog mounts, stored values are not wiped on save (gotchas №32).
   const [values, setValue] = useEntityUserfieldValues(entityKey, object?.values ?? null);
@@ -355,14 +360,20 @@ export function UserobjectDialog({
   // renaming/retyping one field no longer requires the full fields manager.
   // undefined — closed; a field — editing it.
   const [editingField, setEditingField] = useState<Userfield | null | undefined>(undefined);
+  // Iteration #40: the trash beside the pencil deletes the field definition
+  // (confirmed) — the row disappears from the form once the query refetches.
+  const [deleteFieldTarget, setDeleteFieldTarget] = useState<Userfield | null>(null);
 
   const submit = (): void => {
     save.mutate(
       {
-        id: object?.id ?? null,
-        userentityId: entity.id,
-        userentityName: entity.name,
+        section: entity,
+        recordId: object?.id ?? null,
         values,
+        previous: object?.values ?? {},
+        fields: fields ?? [],
+        journal,
+        author: user !== null && user !== undefined ? userDisplayName(user) : "",
       },
       { onSuccess: onClose },
     );
@@ -400,26 +411,40 @@ export function UserobjectDialog({
           )}
           {(fields ?? []).map((field) => (
             <div key={field.id} className="space-y-2">
-              {/* Iteration #39: the label line carries a pencil (gated by
-                  MASTER_DATA_EDIT, same as the «Поля · N» button) — edit this
-                  exact field without opening the whole fields manager. */}
+              {/* Iteration #39/#40: the label line carries a pencil (edit
+                  this exact field) and a trash (delete the definition) —
+                  gated by MASTER_DATA_EDIT, same as the «Поля · N» button. */}
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor={`uf-${field.name}`} className="min-w-0 truncate">
                   {field.caption}
                 </Label>
                 {canManageFields && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
-                    aria-label={`${tCommon("edit")} — ${field.caption}`}
-                    title={t("editFieldHint")}
-                    disabled={save.isPending}
-                    onClick={() => setEditingField(field)}
-                  >
-                    <Pencil className="size-3.5" aria-hidden />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+                      aria-label={`${tCommon("edit")} — ${field.caption}`}
+                      title={t("editFieldHint")}
+                      disabled={save.isPending}
+                      onClick={() => setEditingField(field)}
+                    >
+                      <Pencil className="size-3.5" aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 rounded-md text-muted-foreground hover:text-destructive"
+                      aria-label={`${tCommon("remove")} — ${field.caption}`}
+                      title={t("deleteFieldActionHint")}
+                      disabled={save.isPending}
+                      onClick={() => setDeleteFieldTarget(field)}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </Button>
+                  </div>
                 )}
               </div>
               <UserfieldControl
@@ -466,6 +491,15 @@ export function UserobjectDialog({
           entityKey={entityKey}
           field={editingField}
           onClose={() => setEditingField(undefined)}
+        />
+      )}
+
+      {/* Per-field delete (iteration #40): confirmed, same as the fields
+          manager's trash — the form drops the row on refetch. */}
+      {deleteFieldTarget !== null && (
+        <AssetDeleteDialog
+          target={{ kind: "field", id: deleteFieldTarget.id, name: deleteFieldTarget.caption }}
+          onClose={() => setDeleteFieldTarget(null)}
         />
       )}
     </>
