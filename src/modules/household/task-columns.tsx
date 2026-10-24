@@ -45,6 +45,7 @@ export function taskColumns({
     {
       header: t("taskNameLabel"),
       filterText: (row) => row.name,
+      sortValue: (row) => row.name,
       cell: (row) => (
         <span className="flex items-center gap-2.5">
           {canComplete && (
@@ -69,11 +70,13 @@ export function taskColumns({
     {
       header: t("dueDateLabel"),
       filterDate: (row) => row.due_date,
+      sortValue: (row) => row.due_date,
       cell: (row) => <TaskDueBadge status={taskDueStatus(row.due_date, now)} dueDate={row.due_date} />,
     },
     {
       header: t("categoryLabel"),
       filterText: (row) => (row.category_id !== null ? (categoryById.get(row.category_id)?.name ?? "") : ""),
+      sortValue: (row) => (row.category_id !== null ? (categoryById.get(row.category_id)?.name ?? "") : ""),
       cell: (row) => {
         const category = row.category_id !== null ? categoryById.get(row.category_id) : undefined;
         return category !== undefined ? (
@@ -87,6 +90,8 @@ export function taskColumns({
     {
       header: t("assigneeLabel"),
       filterText: (row) =>
+        row.assigned_to_user_id !== null ? (userNameById.get(row.assigned_to_user_id) ?? "") : "",
+      sortValue: (row) =>
         row.assigned_to_user_id !== null ? (userNameById.get(row.assigned_to_user_id) ?? "") : "",
       cell: (row) =>
         row.assigned_to_user_id !== null ? (

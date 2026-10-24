@@ -4,6 +4,7 @@ import type { Key, ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
 import type { ListMode } from "./list-prefs";
 import { ColumnFilterMenu, isDateRange, type DateRange } from "./column-filter-menu";
+import { SortableHeaderButton, ariaSortOf, type ColumnSort } from "./list-sorting";
 import { pageSelectState, RowCheckbox, togglePage, type ListSelection } from "./list-selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,6 +36,11 @@ export interface ListColumn<T> {
    *  value list. null = «без даты» («Бессрочно»). Mutually exclusive with
    *  filterText — a column declares exactly one filter flavor. */
   filterDate?: (item: T) => string | null;
+  /** Comparable projection for click-to-sort (iteration #37): the header
+   *  becomes a button — asc → desc → the list's own order. Strings compare
+   *  through a numeric-aware collator, numbers numerically, null sinks to
+   *  the end. Dates project as ISO strings (sorts chronologically). */
+  sortValue?: (item: T) => string | number | null | undefined;
 }
 
 /** One column's filter state: a value selection (Excel AutoFilter) or a
@@ -168,6 +174,8 @@ export function ListView<T>({
   ariaLabel,
   selectionAdapter,
   columnFilters,
+  sort,
+  onSortToggle,
 }: {
   mode: ListMode;
   items: readonly T[];
@@ -182,10 +190,17 @@ export function ListView<T>({
   /** Per-column Excel AutoFilter state (table mode only). Build it with
    *  useColumnFilters on the caller side and pass it through. */
   columnFilters?: ColumnFiltersState;
+  /** Click-to-sort state (iteration #37, table mode only): build with
+   *  useListSort on the caller side — it must wrap the SAME items this
+   * list receives (already sorted, already column-filtered). */
+  sort?: ColumnSort | null;
+  onSortToggle?: (header: string) => void;
 }) {
   if (mode === "table") {
     const filterable =
       columnFilters !== undefined && columns.some((column) => column.filterText !== undefined || column.filterDate !== undefined);
+    const sortable =
+      onSortToggle !== undefined && columns.some((column) => column.sortValue !== undefined);
     return (
       <div className="overflow-x-auto rounded-xl border">
         <Table>
@@ -196,47 +211,61 @@ export function ListView<T>({
                   <SelectAllCheckbox adapter={selectionAdapter} />
                 </TableHead>
               )}
-              {columns.map((column, index) => (
-                <TableHead
-                  key={column.header}
-                  className={cn(
-                    index === 0 && selectionAdapter === undefined && "pl-4",
-                    column.hiddenOnMobile && "hidden md:table-cell",
-                    column.className,
-                  )}
-                >
-                  {filterable && columnFilters !== undefined && column.filterText !== undefined ? (
-                    <span className="inline-flex items-center gap-1">
-                      {column.header}
-                      <ColumnFilterMenu
-                        label={column.header}
-                        options={columnFilters.options[column.header] ?? []}
-                        selected={
-                          isDateRange(columnFilters.values[column.header])
-                            ? undefined
-                            : (columnFilters.values[column.header] as readonly string[] | undefined)
-                        }
-                        onApply={(next) => columnFilters.onChange(column.header, next)}
-                      />
-                    </span>
+              {columns.map((column, index) => {
+                const menu =
+                  filterable && columnFilters !== undefined && column.filterText !== undefined ? (
+                    <ColumnFilterMenu
+                      label={column.header}
+                      options={columnFilters.options[column.header] ?? []}
+                      selected={
+                        isDateRange(columnFilters.values[column.header])
+                          ? undefined
+                          : (columnFilters.values[column.header] as readonly string[] | undefined)
+                      }
+                      onApply={(next) => columnFilters.onChange(column.header, next)}
+                    />
                   ) : filterable && columnFilters !== undefined && column.filterDate !== undefined ? (
-                    <span className="inline-flex items-center gap-1">
-                      {column.header}
-                      <ColumnFilterMenu
-                        label={column.header}
-                        selectedDate={
-                          isDateRange(columnFilters.values[column.header])
-                            ? (columnFilters.values[column.header] as DateRange)
-                            : undefined
-                        }
-                        onApplyDate={(next) => columnFilters.onChange(column.header, next)}
-                      />
-                    </span>
-                  ) : (
-                    column.header
-                  )}
-                </TableHead>
-              ))}
+                    <ColumnFilterMenu
+                      label={column.header}
+                      selectedDate={
+                        isDateRange(columnFilters.values[column.header])
+                          ? (columnFilters.values[column.header] as DateRange)
+                          : undefined
+                      }
+                      onApplyDate={(next) => columnFilters.onChange(column.header, next)}
+                    />
+                  ) : null;
+                return (
+                  <TableHead
+                    key={column.header}
+                    aria-sort={ariaSortOf(column, sort ?? null)}
+                    className={cn(
+                      index === 0 && selectionAdapter === undefined && "pl-4",
+                      column.hiddenOnMobile && "hidden md:table-cell",
+                      column.className,
+                    )}
+                  >
+                    {sortable && onSortToggle !== undefined && column.sortValue !== undefined ? (
+                      <span className="inline-flex items-center gap-1">
+                        <SortableHeaderButton
+                          label={column.header}
+                          active={sort?.header === column.header}
+                          dir={sort?.header === column.header ? sort.dir : "asc"}
+                          onClick={() => onSortToggle(column.header)}
+                        />
+                        {menu}
+                      </span>
+                    ) : menu !== null ? (
+                      <span className="inline-flex items-center gap-1">
+                        {column.header}
+                        {menu}
+                      </span>
+                    ) : (
+                      column.header
+                    )}
+                  </TableHead>
+                );
+              })}
             </TableRow>
           </TableHeader>
           <TableBody>

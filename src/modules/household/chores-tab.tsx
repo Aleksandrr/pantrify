@@ -10,7 +10,6 @@ import { useChoreObjects, useChoresCurrent, useDeleteChore, useExecuteChore } fr
 import { ChoreActions } from "./chore-actions";
 import {
   type ChoreFilter,
-  type ChoreSort,
   choreCounts,
   filterChores,
   scheduleStatus,
@@ -24,8 +23,8 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
-import { LabeledSelect } from "@/components/list/list-filters";
 import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -57,7 +56,6 @@ export function ChoresTab({
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ChoreFilter>("all");
-  const [sort, setSort] = useState<ChoreSort>("byNext");
   const [detail, setDetail] = useState<ChoreCurrent | null>(null);
   const [formTarget, setFormTarget] = useState<ChoreObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
@@ -83,12 +81,14 @@ export function ChoresTab({
   }, [choreObjects]);
 
   const needle = search.trim().toLowerCase();
+  // Base order stays «by next execution» (overdue first) — the header clicks
+  // (iteration #37) override it per column.
   const visible = useMemo(() => {
     const filtered = filterChores(chores ?? [], filter, now, dueSoonDays);
     const searched =
       needle.length === 0 ? filtered : filtered.filter((row) => row.chore_name.toLowerCase().includes(needle));
-    return sortChores(searched, sort, now, dueSoonDays);
-  }, [chores, filter, needle, sort, now, dueSoonDays]);
+    return sortChores(searched, "byNext", now, dueSoonDays);
+  }, [chores, filter, needle, now, dueSoonDays]);
 
   const counts = choreCounts(chores ?? [], now, dueSoonDays);
   const soonCount = (chores ?? []).filter(
@@ -107,6 +107,7 @@ export function ChoresTab({
     {
       header: t("colName"),
       filterText: (row) => row.chore_name,
+      sortValue: (row) => row.chore_name,
       cell: (row) => (
         <button
           type="button"
@@ -132,6 +133,7 @@ export function ChoresTab({
       // «что нужно сделать на этой неделе». datetime → date part; null
       // («без расписания») filters as «без даты».
       filterDate: (row) => (row.next_estimated_execution_time !== null ? row.next_estimated_execution_time.slice(0, 10) : null),
+      sortValue: (row) => (row.next_estimated_execution_time !== null ? row.next_estimated_execution_time.slice(0, 10) : null),
       cell: (row) => (
         <ScheduleBadge status={scheduleStatus(row.next_estimated_execution_time, now, dueSoonDays)} time={row.next_estimated_execution_time} />
       ),
@@ -139,6 +141,10 @@ export function ChoresTab({
     {
       header: t("assigneeLabel"),
       filterText: (row) =>
+        row.next_execution_assigned_user !== null
+          ? (row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username)
+          : "",
+      sortValue: (row) =>
         row.next_execution_assigned_user !== null
           ? (row.next_execution_assigned_user.display_name ?? row.next_execution_assigned_user.username)
           : "",
@@ -170,10 +176,12 @@ export function ChoresTab({
     },
   ];
 
-  // Column filters (iteration #23) — after `columns`, before pagination.
-  // (Before the early isError return: hooks must run on every render.)
+  // Column filters (iteration #23) + click-to-sort (iteration #37) — after
+  // `columns`, before pagination. (Before the early isError return: hooks
+  // must run on every render.)
   const { filtered, filters } = useColumnFilters(visible, columns);
-  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${filter}|${sort}|${JSON.stringify(filters.values)}`);
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(filtered, columns);
+  const paged = usePagedItems(sorted, prefs.pageSize, `${search}|${filter}|${JSON.stringify(filters.values)}|${sortKey}`);
 
   // Selection lives AFTER the column filters so its resetKey covers them
   // (iteration #25): hiding rows via a filter drops the selection instead of
@@ -225,16 +233,6 @@ export function ChoresTab({
             type="search"
           />
         </div>
-        <LabeledSelect
-          label={t("filterSortLabel")}
-          value={sort}
-          onChange={(value) => setSort(value as ChoreSort)}
-          options={[
-            { value: "byNext", label: t("sortByNext") },
-            { value: "byName", label: t("sortByName") },
-          ]}
-          className="w-36"
-        />
         <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
         {canEdit && (
           <Button size="sm" onClick={() => setFormTarget(null)}>
@@ -320,6 +318,8 @@ export function ChoresTab({
             items={paged.pageItems}
             columns={columns}
             columnFilters={filters}
+            sort={sort}
+            onSortToggle={toggleSort}
             keyOf={(row) => row.chore_id}
             ariaLabel={t("title")}
             selectionAdapter={{

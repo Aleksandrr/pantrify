@@ -14,6 +14,7 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,10 +73,13 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   // Column filters (iteration #23): «Товар» and «Тип» inputs under the table
   // headers — the reader scans for a name or a transaction kind without
   // knowing the select vocabulary. Card/compact modes keep the search box.
+  // Iteration #37: every header sorts on click (Кол-во — by the SIGNED
+  // amount, exactly what the column shows).
   const columns: ListColumn<(typeof entries)[number]>[] = [
     {
       header: t("colProduct"),
       filterText: (entry) => productName(entry.product_id),
+      sortValue: (entry) => productName(entry.product_id),
       cell: (entry) => (
         <button
           type="button"
@@ -89,6 +93,7 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
     {
       header: t("colAmount"),
       className: "text-right",
+      sortValue: (entry) => (entry.transaction_type === "consume" ? -entry.amount : entry.amount),
       cell: (entry) => (
         <span className="text-sm font-semibold tabular-nums">
           {formatSignedAmount(
@@ -102,10 +107,12 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
     {
       header: t("colType"),
       filterText: (entry) => t(transactionTypeLabelKey(entry.transaction_type)),
+      sortValue: (entry) => t(transactionTypeLabelKey(entry.transaction_type)),
       cell: (entry) => <TransactionTypeBadge type={entry.transaction_type} />,
     },
     {
       header: t("colTime"),
+      sortValue: (entry) => entry.row_created_timestamp,
       cell: (entry) => (
         <time dateTime={entry.row_created_timestamp.replace(" ", "T")} className="text-xs tabular-nums text-muted-foreground">
           {formatDateTime(entry.row_created_timestamp, locale)}
@@ -133,14 +140,16 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
   ];
 
   const { filtered, filters } = useColumnFilters(entries, columns);
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(filtered, columns);
   // Selection (iteration #25): export the checked rows as XLSX/CSV. The
   // resetKey covers every filter — hiding rows drops the selection instead
-  // of keeping it invisibly (the stock pattern).
+  // of keeping it invisibly (the stock pattern). Sorting keeps it (nothing
+  // is hidden) but re-pages, like the stock list.
   const selection = useListSelection<(typeof entries)[number]>(
     (entry) => entry.id,
     `${search}|${type}|${JSON.stringify(filters.values)}`,
   );
-  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${type}|${JSON.stringify(filters.values)}`);
+  const paged = usePagedItems(sorted, prefs.pageSize, `${search}|${type}|${JSON.stringify(filters.values)}|${sortKey}`);
 
   // Export the selected journal rows: the same four columns as the reports
   // dialog, so the two exports stay interchangeable.
@@ -234,6 +243,8 @@ export function TransactionsView({ onOpenProduct }: TransactionsViewProps) {
             items={paged.pageItems}
             columns={columns}
             columnFilters={filters}
+            sort={sort}
+            onSortToggle={toggleSort}
             selectionAdapter={{
               selection,
               pageItems: paged.pageItems,

@@ -15,6 +15,7 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
@@ -88,10 +89,13 @@ export function BatteriesTab({
   };
 
   // Column filters (iteration #23): name/used-in inputs under the headers.
+  // Iteration #37: the headers sort on click (Следующая зарядка — a date
+  // column, «без расписания» sinks to the end).
   const batteryColumns: ListColumn<BatteryCurrent>[] = [
     {
       header: t("colName"),
       filterText: (row) => row.battery.name,
+      sortValue: (row) => row.battery.name,
       cell: (row) => (
         <button
           type="button"
@@ -104,6 +108,7 @@ export function BatteriesTab({
     },
     {
       header: t("colNext"),
+      sortValue: (row) => (row.next_estimated_charge_time !== null ? row.next_estimated_charge_time.slice(0, 10) : null),
       cell: (row) => (
         <ScheduleBadge
           status={scheduleStatus(row.next_estimated_charge_time, now, dueSoonDays)}
@@ -114,6 +119,7 @@ export function BatteriesTab({
     {
       header: t("usedIn"),
       filterText: (row) => row.battery.used_in ?? "",
+      sortValue: (row) => row.battery.used_in ?? "",
       cell: (row) =>
         row.battery.used_in !== null && row.battery.used_in.length > 0 ? (
           <span className="text-muted-foreground">{row.battery.used_in}</span>
@@ -138,10 +144,11 @@ export function BatteriesTab({
     },
   ];
   const { filtered, filters: batteryColumnFilters } = useColumnFilters(visible, batteryColumns);
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(filtered, batteryColumns);
   const paged = usePagedItems(
-    filtered,
+    sorted,
     prefs.pageSize,
-    `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}`,
+    `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}|${sortKey}`,
   );
 
   // Selection lives AFTER the column filters so its resetKey covers them
@@ -280,6 +287,8 @@ export function BatteriesTab({
             items={paged.pageItems}
             keyOf={(row) => row.battery_id}
             ariaLabel={t("title")}
+            sort={sort}
+            onSortToggle={toggleSort}
             selectionAdapter={{
               selection,
               pageItems: paged.pageItems,

@@ -3,7 +3,8 @@
 /**
  * Табличный режим склада (разрез stock-overview.tsx, итерация #27):
  * собственная таблица с Excel-фильтрами в заголовках (итерация #35)
- * и выбором страницы.
+ * и выбором страницы. Итерация #37: заголовки сортируют по клику —
+ * Продукт/Кол-во/Срок/Место/Значение, asc → desc → свой порядок списка.
  */
 
 import { useTranslations } from "next-intl";
@@ -16,6 +17,7 @@ import {
 } from "@/components/list/list-selection";
 import { useColumnFilters } from "@/components/list/list-views";
 import { ColumnFilterMenu, isDateRange, type DateRange } from "@/components/list/column-filter-menu";
+import { SortableHeaderButton, ariaSortOf, type ColumnSort } from "@/components/list/list-sorting";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -24,6 +26,8 @@ export function StockTableSection({
   items,
   selection,
   columnFilters,
+  sort,
+  onSortToggle,
   onOpenProduct,
   locale,
   decimals,
@@ -33,6 +37,9 @@ export function StockTableSection({
   items: StockItemView[];
   selection: ListSelection<StockItemView>;
   columnFilters: ReturnType<typeof useColumnFilters<StockItemView>>["filters"];
+  /** Click-to-sort state (iteration #37) — same labels as the table headers. */
+  sort: ColumnSort | null;
+  onSortToggle: (header: string) => void;
   onOpenProduct: (productId: number) => void;
   locale: string;
   decimals: ReturnType<typeof useDecimalPlaces>;
@@ -40,31 +47,39 @@ export function StockTableSection({
   tCommon: ReturnType<typeof useTranslations>;
 }) {
   const tList = useTranslations("list");
-  /** Values-mode funnel (Excel AutoFilter) — text columns. */
-  const filterHead = (label: string) => (
-    <span className="inline-flex items-center gap-1">
-      {label}
-      <ColumnFilterMenu
-        label={label}
-        options={columnFilters.options[label] ?? []}
-        selected={isDateRange(columnFilters.values[label]) ? undefined : (columnFilters.values[label] as readonly string[] | undefined)}
-        onApply={(next: readonly string[]) => columnFilters.onChange(label, next)}
-      />
-    </span>
+
+  /** Header cell = sortable label + (for filterable columns) the funnel. */
+  const head = (
+    label: string,
+    opts: { filterValues?: boolean; filterDate?: boolean; className?: string } = {},
+  ) => (
+    <TableHead aria-sort={ariaSortOf({ header: label, sortValue: true }, sort)} className={opts.className}>
+      <span className="inline-flex items-center gap-1">
+        <SortableHeaderButton
+          label={label}
+          active={sort?.header === label}
+          dir={sort?.header === label ? sort.dir : "asc"}
+          onClick={() => onSortToggle(label)}
+        />
+        {opts.filterValues && (
+          <ColumnFilterMenu
+            label={label}
+            options={columnFilters.options[label] ?? []}
+            selected={isDateRange(columnFilters.values[label]) ? undefined : (columnFilters.values[label] as readonly string[] | undefined)}
+            onApply={(next: readonly string[]) => columnFilters.onChange(label, next)}
+          />
+        )}
+        {opts.filterDate && (
+          <ColumnFilterMenu
+            label={label}
+            selectedDate={isDateRange(columnFilters.values[label]) ? (columnFilters.values[label] as DateRange) : undefined}
+            onApplyDate={(next: DateRange) => columnFilters.onChange(label, next)}
+          />
+        )}
+      </span>
+    </TableHead>
   );
-  /** Date-mode funnel (iteration #36) — «Срок»: day/range picker. */
-  const filterHeadDate = (label: string) => (
-    <span className="inline-flex items-center gap-1">
-      {label}
-      <ColumnFilterMenu
-        label={label}
-        selectedDate={
-          isDateRange(columnFilters.values[label]) ? (columnFilters.values[label] as DateRange) : undefined
-        }
-        onApplyDate={(next: DateRange) => columnFilters.onChange(label, next)}
-      />
-    </span>
-  );
+
   return (
     <div className="overflow-x-auto rounded-xl border">
       <Table>
@@ -80,11 +95,11 @@ export function StockTableSection({
                 aria-label={tList("selectAll")}
               />
             </TableHead>
-            <TableHead>{filterHead(t("colProduct"))}</TableHead>
-            <TableHead className="text-right">{t("colAmount")}</TableHead>
-            <TableHead>{filterHeadDate(t("colDue"))}</TableHead>
-            <TableHead className="hidden md:table-cell">{filterHead(t("colLocation"))}</TableHead>
-            <TableHead className="hidden text-right lg:table-cell">{t("colValue")}</TableHead>
+            {head(t("colProduct"), { filterValues: true })}
+            {head(t("colAmount"), { className: "text-right" })}
+            {head(t("colDue"), { filterDate: true })}
+            {head(t("colLocation"), { filterValues: true, className: "hidden md:table-cell" })}
+            {head(t("colValue"), { className: "hidden text-right lg:table-cell" })}
             <TableHead className="w-24" aria-label={tCommon("done")} />
           </TableRow>
         </TableHeader>

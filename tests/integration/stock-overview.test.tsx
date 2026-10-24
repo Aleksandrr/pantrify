@@ -135,6 +135,72 @@ describe("StockOverview (integration, MSW)", () => {
     });
   });
 
+  it("sorts the table by clicking the column headers (iteration #37)", async () => {
+    window.localStorage.clear();
+    registerDefaultHandlers(ORIGIN);
+    // Three rows whose name/amount orders all differ: the three states of
+    // the header cycle (asc/desc/reset) are distinguishable.
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/stock`, () => {
+        const base = stockFixture[0];
+        if (base === undefined) throw new Error("stock fixture missing");
+        return HttpResponse.json([
+          {
+            ...base,
+            product_id: 2,
+            amount: 1,
+            value: 1.5,
+            best_before_date: "2026-11-20",
+            product: { ...base.product, id: 2, name: "Milk", location_id: 2 },
+          },
+          base, // Cookies: amount 12, value 7.68
+          {
+            ...base,
+            product_id: 3,
+            amount: 5,
+            value: 3,
+            best_before_date: "2027-01-01",
+            product: { ...base.product, id: 3, name: "Bread", location_id: 4 },
+          },
+        ]);
+      }),
+    );
+    renderOverview();
+    await screen.findAllByText("Cookies");
+
+    const order = (): string[] =>
+      screen
+        .getAllByRole("row")
+        .filter((row) => /Cookies|Milk|Bread/.test(row.textContent ?? ""))
+        .map((row) =>
+          (row.textContent ?? "").includes("Cookies") ? "Cookies" : (row.textContent ?? "").includes("Milk") ? "Milk" : "Bread",
+        );
+
+    // Base order: by product name.
+    expect(order()).toEqual(["Bread", "Cookies", "Milk"]);
+
+    // Click 1 — ascending by amount (1 / 5 / 12).
+    fireEvent.click(screen.getByRole("button", { name: "Остаток — сортировать" }));
+    await waitFor(() => expect(order()).toEqual(["Milk", "Bread", "Cookies"]));
+    expect(screen.getByRole("columnheader", { name: /Остаток/ })).toHaveAttribute("aria-sort", "ascending");
+
+    // Click 2 — descending.
+    fireEvent.click(screen.getByRole("button", { name: "Остаток — по возрастанию" }));
+    await waitFor(() => expect(order()).toEqual(["Cookies", "Bread", "Milk"]));
+    expect(screen.getByRole("columnheader", { name: /Остаток/ })).toHaveAttribute("aria-sort", "descending");
+
+    // Click 3 — reset to the list's own order (by product).
+    fireEvent.click(screen.getByRole("button", { name: "Остаток — по убыванию" }));
+    await waitFor(() => expect(order()).toEqual(["Bread", "Cookies", "Milk"]));
+    expect(screen.getByRole("columnheader", { name: /Остаток/ })).toHaveAttribute("aria-sort", "none");
+
+    // Another column starts its own cycle: «Цена» (the stock value) sorts
+    // numerically.
+    fireEvent.click(screen.getByRole("button", { name: "Цена — сортировать" }));
+    await waitFor(() => expect(order()).toEqual(["Milk", "Bread", "Cookies"]));
+    expect(screen.getByRole("columnheader", { name: /Цена/ })).toHaveAttribute("aria-sort", "ascending");
+  });
+
   it("renders an error alert with a retry action when the API fails", async () => {
     server.use(
       http.get(`${ORIGIN}/api/grocy/stock`, () =>

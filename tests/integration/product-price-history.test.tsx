@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
@@ -141,6 +141,12 @@ function renderDetail() {
   );
 }
 
+/** The table's date cells in display order (findAllByText is async). */
+async function tableDates(table: HTMLElement): Promise<(string | null)[]> {
+  const cells = await within(table).findAllByText(/окт\./);
+  return cells.map((node) => node.textContent);
+}
+
 describe("ProductDetail — price history tab (iteration #36)", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -153,16 +159,63 @@ describe("ProductDetail — price history tab (iteration #36)", () => {
     // The tab strip is there; the history lives one click away.
     expect(await screen.findByRole("tab", { name: "История цен" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "История цен" }));
-    expect(await screen.findByText("85,50 $")).toBeInTheDocument();
+    // The chart (iteration #37) also shows the min/max prices, so the table
+    // cells are addressed INSIDE the table.
+    const table = await screen.findByRole("table");
     // Newest first: 21 окт. (85.50) above 16 окт. (0.64, ДемоМаркет).
-    const dates = await screen.findAllByText(/окт\./);
+    const dates = await within(table).findAllByText(/окт\./);
     expect(dates.map((node) => node.textContent)).toEqual(["21 окт.", "16 окт."]);
     // USD prices formatted for the ru locale (85.5 differs from the card's
     // last_price 89.9, so the values are unique to this section).
-    expect(screen.getByText("0,64 $")).toBeInTheDocument();
-    expect(screen.getByText("ДемоМаркет")).toBeInTheDocument();
+    expect(within(table).getByText("0,64 $")).toBeInTheDocument();
+    expect(within(table).getByText("85,50 $")).toBeInTheDocument();
+    expect(within(table).getByText("ДемоМаркет")).toBeInTheDocument();
     // The no-store row renders the dash placeholder.
-    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  it("draws the price chart with min/max/avg (iteration #37)", async () => {
+    registerHandlers(null);
+    renderDetail();
+
+    await userEvent.click(await screen.findByRole("tab", { name: "История цен" }));
+
+    // The chart carries an a11y summary; the stats strip spells it out.
+    expect(await screen.findByRole("img", { name: /Динамика цены/ })).toBeInTheDocument();
+    expect(screen.getByText("Минимум")).toBeInTheDocument();
+    expect(screen.getByText("Максимум")).toBeInTheDocument();
+    expect(screen.getByText("Средняя")).toBeInTheDocument();
+    // 0,64/85,50 also live in the table cells — the stats strip adds copies;
+    // 43,07 (the average) is chart-only.
+    expect(screen.getAllByText("0,64 $").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("85,50 $").length).toBeGreaterThan(1);
+    expect(screen.getByText("43,07 $")).toBeInTheDocument();
+  });
+
+  it("sorts the history by clicking the headers (iteration #37)", async () => {
+    registerHandlers(null);
+    renderDetail();
+
+    await userEvent.click(await screen.findByRole("tab", { name: "История цен" }));
+    const table = await screen.findByRole("table");
+
+    // Base order: newest first (21 окт. → 16 окт.).
+    expect(await tableDates(table)).toEqual(["21 окт.", "16 окт."]);
+
+    // «Цена» asc: the cheapest purchase first.
+    await userEvent.click(within(table).getByRole("button", { name: "Цена — сортировать" }));
+    expect(await tableDates(table)).toEqual(["16 окт.", "21 окт."]);
+    expect(within(table).getByRole("columnheader", { name: /Цена/ })).toHaveAttribute("aria-sort", "ascending");
+
+    // «Цена» desc: back to the priciest first.
+    await userEvent.click(within(table).getByRole("button", { name: "Цена — по возрастанию" }));
+    expect(await tableDates(table)).toEqual(["21 окт.", "16 окт."]);
+    expect(within(table).getByRole("columnheader", { name: /Цена/ })).toHaveAttribute("aria-sort", "descending");
+
+    // Third click resets to the tab's own order (newest first).
+    await userEvent.click(within(table).getByRole("button", { name: "Цена — по убыванию" }));
+    expect(await tableDates(table)).toEqual(["21 окт.", "16 окт."]);
+    expect(within(table).getByRole("columnheader", { name: /Цена/ })).toHaveAttribute("aria-sort", "none");
   });
 
   it("keeps the tab with an empty-state message when the history is empty", async () => {

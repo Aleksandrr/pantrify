@@ -15,6 +15,7 @@ import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { StatusChips } from "@/components/list/status-chips";
@@ -104,10 +105,14 @@ export function TasksTab() {
     [t, tCommon, categoryById, userNameById, now, canComplete, canEdit, complete, setFormTarget, setDeleteTarget],
   );
   const { filtered, filters } = useColumnFilters(visibleOpen, columns);
+  // Click-to-sort (iteration #37): filters first, sort second — the header
+  // clicks reorder exactly what's visible. Sorting keeps the selection but
+  // re-pages.
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(filtered, columns);
   const paged = usePagedItems(
-    filtered,
+    sorted,
     prefs.pageSize,
-    `${search}|${categoryFilter}|${statusFilter}|${JSON.stringify(filters.values)}`,
+    `${search}|${categoryFilter}|${statusFilter}|${JSON.stringify(filters.values)}|${sortKey}`,
   );
 
   if (isError) {
@@ -286,6 +291,8 @@ export function TasksTab() {
                 items={paged.pageItems}
                 keyOf={(row) => row.id}
                 ariaLabel={t("title")}
+                sort={sort}
+                onSortToggle={toggleSort}
                 selectionAdapter={{
                   selection,
                   pageItems: paged.pageItems,

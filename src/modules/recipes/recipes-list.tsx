@@ -13,6 +13,7 @@ import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, type ListColumn } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { LabeledSelect } from "@/components/list/list-filters";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
@@ -56,7 +57,15 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
     return searched.filter((item) => item.fulfillment !== undefined && !item.fulfillment.need_fulfilled);
   }, [recipes, fulfillments, query, statusFilter]);
 
-  const paged = usePagedItems(items, prefs.pageSize, `${query}|${statusFilter}`);
+  // Click-to-sort (iteration #37): the header clicks reorder exactly what's
+  // visible after the search/status filters. The list's own order stays
+  // «fulfillment-sorted» (joinRecipeFulfillment).
+  const columns = useMemo(
+    () => recipeColumns({ t, locale, currency, decimals, onOpenRecipe }),
+    [t, locale, currency, decimals, onOpenRecipe],
+  );
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(items, columns);
+  const paged = usePagedItems(sorted, prefs.pageSize, `${query}|${statusFilter}|${sortKey}`);
   const bulkDeleteIds = items
     .filter((item) => selection.isSelected(item))
     .map((item) => ({ id: item.recipe.id, name: item.recipe.name }));
@@ -184,13 +193,15 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
               items={paged.pageItems}
               keyOf={({ recipe }) => recipe.id}
               ariaLabel={t("title")}
+              sort={sort}
+              onSortToggle={toggleSort}
               selectionAdapter={{
                 selection,
                 pageItems: paged.pageItems,
                 rowLabel: ({ recipe }) => recipe.name,
                 selectAllLabel: tList("selectAll"),
               }}
-              columns={recipeColumns({ t, locale, currency, decimals, onOpenRecipe })}
+              columns={columns}
               renderCard={({ recipe, fulfillment }) => (
                 <RecipeRowInline
                   name={recipe.name}
@@ -389,6 +400,7 @@ function recipeColumns({
   return [
     {
       header: t("name"),
+      sortValue: ({ recipe }) => recipe.name,
       cell: ({ recipe }) => (
         <button
           type="button"
@@ -402,10 +414,12 @@ function recipeColumns({
     },
     {
       header: t("servingsCount"),
+      sortValue: ({ recipe }) => recipe.desired_servings,
       cell: ({ recipe }) => <span className="tabular-nums text-muted-foreground">{recipe.desired_servings}</span>,
     },
     {
       header: t("costs"),
+      sortValue: ({ fulfillment }) => (fulfillment !== undefined && fulfillment.costs > 0 ? fulfillment.costs : null),
       cell: ({ fulfillment }) =>
         fulfillment !== undefined && fulfillment.costs > 0 ? (
           <span className="tabular-nums">{formatPrice(fulfillment.costs, currency, locale, decimals.prices)}</span>

@@ -13,6 +13,7 @@ import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -107,6 +108,7 @@ export function EquipmentTab() {
     {
       header: t("colName"),
       filterText: (row) => row.name,
+      sortValue: (row) => row.name,
       cell: (row) => (
         <button
           type="button"
@@ -121,6 +123,7 @@ export function EquipmentTab() {
     {
       header: t("colDescription"),
       filterText: (row) => descriptionPreview(row.description),
+      sortValue: (row) => descriptionPreview(row.description),
       cell: (row) => {
         const preview = descriptionPreview(row.description);
         return preview.length > 0 ? (
@@ -150,9 +153,11 @@ export function EquipmentTab() {
     },
   ];
 
-  // Column filters (iteration #23) — the equipment table gains name/description inputs.
+  // Column filters (iteration #23) + click-to-sort (iteration #37) — the
+  // equipment table gains name/description inputs and sortable headers.
   const { filtered, filters } = useColumnFilters(visible, columns);
-  const paged = usePagedItems(filtered, prefs.pageSize, `${search}|${JSON.stringify(filters.values)}`);
+  const { sorted, sort, toggle: toggleSort, sortKey } = useListSort(filtered, columns);
+  const paged = usePagedItems(sorted, prefs.pageSize, `${search}|${JSON.stringify(filters.values)}|${sortKey}`);
 
   // Selection lives AFTER the column filters so its resetKey covers them
   // (iteration #25) — same behavior as the stock table.
@@ -260,6 +265,8 @@ export function EquipmentTab() {
             items={paged.pageItems}
             columns={columns}
             columnFilters={filters}
+            sort={sort}
+            onSortToggle={toggleSort}
             keyOf={(row) => row.id}
             ariaLabel={t("title")}
             selectionAdapter={{

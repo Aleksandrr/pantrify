@@ -26,6 +26,7 @@ import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { StatusChips, type FilterChip } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
@@ -167,7 +168,10 @@ export function AssetView({
     [entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget, journal],
   );
   const { filtered: filteredRows, filters: recordFilters } = useColumnFilters(visibleRows, tableColumns);
-  const filteredPaged = usePagedItems(filteredRows, prefs.pageSize, `${search}|${JSON.stringify(recordFilters.values)}`);
+  // Click-to-sort (iteration #37): the header clicks reorder the section's
+  // records — title and the "show as column" userfields.
+  const { sorted: sortedRows, sort, toggle: toggleSort, sortKey } = useListSort(filteredRows, tableColumns);
+  const filteredPaged = usePagedItems(sortedRows, prefs.pageSize, `${search}|${JSON.stringify(recordFilters.values)}|${sortKey}`);
 
   // Selection lives AFTER the column filters so its resetKey covers them,
   // the status chips AND the current section (iteration #25): row ids are
@@ -380,6 +384,8 @@ export function AssetView({
             items={filteredPaged.pageItems}
             keyOf={(row) => row.id}
             ariaLabel={entity.caption}
+            sort={sort}
+            onSortToggle={toggleSort}
             selectionAdapter={{
               selection,
               pageItems: filteredPaged.pageItems,

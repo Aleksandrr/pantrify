@@ -15,7 +15,6 @@ import {
 import {
   type DueStatus,
   type StockFilterStatus,
-  type StockSort,
   dueStatusOfItem,
   filterStock,
   sortStock,
@@ -33,6 +32,7 @@ import { StatusChips } from "@/components/list/status-chips";
 import { BulkActionBar, useListSelection } from "@/components/list/list-selection";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { useColumnFilters } from "@/components/list/list-views";
+import { useListSort } from "@/components/list/list-sorting";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -86,17 +86,37 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const [locationId, setLocationId] = useState<string>("all");
   const [groupId, setGroupId] = useState<string>("all");
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
-  const [sort, setSort] = useState<StockSort>("product");
 
   // Column filters (iteration #24, Excel AutoFilter since #35, date ranges
-  // #36): the stock table keeps its own layout, so the shared
-  // useColumnFilters drives the funnel popups in its headers. «Срок» is a
-  // DATE column — day/range picker; «Бессрочно» items count as «без даты».
-  const stockFilterColumns = useMemo(
+  // #36) + click-to-sort (iteration #37): one column list feeds both hooks —
+  // «Срок» is a DATE column (day/range funnel), «Кол-во»/«Значение» sort
+  // numerically, blanks sink to the end. The base order stays by product
+  // (sortStock below); a header click overrides it.
+  const stockColumns = useMemo(
     () => [
-      { header: t("colProduct"), filterText: (item: StockItemView) => item.name },
-      { header: t("colDue"), filterDate: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate) },
-      { header: t("colLocation"), filterText: (item: StockItemView) => item.location },
+      {
+        header: t("colProduct"),
+        filterText: (item: StockItemView) => item.name,
+        sortValue: (item: StockItemView) => item.name,
+      },
+      {
+        header: t("colAmount"),
+        sortValue: (item: StockItemView) => item.amount,
+      },
+      {
+        header: t("colDue"),
+        filterDate: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
+        sortValue: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
+      },
+      {
+        header: t("colLocation"),
+        filterText: (item: StockItemView) => item.location,
+        sortValue: (item: StockItemView) => item.location,
+      },
+      {
+        header: t("colValue"),
+        sortValue: (item: StockItemView) => item.value,
+      },
     ],
     [t],
   );
@@ -140,7 +160,7 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
       today,
       dueSoonDays,
     );
-    return sortStock(filtered, sort, today).map((item) => ({
+    return sortStock(filtered, "product", today).map((item) => ({
       productId: item.product_id,
       name: item.product.name,
       amount: item.amount,
@@ -153,18 +173,21 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
       value: item.value,
       currency,
     }));
-  }, [stock, search, locationId, groupId, status, sort, today, quName, locationName, currency, dueSoonDays]);
+  }, [stock, search, locationId, groupId, status, today, quName, locationName, currency, dueSoonDays]);
 
-  const { filtered: filteredItems, filters: columnFilters } = useColumnFilters(items, stockFilterColumns);
+  const { filtered: filteredItems, filters: columnFilters } = useColumnFilters(items, stockColumns);
+  const { sorted: sortedItems, sort, toggle: toggleSort, sortKey } = useListSort(filteredItems, stockColumns);
   const columnFilterReset = JSON.stringify(columnFilters.values);
 
   const selection = useListSelection<StockItemView>(
     (item) => item.productId,
-    `${search}|${locationId}|${groupId}|${status}|${sort}|${columnFilterReset}`,
+    `${search}|${locationId}|${groupId}|${status}|${columnFilterReset}`,
   );
   const canAddToList = usePermissions().can("SHOPPINGLIST_ITEMS_ADD");
 
-  const paged = usePagedItems(filteredItems, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${sort}|${columnFilterReset}`);
+  // Sorting never hides rows (unlike filters), so it keeps the selection —
+  // but it re-pages: a sort change lands the reader on page 1.
+  const paged = usePagedItems(sortedItems, prefs.pageSize, `${search}|${locationId}|${groupId}|${status}|${columnFilterReset}|${sortKey}`);
 
   // Chip counts: the old stat cards, now filters (iteration #13).
   const vc = volatile !== undefined ? volatileCounts(volatile) : null;
@@ -264,16 +287,6 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
             allLabel={tCommon("all")}
             options={(groups ?? []).map((group) => ({ value: String(group.id), label: group.name }))}
           />
-          <LabeledSelect
-            label={t("sort")}
-            value={sort}
-            onChange={(value) => setSort(value as StockSort)}
-            options={[
-              { value: "product", label: t("sortByProduct") },
-              { value: "due", label: t("sortByDue") },
-              { value: "amount", label: t("sortByAmount") },
-            ]}
-          />
           <div className="col-span-2 flex justify-end sm:col-span-1 lg:col-span-1">
             <ListDisplayMenu mode={prefs.mode} onModeChange={prefs.setMode} />
           </div>
@@ -345,6 +358,8 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
               items={paged.pageItems}
               selection={selection}
               columnFilters={columnFilters}
+              sort={sort}
+              onSortToggle={toggleSort}
               onOpenProduct={onOpenProduct}
               locale={locale}
               decimals={decimals}

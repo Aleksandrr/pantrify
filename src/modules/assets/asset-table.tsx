@@ -38,6 +38,7 @@ export function assetColumns({
       // from, or a generic «record» header (iteration #12 — table headers).
       header: columns[0]?.caption ?? entity.caption,
       filterText: (row) => recordTitle(columns, row, fallbackTitle),
+      sortValue: (row) => recordTitle(columns, row, fallbackTitle),
       cell: (row) => {
         const title = recordTitle(columns, row, fallbackTitle);
         return (
@@ -56,7 +57,9 @@ export function assetColumns({
       (field): ListColumn<UserobjectRow> => ({
         header: field.caption,
         // Date-typed userfields get the day/range funnel (iteration #36);
-        // every other type keeps the Excel value list.
+        // every other type keeps the Excel value list. Iteration #37: the
+        // header sorts by the RAW value — dates/numbers-as-text sort fine
+        // through the numeric-aware collator, blanks sink to the end.
         ...(field.type === "date"
           ? {
               filterDate: (row: UserobjectRow) => {
@@ -65,6 +68,10 @@ export function assetColumns({
               },
             }
           : { filterText: (row: UserobjectRow) => formatUserfieldValue(field, row.values[field.name] ?? "") }),
+        sortValue: (row: UserobjectRow) => {
+          const value = row.values[field.name];
+          return value !== undefined && value.length > 0 ? value : null;
+        },
         cell: (row) => {
           const value = row.values[field.name] ?? "";
           if (field.type === "checkbox") {
