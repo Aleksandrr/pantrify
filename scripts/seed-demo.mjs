@@ -228,6 +228,38 @@ async function main() {
     console.log("Уборка: удалена демо-сущность exampleuserentity");
   }
 
+  // ---- Вычистка гарантийного хардкода (итерация #41, 0.26.0) ----
+  // Гарантии сняты с календаря в 0.19.0 по прямому решению человека («ты
+  // захардкодил кастомный актив ведь»), но сид продолжал докладывать поле
+  // «Гарантия до» оборудованию (наследие демо-сида 0.8.0), а стенд накопил
+  // тестовые гарантийные поля своего раздела (живые проверки #38–#40) и
+  // журнальные строки о них. Убираем всё идемпотентно.
+  {
+    const fields = await api("objects/userfields");
+    const isWarrantyField = (row) =>
+      (row.entity === "equipment" && (row.name === "warranty-until" || row.caption === "Гарантия до")) ||
+      (row.entity === "userentity-home-inventory" && (row.name === "garantiya-do" || row.caption === "Гарантия до"));
+    for (const field of fields.filter(isWarrantyField)) {
+      await api(`objects/userfields/${field.id}`, "DELETE");
+      console.log(`Уборка: удалено гарантийное поле ${field.entity}/${field.name} («${field.caption}»)`);
+    }
+    // Журнальные строки об удалённых гарантийных полях (сущности «journal-*»).
+    const journals = entities.filter((row) => /^journal-\d+$/.test(row.name ?? ""));
+    if (journals.length > 0) {
+      const objects = await api("objects/userobjects");
+      for (const journal of journals) {
+        const journalKey = `userentity-${journal.name}`;
+        for (const row of objects.filter((item) => item.userentity_id === journal.id)) {
+          const values = await api(`userfields/${journalKey}/${row.id}`);
+          if (values.field === "Гарантия до") {
+            await api(`objects/userobjects/${row.id}`, "DELETE");
+            console.log(`Уборка: удалена журнальная строка ${row.id} о гарантии`);
+          }
+        }
+      }
+    }
+  }
+
   const units = await ensureList("quantity_units");
   const unitIds = {};
   for (const unit of UNITS) {
@@ -495,19 +527,25 @@ async function main() {
   const existingObjects = (await api("objects/userobjects")).filter(
     (object) => object.userentity_id === entityId,
   );
-  // Значения записей не встроены в /objects/userobjects — читаем по одной,
-  // идемпотентность по значению первого поля; заодно докладываем tags
-  // записям, созданным до появления поля (0.7.0).
-  const existingPlaces = new Map();
+  // Значения записей не встроены в /objects/userobjects — читаем по одной.
+  // Идемпотентность — по ПРЕФИКСУ первого поля (название записи до « — »):
+  // место/статус могли уехать в UI (демо-стенд живой, правки журналируются),
+  // дублировать запись из-за дрейфа нельзя. Заодно докладываем tags записям,
+  // созданным до появления поля (0.7.0).
+  const existingByTitle = new Map();
   for (const object of existingObjects) {
     const values = await api(`userfields/userentity-home-inventory/${object.id}`);
-    if (values.place !== undefined) existingPlaces.set(String(values.place), { object, values });
+    const place = String(values.place ?? "");
+    const title = place.includes(" — ") ? place.split(" — ")[0] : place;
+    if (title.length > 0 && !existingByTitle.has(title)) {
+      existingByTitle.set(title, { object, values });
+    }
   }
   let createdObjects = 0;
   let taggedObjects = 0;
   for (const row of INVENTORY) {
     const place = `${row.title} — ${row.place}`;
-    const existing = existingPlaces.get(place);
+    const existing = existingByTitle.get(row.title);
     if (existing === undefined) {
       const created = await api("objects/userobjects", "POST", { userentity_id: entityId });
       await api(`userfields/userentity-home-inventory/${createdId(created)}`, "PUT", {
@@ -904,21 +942,20 @@ async function main() {
   }
 
   // ---- Свои поля бытового блока (0.8.0) ----
-  // Зона у дел, типоразмер у батареек, гарантия у оборудования, контекст у задач.
+  // Зона у дел, типоразмер у батареек, контекст у задач.
+  // Гарантия у оборудования снята в итерации #41 — хардкодом быть не должно.
   await ensureUserfield("chores", "Зона", "zone", "preset-list", {
     config: "Кухня\nВанная\nГостиная\nПрихожая\nСпальня",
   });
   await ensureUserfield("batteries", "Типоразмер", "size", "preset-list", {
     config: "AA\nAAA\nC\nD\nКрона\nLi-ion",
   });
-  await ensureUserfield("equipment", "Гарантия до", "warranty-until", "date");
   await ensureUserfield("tasks", "Контекст", "context", "preset-list", {
     config: "Дом\nРабота\nУлица\nЗвонки",
   });
   const householdValues = [
     ["chores", choreIdByName, { "Вынести мусор": { zone: "Кухня" }, "Протереть пыль": { zone: "Гостиная" }, "Помыть пол": { zone: "Ванная" } }],
     ["batteries", batteryIdByName, { "АА пульт ТВ": { size: "AA" }, "ААА беспроводная клавиатура": { size: "AAA" }, "АА кухонный термометр": { size: "AA" }, "Крона дымовый извещатель": { size: "Крона" } }],
-    ["equipment", equipmentIdByName, { "Пылесос Dyson V8": { "warranty-until": "2027-03-01" }, "Мультиварка Redmond RMC-M90": { "warranty-until": "2026-12-15" } }],
     ["tasks", taskIdByName, { "Оплатить коммуналку до 25-го": { context: "Дом" }, "Сдать куртку в химчистку": { context: "Улица" }, "Продлить подписку на музыку": { context: "Работа" } }],
   ];
   for (const [entity, ids, valuesByName] of householdValues) {
@@ -928,7 +965,7 @@ async function main() {
       await api(`userfields/${entity}/${id}`, "PUT", values);
     }
   }
-  console.log("Свои поля быта: Зона/Типоразмер/Гарантия/Контекст (+значения)");
+  console.log("Свои поля быта: Зона/Типоразмер/Контекст (+значения)");
 
   // ---- Картинки: товар «Молоко» и рецепт «Сырники» (0.8.0) ----
   // Имя детерминированное → идемпотентная замена через DELETE + PUT сырыми
