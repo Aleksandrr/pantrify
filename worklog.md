@@ -999,3 +999,16 @@ Stage Summary:
 - Релиз 0.26.0+build.75 собран по регламенту RULES.md 11.2/11.3: download/deploy-0.26.0.zip (282 файла, 1,87 МБ), download/github-0.26.0.zip (351 файл, 2,26 МБ), download/SHA256SUMS.txt, download/kladovaya-sbom.json (717 компонентов).
 - SHA256: deploy 8e60cfaa60ef77f4da572bc9059cd40a99252f188534c75c8283155abb4815db; github 6368d4445a79f9fd5554fa6dcf5d8500826b90d4b79ae5a12c6911d54adb7c56.
 - Долги, найденные воротами и закрытые в ритуале: лимит 500 строк (2 файла) и рассинхрон package-lock.json → SBOM. Ворота: 554/554, tsc/eslint 0, 0 prod vulns, prod build ✓.
+---
+Task ID: 44
+Agent: main (Z.ai)
+Task: «Подними сервер» — запуск dev-сервера после простоя
+
+Work Log:
+- Стартовое состояние: PID 2814 из .zscripts/dev.pid мёртв, порт 3000 свободен.
+- Инцидент повторился (как в #40): в .env не было GROCY_BASE_URL — BFF отдал бы 503. Добавлен GROCY_BASE_URL=https://demo.grocy.info (дефолт .env.example).
+- Запуск: nohup bun run dev в фоне, PID 1042 → .zscripts/dev.pid, лог .zscripts/dev-server.log.
+- Верификация: GET / → 200 (первый рендер ~10с — компиляция, далее 243мс); /api/connection → {"connected":true,"baseUrl":"https://demo.grocy.info","source":"env","hasKey":false}. В логе только известные старые warning (ENVIRONMENT_FALLBACK timeZone next-intl; middleware→proxy codemod подсказка Next 16) — ошибок нет.
+
+Stage Summary:
+- Dev-сервер 0.26.0 работает на localhost:3000, связь с demo.grocy.info установлена. PID 1042 (.zscripts/dev.pid), лог .zscripts/dev-server.log.
