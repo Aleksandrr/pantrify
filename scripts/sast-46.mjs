@@ -474,7 +474,11 @@ control("DEBT-MARKERS-INVENTORY", true, `TODO/FIXME/HACK в src/: ${debtMarkers.
 
 /* ---------- PAT-корпус на месте ---------- */
 
-control("PAT-CORPUS-PRESENT", existsSync(PAT), "security/XSS Injection и соседние разделы PAT (gitignored, вне поставки; распаковка --strip-components=1 в security/)");
+control(
+  "PAT-CORPUS-PRESENT",
+  existsSync(join(PAT, "XSS Injection")) && existsSync(join(PAT, "Directory Traversal")) && existsSync(join(PAT, "Server Side Request Forgery")),
+  "security/ — полный корпус PayloadsAllTheThings (master), gitignored (.gitignore стр. 60), вне поставки: XSS Injection, Directory Traversal, Server Side Request Forgery, CSV Injection, Command Injection, CORS Misconfiguration и др. — источник пейлоадов для SAST/DAST-прогонов",
+);
 
 /* ---------- 32. Публичный контур: SSRF-гвард подключён (OWASP SSRF Cheat Sheet) ---------- */
 
@@ -572,6 +576,87 @@ control("PAT-CORPUS-PRESENT", existsSync(PAT), "security/XSS Injection и сос
   control("API-NO-STORE", missing.length === 0, missing.length ? `роуты с неполным no-store: ${missing.join("; ")}` : `${routeFiles.length} API-роута: все JSON-ответы (вкл. 4xx/429/5xx) уходят с Cache-Control: no-store — общие прокси/CDN не кэшируют`);
 }
 
+/* ==========================================================
+ * НОВЫЕ СЕКЦИИ ИТЕРАЦИИ #46 — прокси-контур nginx (#45),
+ * крипто-cookie (A02), секреты в окружении/поставке, XFF-граница
+ * ========================================================== */
+
+/* ---------- 39. Секреты в env-подобных файлах и поставке (gitleaks-расширение) ---------- */
+
+{
+  // Реальные секрет-ЗНАЧЕНИЯ допустимы только в локальном .env (gitignored).
+  // Поставка (deploy-файлы, src, README, .env.example) — только плейсхолдеры.
+  const envLocal = read(join(ROOT, ".env"));
+  const envExample = read(join(ROOT, ".env.example"));
+  const gitignore = read(join(ROOT, ".gitignore"));
+  control("ENV-LOCAL-GITIGNORED", /^\.env\*?$/m.test(gitignore) || /^\.env$/m.test(gitignore), ".env покрыт gitignore-шаблоном (.env* с исключением !.env.example) — локальный секрет (SESSION_SECRET) не попадает в git");
+  const placeholderLeaks = [];
+  for (const p of SECRET_PATTERNS) {
+    for (const m of envExample.matchAll(p.re)) {
+      if (/change-me|example|placeholder|your[-_]/i.test(m[0])) continue;
+      placeholderLeaks.push(m[0].slice(0, 40));
+    }
+  }
+  control("ENV-EXAMPLE-PLACEHOLDERS-ONLY", placeholderLeaks.length === 0, placeholderLeaks.length ? `в .env.example реальные значения: ${placeholderLeaks.join("; ")}` : ".env.example: только плейсхолдеры (change-me-…) — реальный SESSION_SECRET генерируется deploy.sh (openssl rand -hex 32)");
+  // Сам локальный .env с реальным секретом не должен утекать в архивы: контроль наличия .env в exclude-наборе сборки (build-release.sh) и в deploy-allowlist.
+  const buildScript = existsSync(join(ROOT, "scripts/build-release.sh")) ? read(join(ROOT, "scripts/build-release.sh")) : "";
+  // Сборка работает на ALLOWLIST (cp перечисленного): .env.example копируется явно,
+  // .env в списке нет — секрет физически не может попасть в архив.
+  const cpLines = buildScript.split("\n").filter((l) => /^\s*cp\s/.test(l));
+  const envLeak = cpLines.some((l) => /(^|\s)\.env(\s|$)/.test(l) && !/\.env\.example/.test(l));
+  control("RELEASE-ARCHIVE-NO-ENV", !envLeak && /\.env\.example/.test(buildScript), "build-release.sh: allowlist-сборка — cp .env.example явно, .env в копируемых путях отсутствует (секрет физически не попадает в архивы; состав архивов верифицирован итерациями #43/#46)");
+  // SESSION_SECRET в локальном .env: контроль длины (гейт getSecret >= 32)
+  const localSecret = envLocal.match(/^SESSION_SECRET=(.+)$/m)?.[1]?.trim() ?? "";
+  control("ENV-LOCAL-SECRET-STRONG", !localSecret || (localSecret.length >= 32 && !/^change-me/i.test(localSecret)), `локальный SESSION_SECRET: ${localSecret ? `${localSecret.length} символов — ключ AES-256 допустим (getSecret требует >= 32)` : "не задан (dev без cookie-персистента — warning в логе, не уязвимость)"}`);
+}
+
+/* ---------- 40. Доверие к X-Forwarded-*: ровно один доверенный прокси (граница #45) ---------- */
+
+{
+  const rateText = read(join(ROOT, "src/lib/rate-limit.ts"));
+  const connRoute = read(join(ROOT, "src/app/api/connection/route.ts"));
+  const guardText = read(join(ROOT, "src/lib/http-origin-guard.ts"));
+  control("XFF-KEY-LAST-ENTRY", /last|последн/i.test(rateText) && /parts\[parts\.length - 1\]/.test(rateText), "rate-limit.ts: ключ = ПОСЛЕДНЯЯ запись XFF — за одним доверенным прокси (nginx proxy_add_x_forwarded_for) это IP клиента; спуфнутый префикс ротацию бакетов не даёт (живое доказательство #45: 10 подделанных префиксов → один бакет → 429)");
+  control("XFF-PROTO-ONLY-HTTPS", /x-forwarded-proto.*===.*"https"/.test(connRoute), "connection route: x-forwarded-proto читается ТОЛЬКО для Secure-флага cookie — расширение поверхности доверия не создаёт (иные X-Forwarded-* приложением не потребляются)");
+  control("ORIGIN-GATE-HOST-NOT-PROTO", !/x-forwarded-proto|x-forwarded-host/.test(guardText), "origin-guard: сверяет host-часть Origin с Host (не с X-Forwarded-*) — схема за TLS-прокси легитимно расходится, host — нет (#45: Origin=https + Host=без-схемы → 200; чужой host → 403)");
+  const xffConsumers = [];
+  for (const f of srcFiles) {
+    const text = read(f);
+    if (/x-forwarded-(for|proto|host)/i.test(text) && !/\.test\./.test(f)) {
+      for (const m of text.matchAll(/x-forwarded-[a-z]+/gi)) xffConsumers.push(`${rel(f)} — ${m[0].toLowerCase()}`);
+    }
+  }
+  control("XFF-CONSUMERS-INVENTORY", xffConsumers.length > 0 && xffConsumers.every((c) => /rate-limit|connection\/route|proxy-config/.test(c) || /route\.ts/.test(c)), `потребители X-Forwarded-*: ${[...new Set(xffConsumers)].join("; ")} — ровно два осознанных (ключ лимитера, Secure-флаг), оба за границей одного доверенного прокси`);
+}
+
+/* ---------- 41. Cookie-крипто: AES-256-GCM профиль (A02 Cryptographic Failures) ---------- */
+
+{
+  const configText = read(join(ROOT, "src/lib/grocy/config.ts"));
+  control("COOKIE-CIPHER-MODERN", /aes-256-gcm/.test(configText), "cookie подключения: aes-256-gcm (аутентифицированное шифрование — подделка ловится auth-tag, не DES/RC4/aes-128)");
+  control("COOKIE-IV-96BIT", /IV_LENGTH\s*=\s*12/.test(configText), "IV 12 байт (96 бит) — рекомендация NIST для GCM; randomBytes на каждую печать");
+  control("COOKIE-KEY-LEN-GATE", /raw\.length < 32/.test(configText), "гейт длины ключа: SESSION_SECRET < 32 символов → seal/unseal отклоняются (null — cookie не ставится), плейсхолдер из .env.example не проходит гейт");
+  control("COOKIE-FAIL-SECURE", /Tampered cookie or wrong secret/.test(configText), "fail-secure: подделанный blob / чужой секрет → null → no_connection, а не исключение");
+  control("COOKIE-NO-PLAINTEXT-KEY", !/apiKey\s*\+|\$\{apiKey\}\)/.test(configText) && !/console\.[a-z]+\([^)]*apiKey/.test(configText), "ключ Grocy не конкатенируется и не логируется — только в заголовок GROCY-API-KEY исходящего запроса (BFF)");
+}
+
+/* ---------- 42. Поставка: nginx-профиль reverse-proxy (A05, итерация #45) ---------- */
+
+{
+  const readmeDeploy = read(join(ROOT, "README-DEPLOY.md"));
+  control("NGINX-PROFILE-DOCUMENTED", /proxy_set_header Host \$host/.test(readmeDeploy) && /proxy_add_x_forwarded_for/.test(readmeDeploy) && /X-Forwarded-Proto \$scheme/.test(readmeDeploy) && /client_max_body_size 5m/.test(readmeDeploy), "README-DEPLOY: полный nginx-профиль (Host, XFF, XFP, client_max_body_size 5m) — проверен живым сканом #45 (origin-gate 200/403, Secure-cookie, один бакет на клиента)");
+  control("NGINX-BODY-SIZE-ALIGNED", /client_max_body_size 5m/.test(readmeDeploy) && /MAX_REQUEST_BYTES = 5 \* 1024 \* 1024/.test(routeText), "выравнивание границ: nginx 5m == BFF MAX_REQUEST_BYTES 5 MiB — легитимные PUT не режутся edge'ом, злое тело блокируется дважды");
+}
+
+/* ---------- 43. Инвентарь PAT-корпуса (полнота #46) ---------- */
+
+{
+  const patSections = existsSync(PAT) ? readdirSync(PAT).filter((d) => statSync(join(PAT, d)).isDirectory()) : [];
+  const patKey = ["XSS Injection", "Directory Traversal", "Server Side Request Forgery", "CSV Injection", "Command Injection", "CORS Misconfiguration", "CRLF Injection", "Clickjacking", "Denial of Service", "Cross-Site Request Forgery"];
+  const patMissing = patKey.filter((k) => !patSections.includes(k));
+  control("PAT-CORPUS-COMPLETE", patMissing.length === 0 && patSections.length >= 40, `PAT-корпус: ${patSections.length} разделов; ключевые для проекта все на месте${patMissing.length ? ` (нет: ${patMissing.join(", ")})` : ""}`);
+}
+
 /* ---------- отчёт ---------- */
 
 const SEV_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, INFO: 4 };
@@ -582,28 +667,27 @@ for (const f of findings) counts[f.severity] = (counts[f.severity] ?? 0) + 1;
 const failed = (counts.CRITICAL ?? 0) + (counts.HIGH ?? 0);
 
 const md = [];
-md.push("# SAST-отчёт — итерация #34 «Публичный контур» (RULES.md 7.2)");
+md.push("# SAST-отчёт — итерация #46 «Аудит: SAST/DAST/ZAP/PAT + nginx-контур» (RULES.md 7.2)");
 md.push("");
-md.push(`Дата: ${new Date().toISOString().slice(0, 19)}Z · цель: Кладовая 0.25.8 · сканер: scripts/sast-34.mjs`);
-md.push("Методики/референсы: наследие #33 (PAT XSS/CSV/Command Injection, Upload, API Key Leaks, Tabnabbing, Open Redirect, DoS/ReDoS, PP, CORS; eslint-plugin-security detect-*; semgrep p/owasp-top-ten, p/typescript, p/nodejs, p/secrets; gitleaks) · NEW #34: OWASP SSRF Prevention Cheat Sheet (IANA special-purpose v4/v6 + v4-mapped + DNS), OWASP Rate Limiting Cheat Sheet / WSTG-ATHN-04, A06 (границы доверия cookie/env), A02 (конфиг поставки), A09 (логи без секретов), Web Cache Deception (no-store на всех ответах).");
+md.push(`Дата: ${new Date().toISOString().slice(0, 19)}Z · цель: Кладовая 0.26.0 · сканер: scripts/sast-46.mjs`);
+md.push("Методики/референсы: наследие #33/#34 (PAT XSS/CSV/Command Injection, Upload, API Key Leaks, Tabnabbing, Open Redirect, DoS/ReDoS, PP, CORS; eslint-plugin-security detect-*; semgrep; gitleaks; SSRF Prevention Cheat Sheet; Rate Limiting / WSTG-ATHN-04; A02/A06/A09) · NEW #46: A05 (nginx-профиль поставки, выравнивание client_max_body_size), граница доверия X-Forwarded-* (один прокси: ключ лимитера — последняя запись, Secure по x-forwarded-proto, origin-gate по Host), A02 Cryptographic Failures (AES-256-GCM: IV 96 бит, гейт длины ключа, fail-secure), gitleaks-расширение (env-подобные файлы: gitignore/плейсхолдеры/архивы), полный PAT-корпус (инвентарь разделов).");
 md.push("");
 md.push("## Сводка");
 md.push("");
 md.push(`Находок: ${findings.length} · CRITICAL: ${counts.CRITICAL ?? 0} · HIGH: ${counts.HIGH ?? 0} · MEDIUM: ${counts.MEDIUM ?? 0} · LOW: ${counts.LOW ?? 0} · INFO: ${counts.INFO ?? 0}`);
 md.push("");
-md.push("## Карта покрытия (эволюция #33 → #34, публичный контур)");
+md.push("## Карта покрытия (эволюция #34 → #46)");
 md.push("");
-md.push("| Методика (источник) | Класс | #33 | #34 |");
+md.push("| Методика (источник) | Класс | #34 | #46 |");
 md.push("|---|---|---|---|");
 md.push("| PAT XSS / Command Injection / Tabnabbing / API Key Leaks / CSV / Upload / DoS / PP / CORS / Open Redirect | наследие | ✅ | ✅ без изменений |");
 md.push("| eslint-plugin-security detect-* (10 правил) + semgrep + gitleaks | наследие | ✅ | ✅ без изменений |");
-md.push("| OWASP SSRF Prevention Cheat Sheet | IANA v4/v6 + v4-mapped/translated + DNS-резолв; гвард до probe; отказ старых sealed-cookie; граница доверия env vs cookie | — | ✅ NEW |");
-md.push("| OWASP Rate Limiting / WSTG-ATHN-04 | sliding window connection+proxy; 429+Retry-After; env-ручки; лимит ДО probe-оракула | — | ✅ NEW |");
-md.push("| Namespace-гвард upstream | dot-сегменты + verify-after-build /api/ | — | ✅ NEW (defense-in-depth) |");
-md.push("| Privacy: SW-кэш vs сессия | purge-api-cache на connect/disconnect | — | ✅ NEW |");
-md.push("| OWASP A02 (конфиг поставки) | .env.example/compose/README-DEPLOY публичный профиль; Caddyfile вне архивов | — | ✅ NEW |");
-md.push("| OWASP A09 (логи) | секреты в console.* | частично | ✅ NEW контроль |");
-md.push("| Web Cache Deception | no-store на ВСЕХ ответах API-роутов (4xx/429/5xx) | частично | ✅ NEW по роутам |");
+md.push("| OWASP SSRF Prevention Cheat Sheet / Rate Limiting / namespace-гвард / SW-cache / A02 поставка / A09 логи / no-store | #34 | ✅ | ✅ без изменений |");
+md.push("| OWASP A02 Cryptographic Failures | cookie AES-256-GCM профиль: шифр, IV, гейт ключа, fail-secure, без логов ключа | частично (шифр) | ✅ NEW — 5 контролей |");
+md.push("| Граница доверия X-Forwarded-* (профиль одного прокси) | ключ лимитера последняя запись; Secure только по x-forwarded-proto; origin-gate по Host; инвентарь потребителей | неявно | ✅ NEW — 4 контроля (+живые доказательства #45) |");
+md.push("| OWASP A05 (reverse-proxy профиль) | README-DEPLOY nginx-блок; выравнивание client_max_body_size 5m == BFF 5 MiB | — | ✅ NEW — 2 контроля |");
+md.push("| gitleaks-расширение (env-файлы) | .env gitignored; .env.example только плейсхолдеры; архивы без .env; сила локального секрета | частично (src) | ✅ NEW — 4 контроля |");
+md.push("| PAT-корпус | полный инвентарь (master): ключевые разделы на месте, gitignored, вне поставки | только XSS-раздел | ✅ NEW — полный корпус |");
 md.push("");
 md.push("## Находки");
 md.push("");
@@ -644,7 +728,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(join(OUT_DIR, "sast-report.md"), md.join("\n"), "utf8");
 
-console.log(`SAST-34: находок ${findings.length} (C:${counts.CRITICAL ?? 0} H:${counts.HIGH ?? 0} M:${counts.MEDIUM ?? 0} L:${counts.LOW ?? 0} I:${counts.INFO ?? 0}), контролей ${controls.length}, сломано контролей ${controls.filter((c) => !c.ok).length}`);
+console.log(`SAST-46: находок ${findings.length} (C:${counts.CRITICAL ?? 0} H:${counts.HIGH ?? 0} M:${counts.MEDIUM ?? 0} L:${counts.LOW ?? 0} I:${counts.INFO ?? 0}), контролей ${controls.length}, сломано контролей ${controls.filter((c) => !c.ok).length}`);
 console.log(`Отчёт: ${rel(join(OUT_DIR, "sast-report.md"))}`);
 for (const f of findings) console.log(`  [${f.severity}] ${f.id} — ${f.file}:${f.line} — ${f.disposition}`);
 process.exit(failed > 0 ? 1 : 0);

@@ -4,3 +4,5 @@
 10037	WARN	# X-Powered-By framework banner carries no secrets; recommend stripping at the edge proxy
 10015	WARN	# Cache-control policy varies per resource class (API no-store vs hashed static) - informational
 10096	WARN	# Unix timestamps in hashed asset URLs - build artifacts, no sensitive disclosure
+10055	WARN	# CSP img-src wildcard https: — картинки приходят с произвольного https-хоста пользовательского Grocy-инстанса (рантайм-конфиг подключения); script-src остаётся nonce+strict-dynamic, connect-src 'self' — XSS/эксфильтрация закрыты (ZAP 2.16.0 live, итерация #46)
+10055	WARN	# CSP style-src unsafe-inline — Next.js не подписывает nonce на style-теги/критический CSS; script-src (XSS-вектор) под nonce+strict-dynamic; dev дополнительно unsafe-eval/inline для HMR (ZAP 2.16.0 live, итерация #46)

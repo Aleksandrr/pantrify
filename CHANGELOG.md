@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.26.1 — 2026-10-27
+
+### Безопасность — полный аудит SAST / DAST / OWASP ZAP / PayloadsAllTheThings (итерация #46)
+
+- **Настоящий OWASP ZAP 2.16.0** (запрос: «проведи sast/dast/owasp zap/payloadallthethings»): сканер скачан в песочницу (java 21), quick-scan (spider → passive → active) по двум живым целям — dev :3000 и прод standalone :3001. Итог: **0 High/Critical на обеих целях**; активная фаза не роняет стенды. Две Medium-находки по CSP разобраны и приняты как обоснованные WARN (см. ниже); `zap-rules.tsv` дополнен строками 10055. Сырые JSON-отчёты и сверка с baseline — `docs/project/security-qa-46/zap-report.md`. Эмулированные ZAP-правила итерации #34 дали те же вердикты, что и настоящий сканер — методика #34 валидна.
+- **SAST-46** (`scripts/sast-46.mjs`): 67 позитивных контролей (0 сломано), 12 находок — все LOW/INFO с диспозициями (наследие #34). Новые классы: A02 Cryptographic Failures (cookie AES-256-GCM: шифр, IV 96 бит, гейт длины ключа, fail-secure, без логов ключа), граница доверия X-Forwarded-* (ключ лимитера — последняя запись; Secure только по x-forwarded-proto; origin-gate по Host), A05 reverse-proxy-профиль поставки, gitleaks-расширение по env-файлам (.env gitignored-шаблоном, .env.example — только плейсхолдеры, allowlist-сборка без .env, сила локального секрета ≥ 32).
+- **DAST-46** (`scripts/dast-46.mjs`): 188 тестов на цель × 2 (dev/prod), 0 FAIL. Новые группы: **PAT-CORPUS-RUN** — Intruder-списки PayloadsAllTheThings читаются из восстановленного корпуса `security/` (66 разделов, gitignored) и гоняются живьём (dotdotpwn + exotic-encoding traversal против BFF-гварда; JHADDIX + polyglots XSS против рефлексии — 0 утечек/отражений); **cookie-tamper** — подделка sealed-cookie (перевёрнутый символ, мусорный blob, пустой) — fail-secure, env-фолбэк, без 500; **XFF-boundary** — nginx-схема из #45: 12 запросов с разными спуфнутыми префиксами XFF и одним последним IP → один бакет → 429; Origin/Host host-match при расходящихся схемах за TLS-прокси (raw node:http — undici дропает Host).
+- **Диспозиции 10055 (CSP)**: `img-src 'self' blob: data: https:` — картинки приходят с произвольного https-хоста пользовательского Grocy-инстанса (рантайм-конфиг подключения); XSS-вектор закрыт script-src nonce+strict-dynamic, эксфильтрация — connect-src 'self'. `style-src 'self' 'unsafe-inline'` — Next.js не подписывает nonce на style-теги/критический CSS; скриптовый вектор под nonce. Dev-CSP (unsafe-inline/eval) — HMR, только dev-стенд.
+
+### Инфраструктура — восстановление после сбоя песочницы
+
+- **Зомби-файлы после сброса окружения**: авто-коммиты песочницы вмержили в HEAD ~2970 строк файлов из старого снапшота — мёртвый скаффолд-роут `/api` («Hello, world!» без no-store; в релизе отсутствовал со времён #31), орфанный `custom-data-tab.tsx` (ссылался на давно удалённые i18n-ключи и хуки — валил прод-сборку), старый `connection-view.tsx` и 25 неиспользуемых shadcn/ui-компонентов. `src/` и `tests/` побайтово восстановлены из релизного коммита 7df60d1 (0.26.0+build.75); ворота после чистки: tsc 0, eslint 0/9 известных, 554/554, prod build ✓, npm audit 0.
+
+### Документация — публичный контур
+
+- **README-DEPLOY**: nginx-профиль reverse-proxy (эквивалент Caddy), проверенный живым сканом #45 — `proxy_set_header Host $host` (критично для origin-gate), `X-Forwarded-For $proxy_add_x_forwarded_for` (ключ рейт-лимита), `X-Forwarded-Proto $scheme` (Secure-cookie), `client_max_body_size 5m` (выравнивание с BFF-лимитом 5 MiB — дефолт nginx 1m режет легитимные PUT).
+
 ## 0.26.0 — 2026-10-25
 
 ### Релизная гигиена — сборка релиза
