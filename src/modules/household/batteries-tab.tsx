@@ -13,6 +13,8 @@ import { translateGrocyError } from "@/lib/grocy/errors";
 import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { useListSort } from "@/components/list/list-sorting";
@@ -51,6 +53,7 @@ export function BatteriesTab({
   const [formTarget, setFormTarget] = useState<BatteryObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
 
   const prefs = useListPrefs("batteries");
   const canCharge = can("BATTERIES_TRACK_CHARGE_CYCLE");
@@ -158,6 +161,22 @@ export function BatteriesTab({
     `${search}|${statusFilter}|${JSON.stringify(batteryColumnFilters.values)}`,
   );
 
+  // Batch QR labels (#50): the checked rows as printable labels. Declared
+  // BEFORE the early isError return — hooks must run on every render.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      visible
+        .filter((row) => selection.isSelected(row))
+        .map((row) => ({
+          key: row.battery_id,
+          title: row.battery.name,
+          subtitle: t("tabBatteries"),
+          payload: qrPayload({ kind: "battery", id: row.battery_id }),
+        })),
+    [visible, selection, t, qrPayload],
+  );
+
   if (isError) {
     return (
       <Alert variant="destructive" className="mt-4">
@@ -253,6 +272,7 @@ export function BatteriesTab({
             {tList("bulkCharge")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
         {canEdit && (
           <Button
             type="button"
@@ -380,6 +400,9 @@ export function BatteriesTab({
         />
       )}
       {formTarget !== undefined && <BatteryFormDialog battery={formTarget} onClose={() => setFormTarget(undefined)} />}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
+      )}
       {deleteTarget !== null && (
         <DeleteConfirmDialog
           name={deleteTarget.name}

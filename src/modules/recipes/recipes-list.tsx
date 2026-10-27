@@ -8,6 +8,8 @@ import { useRecipeFulfillments, useRecipes } from "./use-recipes";
 import { RecipeFormDialog } from "./recipe-form-dialog";
 import { formatAmount, formatPrice } from "@/lib/format";
 import { downloadXlsx } from "@/lib/xlsx";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { useCurrency } from "@/modules/stock/use-stock";
 import { useDecimalPlaces } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
@@ -39,6 +41,7 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
   const [statusFilter, setStatusFilter] = useState<"all" | "cookable" | "missing">("all");
   const [formOpen, setFormOpen] = useState(false);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
   const remove = useDeleteRecipe();
 
   const prefs = useListPrefs("recipes");
@@ -69,6 +72,20 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
   const bulkDeleteIds = items
     .filter((item) => selection.isSelected(item))
     .map((item) => ({ id: item.recipe.id, name: item.recipe.name }));
+
+  // Batch QR labels (#50): the checked recipes as printable labels — a
+  // kitchen card that deep-links straight into the recipe.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      bulkDeleteIds.map((row) => ({
+        key: row.id,
+        title: row.name,
+        subtitle: t("title"),
+        payload: qrPayload({ kind: "recipe", id: row.id }),
+      })),
+    [bulkDeleteIds, t, qrPayload],
+  );
 
   if (isError) {
     return (
@@ -157,6 +174,7 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
             {tList("bulkDelete")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
       </BulkActionBar>
 
       {isLoading ? (
@@ -233,6 +251,9 @@ export function RecipesList({ onOpenRecipe }: { onOpenRecipe: (recipeId: number)
       )}
 
       {formOpen && <RecipeFormDialog recipe={null} onClose={() => setFormOpen(false)} />}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
+      )}
       {bulkDelete && bulkDeleteIds.length > 0 && (
         <DeleteConfirmDialog
           name={bulkDeleteIds.map((row) => row.name).join(", ")}

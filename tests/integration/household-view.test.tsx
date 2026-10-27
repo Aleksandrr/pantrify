@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
@@ -323,6 +324,42 @@ describe("TasksTab (integration, MSW)", () => {
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(captured).not.toBeNull());
     expect(captured).toMatchObject({ name: "Полить цветы", due_date: null, category_id: null });
+  });
+
+  it("focuses a task from a QR deep-link: the form opens once data arrives (iteration #50)", async () => {
+    registerHouseholdHandlers();
+    // A stateful harness mirroring HouseholdView's focus plumbing: the
+    // parent clears the focus id when the dialog reports it handled.
+    function FocusHarness() {
+      const [focus, setFocus] = useState<number | null>(1);
+      return <TasksTab focusTaskId={focus} onFocusHandled={() => setFocus(null)} />;
+    }
+    renderTab(<FocusHarness />);
+
+    // The focused task's edit form opens without any user interaction.
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Купить фильтр для воды")).toBeInTheDocument();
+
+    // Closing the form clears the URL focus — the dialog unmounts.
+    const closeButtons = screen.getAllByRole("button", { name: "Закрыть" });
+    await userEvent.click(closeButtons[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The task list is still there (the tab did not unmount).
+    expect(await screen.findByText("Купить фильтр для воды")).toBeInTheDocument();
+  });
+
+  it("batch QR labels for the selected tasks — dialog tiles one label per task (iteration #50)", async () => {
+    registerHouseholdHandlers();
+    renderTab(<TasksTab />);
+
+    await screen.findByText("Купить фильтр для воды");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Купить фильтр для воды" }));
+    await userEvent.click(screen.getByRole("button", { name: "QR-коды" }));
+
+    expect(await screen.findByRole("heading", { name: "QR-этикетки · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Купить фильтр для воды · Задачи" })).toBeInTheDocument();
+    expect(screen.getByText("Наведите камеру сканера на код — запись откроется в приложении")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Печать" })).toBeInTheDocument();
   });
 });
 

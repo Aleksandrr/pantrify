@@ -4,6 +4,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Suspense, useMemo, useRef, useState } from "react";
 import { useOnlineStatus } from "@/lib/hooks/use-online-status";
+import { navigateQrTarget } from "@/lib/qr-deeplink";
 import { useViewRouter } from "./view-router";
 import { useSwipeNavigation } from "./use-swipe-navigation";
 import { SidebarNav, useSidebarRail } from "./app-sidebar";
@@ -249,6 +250,8 @@ function AppShellInner() {
                 initialTab={tab === "tasks" || tab === "batteries" || tab === "equipment" ? tab : "chores"}
                 focusChoreId={tab === "chores" ? productId : null}
                 focusBatteryId={tab === "batteries" ? productId : null}
+                focusTaskId={tab === "tasks" ? productId : null}
+                focusEquipmentId={tab === "equipment" ? productId : null}
               />
             )}
             {view === "calendar" && (
@@ -306,7 +309,13 @@ function AppShellInner() {
             {view === "master" && <MasterDataView />}
             {view === "scanner" && (
               <ScannerView
-                onOpenAsset={(entityName, recordId) => navigate("assets", recordId, undefined, entityName)}
+                onOpenTarget={(target) => {
+                  // QR labels (plans/020 + #50): one place maps a parsed target
+                  // onto the view-router — the same deep links a phone browser
+                  // follows when the code is scanned OUTSIDE the app.
+                  const route = navigateQrTarget(target);
+                  navigate(route.view, route.id, route.tab, route.entity);
+                }}
               />
             )}
             {view === "settings" && <SettingsView />}

@@ -21,6 +21,8 @@ import { formatDateTime } from "@/lib/format";
 import { settingNumber, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { useListSort } from "@/components/list/list-sorting";
@@ -60,6 +62,7 @@ export function ChoresTab({
   const [formTarget, setFormTarget] = useState<ChoreObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
 
   const prefs = useListPrefs("chores");
 
@@ -202,6 +205,21 @@ export function ChoresTab({
   };
   const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.chore_id, name: row.chore_name }));
 
+  // Batch QR labels (#50): the checked rows as printable labels.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      visible
+        .filter((row) => selection.isSelected(row))
+        .map((row) => ({
+          key: row.chore_id,
+          title: row.chore_name,
+          subtitle: t("tabChores"),
+          payload: qrPayload({ kind: "chore", id: row.chore_id }),
+        })),
+    [visible, selection, t, qrPayload],
+  );
+
   if (isError) {
     return (
       <Alert variant="destructive" className="mt-4">
@@ -286,6 +304,7 @@ export function ChoresTab({
             {tList("bulkTrack")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
         {canEdit && (
           <Button
             type="button"
@@ -428,6 +447,9 @@ export function ChoresTab({
         />
       )}
       {formTarget !== undefined && <ChoreFormDialog chore={formTarget} onClose={() => setFormTarget(undefined)} />}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
+      )}
       {deleteTarget !== null && (
         <DeleteConfirmDialog
           name={deleteTarget.name}

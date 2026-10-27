@@ -24,6 +24,9 @@ import {
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { volatileCounts } from "@/lib/grocy";
 import { downloadXlsx } from "@/lib/xlsx";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
+import { stockColumns } from "./stock-ui";
 import { settingNumber, useDecimalPlaces, useUserSettings } from "@/modules/settings/use-user-settings";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { useAddShoppingItem, useShoppingLists } from "@/modules/shopping/use-shopping";
@@ -91,40 +94,13 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   const [locationId, setLocationId] = useState<string>("all");
   const [groupId, setGroupId] = useState<string>("all");
   const [status, setStatus] = useState<StockFilterStatus>(initialStatus);
+  const [qrBatch, setQrBatch] = useState(false);
 
   // Column filters (iteration #24, Excel AutoFilter since #35, date ranges
-  // #36) + click-to-sort (iteration #37): one column list feeds both hooks —
-  // «Срок» is a DATE column (day/range funnel), «Кол-во»/«Значение» sort
-  // numerically, blanks sink to the end. The base order stays by product
+  // #36) + click-to-sort (iteration #37): one column list feeds both hooks
+  // (stockColumns — stock-ui.tsx since #50). The base order stays by product
   // (sortStock below); a header click overrides it.
-  const stockColumns = useMemo(
-    () => [
-      {
-        header: t("colProduct"),
-        filterText: (item: StockItemView) => item.name,
-        sortValue: (item: StockItemView) => item.name,
-      },
-      {
-        header: t("colAmount"),
-        sortValue: (item: StockItemView) => item.amount,
-      },
-      {
-        header: t("colDue"),
-        filterDate: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
-        sortValue: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
-      },
-      {
-        header: t("colLocation"),
-        filterText: (item: StockItemView) => item.location,
-        sortValue: (item: StockItemView) => item.location,
-      },
-      {
-        header: t("colValue"),
-        sortValue: (item: StockItemView) => item.value,
-      },
-    ],
-    [t],
-  );
+  const columns = useMemo(() => stockColumns(t), [t]);
 
   // Bulk selection (iteration #12): «В покупки» for the checked rows. Lives
   // after the column filters so its resetKey can include their values —
@@ -184,8 +160,8 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
     }));
   }, [stock, search, locationId, groupId, status, today, quName, locationName, currency, dueSoonDays]);
 
-  const { filtered: filteredItems, filters: columnFilters } = useColumnFilters(items, stockColumns);
-  const { sorted: sortedItems, sort, toggle: toggleSort, sortKey } = useListSort(filteredItems, stockColumns);
+  const { filtered: filteredItems, filters: columnFilters } = useColumnFilters(items, columns);
+  const { sorted: sortedItems, sort, toggle: toggleSort, sortKey } = useListSort(filteredItems, columns);
   const columnFilterReset = JSON.stringify(columnFilters.values);
 
   const selection = useListSelection<StockItemView>(
@@ -193,6 +169,22 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
     `${search}|${locationId}|${groupId}|${status}|${columnFilterReset}`,
   );
   const canAddToList = usePermissions().can("SHOPPINGLIST_ITEMS_ADD");
+
+  // Batch QR labels (#50): the checked products as printable labels — shelf
+  // stickers that deep-link straight into the product card.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      filteredItems
+        .filter((item) => selection.isSelected(item))
+        .map((item) => ({
+          key: item.productId,
+          title: item.name,
+          subtitle: t("title"),
+          payload: qrPayload({ kind: "product", id: item.productId }),
+        })),
+    [filteredItems, selection, t, qrPayload],
+  );
 
   // Sorting never hides rows (unlike filters), so it keeps the selection —
   // but it re-pages: a sort change lands the reader on page 1.
@@ -348,6 +340,7 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
             {t("bulkAddToList")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
       </BulkActionBar>
 
       {/* Empty state only when the TOP filters (search/selects/status) empty
@@ -437,6 +430,9 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
         </div>
       )}
 
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
+      )}
       {addToStockOpen && (
         <AddToStockDialog
           products={products ?? []}

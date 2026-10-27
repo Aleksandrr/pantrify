@@ -20,18 +20,24 @@ export function HouseholdView({
   initialTab = "chores",
   focusChoreId = null,
   focusBatteryId = null,
+  focusTaskId = null,
+  focusEquipmentId = null,
 }: {
   initialTab?: HouseholdTab;
   focusChoreId?: number | null;
   focusBatteryId?: number | null;
+  focusTaskId?: number | null;
+  focusEquipmentId?: number | null;
 }) {
   const t = useTranslations("household");
   const { can } = usePermissions();
   const [tab, setTab] = useState<HouseholdTab>(initialTab);
-  // Focus ids arrive from calendar deep-links; cleared once the detail dialog
-  // is dismissed (state, not URL — back/forward does not reopen the dialog).
+  // Focus ids arrive from calendar/QR deep-links; cleared once the detail
+  // dialog is dismissed (state, not URL — back/forward does not reopen it).
   const [focusChore, setFocusChore] = useState<number | null>(focusChoreId);
   const [focusBattery, setFocusBattery] = useState<number | null>(focusBatteryId);
+  const [focusTask, setFocusTask] = useState<number | null>(focusTaskId);
+  const [focusEquipment, setFocusEquipment] = useState<number | null>(focusEquipmentId);
 
   const allowed = useMemo(
     () => ({
@@ -93,7 +99,7 @@ export function HouseholdView({
       )}
       {allowed.tasks && (
         <TabsContent value="tasks" className="mt-4">
-          <TasksTab />
+          <TasksTab focusTaskId={focusTask} onFocusHandled={() => setFocusTask(null)} />
         </TabsContent>
       )}
       {allowed.batteries && (
@@ -103,7 +109,7 @@ export function HouseholdView({
       )}
       {allowed.equipment && (
         <TabsContent value="equipment" className="mt-4">
-          <EquipmentTab />
+          <EquipmentTab focusEquipmentId={focusEquipment} onFocusHandled={() => setFocusEquipment(null)} />
         </TabsContent>
       )}
       {/* A deep-link to a forbidden tab degrades to nothing rendered; the

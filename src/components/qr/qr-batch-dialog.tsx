@@ -1,26 +1,30 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import { Printer, QrCode } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { renderSVG } from "uqr";
-import { buildAssetQrPayload } from "./qr-code";
 import { useAppUrl } from "@/components/app-url";
-import type { Userentity } from "@/lib/grocy/schemas/custom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /** One printable label: the record's QR + human-readable title. */
-export interface QrBatchItem {
-  recordId: number;
+export interface QrBatchLabel {
+  /** Stable React key + validation identity of the record. */
+  key: string | number;
   title: string;
+  /** Section caption under the title («Склад», «Рецепты», …). */
+  subtitle: string;
+  /** QR content — built with useBuildQrPayload at the call site. */
+  payload: string;
 }
 
 /**
- * Batch QR labels for the selected records (iteration #48): the same label
- * as the record detail's one, tiled into a printable grid — select rows in
- * the section table, press «QR-коды», print the whole sheet at once.
+ * Batch QR labels for the selected rows (iteration #48 — assets; #50 — every
+ * list with checkboxes: stock, recipes, chores, tasks, batteries, equipment):
+ * the same label as the record detail's one, tiled into a printable grid —
+ * select rows in the table, press «QR-коды», print the whole sheet at once.
  *
  * Printing: the dialog grid is screen-only. window.print() snapshots a
  * dedicated sheet portalled straight to <body> (.print-sheet-batch): Radix
@@ -29,26 +33,20 @@ export interface QrBatchItem {
  * and fragments across pages (globals.css, @media print).
  */
 export function QrBatchDialog({
-  entity,
   items,
   onClose,
 }: {
-  entity: Userentity;
-  items: QrBatchItem[];
+  items: QrBatchLabel[];
   onClose: () => void;
 }) {
-  const t = useTranslations("assets");
+  const t = useTranslations("qr");
   const tCommon = useTranslations("common");
   const appUrl = useAppUrl();
   const [printing, setPrinting] = useState(false);
 
   const labels = useMemo(
-    () =>
-      items.map((item) => ({
-        ...item,
-        svg: renderSVG(buildAssetQrPayload(entity.name, item.recordId, appUrl), { border: 2, ecc: "M" }),
-      })),
-    [items, entity.name, appUrl],
+    () => items.map((item) => ({ ...item, svg: renderSVG(item.payload, { border: 2, ecc: "M" }) })),
+    [items],
   );
 
   // The print sheet exists only for the duration of window.print(): mounted
@@ -83,24 +81,24 @@ export function QrBatchDialog({
   }, [printing]);
 
   const renderGrid = (className: string) => (
-    <div role="list" aria-label={t("qrBatchTitle", { count: items.length })} className={className}>
+    <div role="list" aria-label={t("batchTitle", { count: items.length })} className={className}>
       {labels.map((label) => (
         <figure
-          key={label.recordId}
+          key={label.key}
           role="listitem"
           className="flex flex-col items-center gap-2 rounded-xl border bg-card p-3 text-center"
         >
           <div
             className="w-full max-w-[160px]"
             role="img"
-            aria-label={`${label.title} · ${entity.caption}`}
+            aria-label={`${label.title} · ${label.subtitle}`}
             dangerouslySetInnerHTML={{ __html: label.svg }}
           />
           <figcaption className="w-full min-w-0">
             <p className="truncate text-sm font-medium" title={label.title}>
               {label.title}
             </p>
-            <p className="truncate text-xs text-muted-foreground">{entity.caption}</p>
+            <p className="truncate text-xs text-muted-foreground">{label.subtitle}</p>
           </figcaption>
         </figure>
       ))}
@@ -112,11 +110,11 @@ export function QrBatchDialog({
       <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{t("qrBatchTitle", { count: items.length })}</DialogTitle>
+            <DialogTitle>{t("batchTitle", { count: items.length })}</DialogTitle>
           </DialogHeader>
           {renderGrid("grid grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3 max-h-[60vh]")}
           <p className="text-center text-xs text-muted-foreground">
-            {appUrl !== null ? t("qrScanHintExternal") : t("qrScanHint")}
+            {appUrl !== null ? t("scanHintExternal") : t("scanHint")}
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -124,7 +122,7 @@ export function QrBatchDialog({
             </Button>
             <Button type="button" onClick={() => setPrinting(true)}>
               <Printer className="size-4" aria-hidden />
-              {t("qrPrint")}
+              {t("print")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -137,5 +135,23 @@ export function QrBatchDialog({
           document.body,
         )}
     </>
+  );
+}
+
+/** Bulk-bar action of any listable section: opens the batch dialog. The
+ *  button is read-only-safe — printing labels requires no edit rights. */
+export function QrBulkButton({
+  count,
+  onClick,
+}: {
+  count: number;
+  onClick: () => void;
+}) {
+  const t = useTranslations("qr");
+  return (
+    <Button type="button" size="sm" variant="outline" disabled={count === 0} onClick={onClick}>
+      <QrCode className="size-4" aria-hidden />
+      {t("bulk")}
+    </Button>
   );
 }

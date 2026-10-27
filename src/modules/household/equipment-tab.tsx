@@ -11,6 +11,8 @@ import type { Equipment } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters, type ListColumn } from "@/components/list/list-views";
 import { useListSort } from "@/components/list/list-sorting";
@@ -77,7 +79,15 @@ function EquipmentDetailDialog({ item, onClose, onEdit }: { item: Equipment; onC
 /** Equipment tab: reference cards with descriptions and manuals (plans/005);
  *  three display layouts + pagination since iteration #11. Equipment CRUD
  *  needs the EQUIPMENT permission (Grocy's generic entity gate). */
-export function EquipmentTab() {
+export function EquipmentTab({
+  focusEquipmentId = null,
+  onFocusHandled,
+}: {
+  /** Open this equipment's detail dialog once data arrives (QR deep-links
+   *  since #50 — same derived pattern as the chores/batteries focus). */
+  focusEquipmentId?: number | null;
+  onFocusHandled?: () => void;
+}) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const tList = useTranslations("list");
@@ -90,6 +100,16 @@ export function EquipmentTab() {
   const [formTarget, setFormTarget] = useState<Equipment | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
+
+  // QR deep link (#50): derived detail — appears once data arrives, cleared
+  // by the same handlers that dismiss the explicit detail.
+  const focusRow =
+    focusEquipmentId !== null ? (equipment ?? []).find((row) => row.id === focusEquipmentId) ?? null : null;
+  const activeDetail = detail ?? focusRow;
+  const dismissFocus = (): void => {
+    if (focusRow !== null) onFocusHandled?.();
+  };
 
   const prefs = useListPrefs("equipment");
   const canEdit = can("EQUIPMENT");
@@ -166,6 +186,19 @@ export function EquipmentTab() {
     `${search}|${JSON.stringify(filters.values)}`,
   );
   const bulkDeleteIds = visible.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
+
+  // Batch QR labels (#50): the checked rows as printable labels.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      bulkDeleteIds.map((row) => ({
+        key: row.id,
+        title: row.name,
+        subtitle: t("tabEquipment"),
+        payload: qrPayload({ kind: "equipment", id: row.id }),
+      })),
+    [bulkDeleteIds, t, qrPayload],
+  );
 
   if (isError) {
     return (
@@ -244,6 +277,7 @@ export function EquipmentTab() {
             {tList("bulkDelete")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
       </BulkActionBar>
 
       {isLoading ? (
@@ -326,18 +360,25 @@ export function EquipmentTab() {
         </div>
       )}
 
-      {detail !== null && (
+      {activeDetail !== null && (
         <EquipmentDetailDialog
-          item={detail}
-          onClose={() => setDetail(null)}
+          item={activeDetail}
+          onClose={() => {
+            setDetail(null);
+            dismissFocus();
+          }}
           onEdit={() => {
             setDetail(null);
-            setFormTarget(detail);
+            dismissFocus();
+            setFormTarget(activeDetail);
           }}
         />
       )}
       {formTarget !== undefined && (
         <EquipmentFormDialog equipment={formTarget} onClose={() => setFormTarget(undefined)} />
+      )}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
       )}
       {deleteTarget !== null && (
         <DeleteConfirmDialog

@@ -1,11 +1,10 @@
 "use client";
 
-import { QrCode, Search, Settings2, Trash2 } from "lucide-react";
+import { Search, Settings2, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, SectionFieldsDialog, type AssetDeleteTarget } from "./asset-dialogs";
 import { AssetRecordView } from "./asset-record-view";
-import { QrBatchDialog, type QrBatchItem } from "./qr-batch";
 import { assetColumns, AssetRowContent } from "./asset-table";
 import { AssetSectionHeader } from "./asset-section-header";
 import { recordTitle } from "./asset-record";
@@ -26,6 +25,8 @@ import {
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
 import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters } from "@/components/list/list-views";
 import { useListSort } from "@/components/list/list-sorting";
@@ -184,14 +185,21 @@ export function AssetView({
     `${entityId}|${statusFilter}|${search}|${JSON.stringify(recordFilters.values)}`,
   );
   const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
-  // Batch QR labels (iteration #48): the same selected rows, as label items.
-  const qrBatchItems: QrBatchItem[] = useMemo(
+  // Batch QR labels (iteration #48): the same selected rows, as label items
+  // (shared dialog since #50 — every listable section prints the same way).
+  // entity may still be null here — hooks run before the early returns.
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
     () =>
-      bulkDeleteIds.map((row) => ({
-        recordId: row.id,
-        title: recordTitle(columns, row, fallbackTitle),
-      })),
-    [bulkDeleteIds, columns, fallbackTitle],
+      entity === null
+        ? []
+        : bulkDeleteIds.map((row) => ({
+            key: row.id,
+            title: recordTitle(columns, row, fallbackTitle),
+            subtitle: entity.caption,
+            payload: qrPayload({ kind: "assets", id: row.id, entityName: entity.name }),
+          })),
+    [bulkDeleteIds, columns, fallbackTitle, entity, qrPayload],
   );
 
   if (isError) {
@@ -342,16 +350,7 @@ export function AssetView({
       >
         {/* Batch QR labels (iteration #48): available without edit rights —
             printing labels is a read-only flow. */}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={selection.count === 0}
-          onClick={() => setQrBatch(true)}
-        >
-          <QrCode className="size-4" aria-hidden />
-          {t("qrBulk")}
-        </Button>
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
         {canEdit && (
           <Button
             type="button"
@@ -457,7 +456,7 @@ export function AssetView({
       )}
       {deleteTarget !== null && <AssetDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />}
       {qrBatch && qrBatchItems.length > 0 && (
-        <QrBatchDialog entity={entity} items={qrBatchItems} onClose={() => setQrBatch(false)} />
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
       )}
       {bulkDelete && bulkDeleteIds.length > 0 && (
         <DeleteConfirmDialog

@@ -1,18 +1,20 @@
 "use client";
 
-import { Check, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { Check, Plus, Search, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { TaskFormDialog } from "./household-dialogs";
 import { useCompleteTask, useDeleteTask, useSaveTask, useTasks, useUndoTask, useUsers } from "./use-household";
 import { useTaskCategories } from "./use-household";
 import { splitTasks, taskCounts } from "./household-logic";
 import { taskColumns, TaskRowContent } from "./task-columns";
+import { TasksDoneSection } from "./tasks-done-list";
 import type { TaskCategory, TaskObject } from "@/lib/grocy/schemas/household";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { formatDateTime } from "@/lib/format";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { downloadXlsx } from "@/lib/xlsx";
+import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
+import { useBuildQrPayload } from "@/components/qr/use-qr-payload";
 import { ListDisplayMenu, ListPagination, useListPrefs, usePagedItems } from "@/components/list/list-prefs";
 import { ListView, useColumnFilters } from "@/components/list/list-views";
 import { useListSort } from "@/components/list/list-sorting";
@@ -22,17 +24,23 @@ import { StatusChips } from "@/components/list/status-chips";
 import { DeleteConfirmDialog } from "@/modules/master-data/master-data-dialogs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Tasks tab: quick capture, one-tap complete, collapsible done section
  *  (plans/005); three display layouts + pagination since iteration #11. */
-export function TasksTab() {
+export function TasksTab({
+  focusTaskId = null,
+  onFocusHandled,
+}: {
+  /** Open this task's form once data arrives (QR deep-links since #50 —
+   *  the tasks table has no detail dialog, the form is its record view). */
+  focusTaskId?: number | null;
+  onFocusHandled?: () => void;
+}) {
   const t = useTranslations("household");
   const tCommon = useTranslations("common");
   const tList = useTranslations("list");
-  const locale = useLocale();
   const { data: tasks, isLoading, isError, error, refetch } = useTasks();
   const { data: categories } = useTaskCategories();
   const { data: users } = useUsers();
@@ -48,8 +56,20 @@ export function TasksTab() {
   const [quickName, setQuickName] = useState("");
   const [formTarget, setFormTarget] = useState<TaskObject | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
-  const [doneOpen, setDoneOpen] = useState(false);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
+
+  // QR deep link (#50): the focused task's form is DERIVED from the row list
+  // (same pattern as the chores/batteries focus) — it appears once data
+  // arrives and the shared close handler clears the URL focus. focusRow's
+  // null (not found / no focus) folds into undefined (closed); formTarget's
+  // null keeps meaning «create new» — hence the explicit mapping.
+  const focusRow = focusTaskId !== null ? (tasks ?? []).find((row) => row.id === focusTaskId) ?? null : null;
+  const activeFormTarget: TaskObject | null | undefined = formTarget !== undefined ? formTarget : focusRow ?? undefined;
+  const closeForm = (): void => {
+    setFormTarget(undefined);
+    if (focusRow !== null) onFocusHandled?.();
+  };
 
   const prefs = useListPrefs("tasks");
   const selection = useListSelection<TaskObject>((row) => row.id, `${search}|${categoryFilter}|${statusFilter}`);
@@ -115,6 +135,21 @@ export function TasksTab() {
     `${search}|${categoryFilter}|${statusFilter}|${JSON.stringify(filters.values)}|${sortKey}`,
   );
 
+  // Batch QR labels (#50): the checked rows as printable labels. Declared
+  // BEFORE the early isError return — hooks must run on every render.
+  const bulkDeleteIds = visibleOpen.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
+  const qrPayload = useBuildQrPayload();
+  const qrBatchItems: QrBatchLabel[] = useMemo(
+    () =>
+      bulkDeleteIds.map((row) => ({
+        key: row.id,
+        title: row.name,
+        subtitle: t("tabTasks"),
+        payload: qrPayload({ kind: "task", id: row.id }),
+      })),
+    [bulkDeleteIds, t, qrPayload],
+  );
+
   if (isError) {
     return (
       <Alert variant="destructive" className="mt-4">
@@ -150,7 +185,6 @@ export function TasksTab() {
     }
     selection.clear();
   };
-  const bulkDeleteIds = visibleOpen.filter((row) => selection.isSelected(row)).map((row) => ({ id: row.id, name: row.name }));
 
   return (
     <div className="space-y-4">
@@ -257,6 +291,7 @@ export function TasksTab() {
             {tList("bulkComplete")}
           </Button>
         )}
+        <QrBulkButton count={selection.count} onClick={() => setQrBatch(true)} />
         {canEdit && (
           <Button
             type="button"
@@ -343,93 +378,27 @@ export function TasksTab() {
             </div>
           )}
 
-          {visibleDone.length > 0 && (
-            <section aria-label={t("completedSection")} className="overflow-hidden rounded-xl border bg-card">
-              <button
-                type="button"
-                onClick={() => setDoneOpen((value) => !value)}
-                aria-expanded={doneOpen}
-                className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              >
-                <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
-                  {doneOpen ? (
-                    <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-                  ) : (
-                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  )}
-                </svg>
-                <span className="min-w-0 flex-1 truncate">{t("completedSection")}</span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
-                  {visibleDone.length}
-                </span>
-              </button>
-              {doneOpen && (
-                <ul className="divide-y border-t">
-                  {visibleDone.map((row) => {
-                    const category = row.category_id !== null ? categoryById.get(row.category_id) : undefined;
-                    return (
-                      <li key={row.id} className="group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/30">
-                        {canUndo ? (
-                          <Checkbox
-                            checked
-                            onCheckedChange={() => undo.mutate({ taskId: row.id, taskName: row.name })}
-                            disabled={undo.isPending}
-                            aria-label={`${t("uncompleteTask")} — ${row.name}`}
-                            className="size-5"
-                          />
-                        ) : (
-                          <Check className="size-4 shrink-0 text-emerald-600" aria-hidden />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm text-muted-foreground line-through">{row.name}</p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <Check className="size-3.5 text-emerald-600" aria-hidden />
-                            {row.done_timestamp !== null && (
-                              <span className="tabular-nums">{formatDateTime(row.done_timestamp, locale)}</span>
-                            )}
-                            {category !== undefined && (
-                              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{category.name}</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-11 rounded-lg text-muted-foreground hover:text-foreground md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                            onClick={() => undo.mutate({ taskId: row.id, taskName: row.name })}
-                            disabled={undo.isPending}
-                            aria-label={`${t("uncompleteTask")} — ${row.name}`}
-                          >
-                            <RotateCcw className="size-4" aria-hidden />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-11 rounded-lg text-muted-foreground hover:text-destructive md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                            onClick={() => setDeleteTarget({ id: row.id, name: row.name })}
-                            aria-label={`${tCommon("remove")} — ${row.name}`}
-                          >
-                            <Trash2 className="size-4" aria-hidden />
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          )}
+          <TasksDoneSection
+            rows={visibleDone}
+            categoryById={categoryById}
+            canUndo={canUndo}
+            undoPending={undo.isPending}
+            onUndo={(row) => undo.mutate({ taskId: row.id, taskName: row.name })}
+            onDelete={(row) => setDeleteTarget({ id: row.id, name: row.name })}
+          />
         </>
       )}
 
-      {formTarget !== undefined && (
+      {activeFormTarget !== undefined && (
         <TaskFormDialog
-          task={formTarget}
+          task={activeFormTarget}
           categories={categories ?? []}
           users={users ?? []}
-          onClose={() => setFormTarget(undefined)}
+          onClose={closeForm}
         />
+      )}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog items={qrBatchItems} onClose={() => setQrBatch(false)} />
       )}
       {deleteTarget !== null && (
         <DeleteConfirmDialog

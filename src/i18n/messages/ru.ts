@@ -861,11 +861,6 @@ const ru = {
     fieldRequiredBadge: "обязательное",
     fieldColumnBadge: "в списке",
     qrLabel: "QR-этикетка",
-    qrPrint: "Печать",
-    qrScanHint: "Наведите камеру сканера на код — запись откроется в приложении",
-    qrScanHintExternal: "В коде — ссылка на запись: открывается камерой телефона в браузере и сканером приложения",
-    qrBulk: "QR-коды",
-    qrBatchTitle: "QR-этикетки · {count}",
     fieldCaption: "Название поля",
     fieldType: "Тип поля",
     fieldConfig: "Варианты",
@@ -994,6 +989,17 @@ const ru = {
     shareTitle: "Ссылка для подписки (iCal)",
     copy: "Скопировать",
     copied: "Скопировано",
+  },
+  qr: {
+    // Generic QR-label strings shared by every section (iteration #50:
+    // the batch dialog moved from the assets module to components/qr).
+    // The record-specific button caption stays in assets.qrLabel.
+    label: "QR-этикетка",
+    bulk: "QR-коды",
+    batchTitle: "QR-этикетки · {count}",
+    print: "Печать",
+    scanHint: "Наведите камеру сканера на код — запись откроется в приложении",
+    scanHintExternal: "В коде — ссылка на запись: открывается камерой телефона в браузере и сканером приложения",
   },
 };
 

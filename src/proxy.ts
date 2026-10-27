@@ -14,6 +14,17 @@ import { NextRequest, NextResponse } from "next/server";
  * "middleware" file convention (build warning suggested the @next/codemod
  * middleware-to-proxy). Same API, same matcher — only the file/export name
  * changed, the CSP behavior is byte-identical.
+ *
+ * Iteration #50 — closing the two ZAP 10055 Medium findings of audit #46:
+ * • `img-src` lost its `https:` wildcard: every Grocy image is served by the
+ *   same-origin BFF (/api/grocy/files/…, lib/grocy/file-url.ts) — the
+ *   wildcard was dead legacy, remote origins are no longer loadable at all.
+ * • `style-src` lost its blanket `unsafe-inline` and split: style ATTRIBUTES
+ *   stay allowed (style-src-attr — React/Radix inline styles), style
+ *   ELEMENTS are now restricted to external sheets (style-src-elem falls
+ *   back to style-src 'self'): the prod build ships CSS as <link> files, so
+ *   an injected <style> tag no longer executes. Dev keeps the blanket
+ *   unsafe-inline — style-loader injects <style> tags in HMR builds.
  */
 
 const isDev = process.env.NODE_ENV !== "production";
@@ -22,11 +33,14 @@ function buildCsp(nonce: string): string {
   const scriptSrc = isDev
     ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
     : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+  const styleSrc = isDev
+    ? "style-src 'self' 'unsafe-inline'"
+    : "style-src 'self'; style-src-attr 'unsafe-inline'";
   return [
     "default-src 'self'",
     scriptSrc,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data: https:",
+    styleSrc,
+    "img-src 'self' blob: data:",
     "font-src 'self' data:",
     "connect-src 'self'",
     "media-src 'self'",

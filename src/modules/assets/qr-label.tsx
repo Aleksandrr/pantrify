@@ -4,7 +4,7 @@ import { Printer, QrCode } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { renderSVG } from "uqr";
-import { buildAssetQrPayload } from "./qr-code";
+import { buildQrPayload, type QrViewTarget } from "@/lib/qr-deeplink";
 import type { Userentity } from "@/lib/grocy/schemas/custom";
 import { useAppUrl } from "@/components/app-url";
 import { Button } from "@/components/ui/button";
@@ -19,46 +19,48 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
  *
  * Итерация #48: с настроенным PUBLIC_APP_URL код содержит абсолютную ссылку
  * (deep-link view-router) — работает и вне приложения, камерой телефона.
+ * Итерация #50: payload строит общий lib/qr-deeplink (та же схема, что у
+ * пакетной печати из списков всех разделов).
  */
 export function QrLabelDialog({
-  entity,
+  target,
   title,
-  recordId,
+  subtitle,
   onClose,
 }: {
-  entity: Userentity;
+  target: QrViewTarget;
   title: string;
-  recordId: number;
+  subtitle: string;
   onClose: () => void;
 }) {
-  const t = useTranslations("assets");
+  const t = useTranslations("qr");
   const tCommon = useTranslations("common");
   const appUrl = useAppUrl();
   const svg = useMemo(
-    () => renderSVG(buildAssetQrPayload(entity.name, recordId, appUrl), { border: 2, ecc: "M" }),
-    [entity.name, recordId, appUrl],
+    () => renderSVG(buildQrPayload(target, appUrl), { border: 2, ecc: "M" }),
+    [target, appUrl],
   );
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{t("qrLabel")}</DialogTitle>
+          <DialogTitle>{t("label")}</DialogTitle>
         </DialogHeader>
         <div className="print-area qr-label flex flex-col items-center gap-4 rounded-xl border bg-card p-6 text-center">
           <div
             className="w-full max-w-xs"
             role="img"
-            aria-label={`${title} · ${entity.caption}`}
+            aria-label={`${title} · ${subtitle}`}
             dangerouslySetInnerHTML={{ __html: svg }}
           />
           <div className="min-w-0">
             <p className="text-base font-semibold">{title}</p>
-            <p className="text-sm text-muted-foreground">{entity.caption}</p>
+            <p className="text-sm text-muted-foreground">{subtitle}</p>
           </div>
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          {appUrl !== null ? t("qrScanHintExternal") : t("qrScanHint")}
+          {appUrl !== null ? t("scanHintExternal") : t("scanHint")}
         </p>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
@@ -66,7 +68,7 @@ export function QrLabelDialog({
           </Button>
           <Button type="button" onClick={() => window.print()}>
             <Printer className="size-4" aria-hidden />
-            {t("qrPrint")}
+            {t("print")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -93,7 +95,12 @@ export function QrLabelButton({
         {t("qrLabel")}
       </Button>
       {open && (
-        <QrLabelDialog entity={entity} title={title} recordId={recordId} onClose={() => setOpen(false)} />
+        <QrLabelDialog
+          target={{ kind: "assets", id: recordId, entityName: entity.name }}
+          title={title}
+          subtitle={entity.caption}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

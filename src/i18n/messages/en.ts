@@ -863,11 +863,6 @@ const en: typeof ru = {
     fieldRequiredBadge: "required",
     fieldColumnBadge: "in list",
     qrLabel: "QR label",
-    qrPrint: "Print",
-    qrScanHint: "Point the scanner camera at the code — the record opens in the app",
-    qrScanHintExternal: "The code carries a link to the record — opens with a phone camera in the browser and with the in-app scanner",
-    qrBulk: "QR labels",
-    qrBatchTitle: "QR labels · {count}",
     fieldCaption: "Field name",
     fieldType: "Field type",
     fieldConfig: "Options",
@@ -996,6 +991,17 @@ const en: typeof ru = {
     shareTitle: "Subscription link (iCal)",
     copy: "Copy",
     copied: "Copied",
+  },
+  qr: {
+    // Generic QR-label strings shared by every section (iteration #50:
+    // the batch dialog moved from the assets module to components/qr).
+    // The record-specific button caption stays in assets.qrLabel.
+    label: "QR label",
+    bulk: "QR labels",
+    batchTitle: "QR labels · {count}",
+    print: "Print",
+    scanHint: "Point the scanner camera at the code — the record opens in the app",
+    scanHintExternal: "The code carries a link to the record — opens with a phone camera in the browser and with the in-app scanner",
   },
 };
 

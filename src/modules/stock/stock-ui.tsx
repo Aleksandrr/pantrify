@@ -4,6 +4,7 @@ import { AlertTriangle, CircleOff, Clock3 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { type DueStatus, daysUntil } from "@/lib/stock-logic";
+import type { StockItemView } from "./stock-overview";
 import { formatPrice, formatRelativeDays, formatShortDate } from "@/lib/format";
 
 
@@ -153,4 +154,43 @@ export function transactionTypeLabelKey(
     default:
       return "typeAll";
   }
+}
+
+/** Table columns of the stock overview (iteration #50 — moved out of
+ *  stock-overview.tsx for the 500-line budget, RULES.md 1.11): «Срок» is a
+ *  DATE column (day/range funnel), «Кол-во»/«Значение» sort numerically.
+ *  Callers wrap the result in useMemo keyed on t. */
+export function stockColumns(
+  t: ReturnType<typeof useTranslations>,
+): {
+  header: string;
+  filterText?: (item: StockItemView) => string;
+  filterDate?: (item: StockItemView) => string | null;
+  sortValue: (item: StockItemView) => string | number | null;
+}[] {
+  return [
+    {
+      header: t("colProduct"),
+      filterText: (item: StockItemView) => item.name,
+      sortValue: (item: StockItemView) => item.name,
+    },
+    {
+      header: t("colAmount"),
+      sortValue: (item: StockItemView) => item.amount,
+    },
+    {
+      header: t("colDue"),
+      filterDate: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
+      sortValue: (item: StockItemView) => (item.dueStatus === "never" ? null : item.dueDate),
+    },
+    {
+      header: t("colLocation"),
+      filterText: (item: StockItemView) => item.location,
+      sortValue: (item: StockItemView) => item.location,
+    },
+    {
+      header: t("colValue"),
+      sortValue: (item: StockItemView) => item.value,
+    },
+  ];
 }

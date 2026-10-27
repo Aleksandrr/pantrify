@@ -213,6 +213,28 @@ describe("RecipesView (integration, MSW)", () => {
       window.localStorage.removeItem("kladovaya-list-recipes");
     }
   });
+
+  it("batch QR labels for the selected recipes — dialog tiles one label per recipe (iteration #50)", async () => {
+    registerRecipeHandlers();
+    window.localStorage.setItem("kladovaya-list-recipes", JSON.stringify({ mode: "table", pageSize: 25 }));
+    try {
+      renderView();
+      expect(await screen.findByText("Сырники")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("checkbox", { name: "Сырники" }));
+      await userEvent.click(screen.getByRole("checkbox", { name: "Курица с гречкой" }));
+      await userEvent.click(screen.getByRole("button", { name: "QR-коды" }));
+
+      expect(await screen.findByRole("heading", { name: "QR-этикетки · 2" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Сырники · Рецепты" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Курица с гречкой · Рецепты" })).toBeInTheDocument();
+      // No PUBLIC_APP_URL in the test harness → the in-app-only hint.
+      expect(screen.getByText("Наведите камеру сканера на код — запись откроется в приложении")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Печать" })).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem("kladovaya-list-recipes");
+    }
+  });
 });
 
 describe("MealPlanTab (integration, MSW)", () => {

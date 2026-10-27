@@ -24,6 +24,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
+  // Iteration #50: the X-Powered-By header (ZAP 10037, Low) is off — the
+  // server no longer advertises its framework to every response.
+  poweredByHeader: false,
   turbopack: {
     // Portable build root (iteration #48): must resolve in ANY environment —
     // the Docker builder runs from WORKDIR /app, the sandbox from its own

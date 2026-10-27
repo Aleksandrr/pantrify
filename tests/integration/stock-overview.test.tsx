@@ -370,4 +370,40 @@ describe("StockOverview (integration, MSW)", () => {
     // «Подробнее…» never opened the full purchase form.
     expect(screen.queryByRole("heading", { name: "Пополнить — Cookies" })).not.toBeInTheDocument();
   });
+
+  it("batch QR labels for the selected products — shelf stickers from the stock table (iteration #50)", async () => {
+    registerDefaultHandlers(ORIGIN);
+    // A second product so the sheet tiles more than one label.
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/stock`, () => {
+        const base = stockFixture[0];
+        if (base === undefined) throw new Error("stock fixture missing");
+        return HttpResponse.json([
+          base,
+          {
+            ...base,
+            product_id: 2,
+            amount: 1,
+            value: 1.5,
+            best_before_date: "2026-11-20",
+            product: { ...base.product, id: 2, name: "Milk", location_id: 2 },
+          },
+        ]);
+      }),
+    );
+    renderOverview();
+    await screen.findAllByText("Cookies");
+
+    // The stock table (default mode) carries row checkboxes labelled by name.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cookies" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Milk" }));
+    fireEvent.click(screen.getByRole("button", { name: "QR-коды" }));
+
+    expect(await screen.findByRole("heading", { name: "QR-этикетки · 2" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Cookies · Склад" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Milk · Склад" })).toBeInTheDocument();
+    // No PUBLIC_APP_URL in the test harness → the in-app-only hint.
+    expect(screen.getByText("Наведите камеру сканера на код — запись откроется в приложении")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Печать" })).toBeInTheDocument();
+  });
 });

@@ -12,9 +12,15 @@ import {
   getUserentities,
   getUserobjects,
   addStockByBarcode,
+  getBatteries,
+  getChores,
+  getEquipment,
+  getProducts,
+  getRecipes,
+  getTasks,
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
-import { parseAssetQrCode, type AssetQrTarget } from "@/modules/assets/qr-code";
+import { parseQrPayload, type QrViewTarget } from "@/lib/qr-deeplink";
 import { useUserentities, useUserobjects } from "@/modules/master-data/use-custom-data";
 import type { Userentity, Userobject } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
@@ -44,10 +50,11 @@ interface BarcodeDetectorConstructor {
 const SCAN_DEBOUNCE_MS = 2000;
 
 export function ScannerView({
-  onOpenAsset,
+  onOpenTarget,
 }: {
-  /** Deep link into a custom asset record (QR labels, plans/020). */
-  onOpenAsset: (entityName: string, recordId: number) => void;
+  /** Deep link into any section's record (QR labels — assets since plans/020,
+   *  every listable section since iteration #50). */
+  onOpenTarget: (target: QrViewTarget) => void;
 }) {
   const t = useTranslations("scanner");
   const tCommon = useTranslations("common");
@@ -83,10 +90,22 @@ export function ScannerView({
 
   useEffect(() => stopCamera, [stopCamera]);
 
-  /** QR label target → section + record → deep link (fetchQuery covers the
-   *  first-ever scan racing the still-loading lists). */
-  const resolveAssetQr = useCallback(
-    async (target: AssetQrTarget) => {
+  /** QR label target → its record's existence → deep link (fetchQuery
+   *  covers the first-ever scan racing the still-loading lists). Assets keep
+   *  the entity+object validation of plans/020; every other section (#50)
+   *  validates against its object list the same way — a stale printed label
+   *  for a deleted record toasts instead of navigating nowhere. */
+  const resolveQrTarget = useCallback(
+    async (target: QrViewTarget) => {
+      if (target.kind !== "assets") {
+        const exists = await targetExists(queryClient, target);
+        if (!exists) {
+          toast.error(t("qrRecordNotFound"));
+          return;
+        }
+        onOpenTarget(target);
+        return;
+      }
       const entities: Userentity[] =
         userentities ??
         (await queryClient.fetchQuery<Userentity[]>({
@@ -102,14 +121,14 @@ export function ScannerView({
       const objects: Userobject[] =
         userobjects ??
         (await queryClient.fetchQuery<Userobject[]>({ queryKey: grocyKeys.userobjects, queryFn: getUserobjects }));
-      const row = objects.find((item) => item.id === target.recordId && item.userentity_id === entity.id);
+      const row = objects.find((item) => item.id === target.id && item.userentity_id === entity.id);
       if (row === undefined) {
         toast.error(t("qrRecordNotFound"));
         return;
       }
-      onOpenAsset(entity.name, row.id);
+      onOpenTarget({ kind: "assets", id: row.id, entityName: entity.name });
     },
-    [userentities, userobjects, queryClient, t, onOpenAsset],
+    [userentities, userobjects, queryClient, t, onOpenTarget],
   );
 
   const handleBarcode = useCallback(
@@ -118,14 +137,15 @@ export function ScannerView({
       const last = lastScanRef.current;
       if (last !== null && last.barcode === barcode && now - last.at < SCAN_DEBOUNCE_MS) return;
       lastScanRef.current = { barcode, at: now };
-      // Our own QR labels (plans/020) are resolved entirely client-side —
-      // they must NEVER reach Grocy's barcode API. Everything else flows on.
-      const qrTarget = parseAssetQrCode(barcode);
+      // Our own QR labels (plans/020, all sections since #50) are resolved
+      // entirely client-side — they must NEVER reach Grocy's barcode API.
+      // Everything else flows on.
+      const qrTarget = parseQrPayload(barcode);
       if (qrTarget !== null) {
         setBusy(true);
         setDetected({ barcode, product: null, error: null });
         try {
-          await resolveAssetQr(qrTarget);
+          await resolveQrTarget(qrTarget);
         } finally {
           setBusy(false);
         }
@@ -161,7 +181,7 @@ export function ScannerView({
         setBusy(false);
       }
     },
-    [mode, queryClient, tDialogs, tCommon, resolveAssetQr],
+    [mode, queryClient, tDialogs, tCommon, resolveQrTarget],
   );
 
   const startCamera = useCallback(async () => {
@@ -350,6 +370,45 @@ function ModeButton({
       <span className="text-center leading-tight">{label}</span>
     </button>
   );
+}
+
+/** Existence check for a non-asset QR target (#50): fetchQuery reuses the
+ *  cached lists the sections already loaded — the first scan pays one
+ *  fetch. A deleted record means a stale printed label → toast, no nav. */
+async function targetExists(
+  queryClient: ReturnType<typeof useQueryClient>,
+  target: QrViewTarget,
+): Promise<boolean> {
+  const fetch = <T,>(queryKey: readonly unknown[], queryFn: () => Promise<T[]>): Promise<T[]> =>
+    queryClient.fetchQuery<T[]>({ queryKey, queryFn, staleTime: 60_000 });
+  switch (target.kind) {
+    case "product": {
+      const products = await fetch(grocyKeys.products, getProducts);
+      return products.some((row) => row.id === target.id);
+    }
+    case "recipe": {
+      const recipes = await fetch(grocyKeys.recipes, getRecipes);
+      return recipes.some((row) => row.id === target.id);
+    }
+    case "chore": {
+      const chores = await fetch(grocyKeys.choresCurrent, getChores);
+      return chores.some((row) => row.chore_id === target.id);
+    }
+    case "task": {
+      const tasks = await fetch(grocyKeys.tasks, getTasks);
+      return tasks.some((row) => row.id === target.id);
+    }
+    case "battery": {
+      const batteries = await fetch(grocyKeys.batteriesCurrent, getBatteries);
+      return batteries.some((row) => row.battery_id === target.id);
+    }
+    case "equipment": {
+      const equipment = await fetch(grocyKeys.equipment, getEquipment);
+      return equipment.some((row) => row.id === target.id);
+    }
+    default:
+      return false;
+  }
 }
 
 function reportMutation(
