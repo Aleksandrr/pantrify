@@ -44,6 +44,26 @@ grocy-frontend.example.com {
 }
 ```
 
+   Пример nginx (эквивалентный профиль; проверен живым сканом итерации #45 —
+   origin-gate, Secure-cookie, ключинг рейт-лимита):
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name grocy-frontend.example.com;
+    # ssl_certificate …; ssl_certificate_key …;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;                          # критично: origin-gate сверяет Origin с Host
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # ключ рейт-лимита (последняя запись — IP клиента)
+        proxy_set_header X-Forwarded-Proto $scheme;           # включает Secure-флаг cookie
+        client_max_body_size 5m;                              # дефолт nginx 1m режет легитимные PUT (BFF допускает 5 MiB)
+    }
+}
+```
+
 4. Лимиты по умолчанию: 10 подключений/мин и 600 запросов прокси/5 мин на IP (`429` + `Retry-After`). Тюнинг — переменными выше. Для нескольких реплик за балансировщиком текущий in-memory лимитер изолирован на реплику — выносите лимиты на прокси/edge (напр., Caddy `rate_limit`) или в Redis.
 5. `ALLOW_PRIVATE_GROCY=false` (дефолт): пользовательские подключения через UI к `127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`, `169.254.0.0/16` (метаданные облака) и прочим IANA special-purpose диапазонам отклоняются до какого-либо исходящего запроса. Env-цель `GROCY_BASE_URL` не проверяется — она принадлежит деплойеру.
 6. Логи не содержат секретов; подключение/прокси пишут только метод/путь/статус/длительность.
