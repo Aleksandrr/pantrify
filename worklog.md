@@ -1038,3 +1038,25 @@ Work Log:
 
 Stage Summary:
 - Ничего не потеряно: релиз 0.26.0+build.75 лежит в download/ проекта и идентичным экземпляром в зеркале /tmp/my-project (это механизм песочницы, не резервная копия — источником истины остаётся /home/z/my-project). Все хеши сходятся с релизной записью.
+---
+Task ID: 47
+Agent: main (Z.ai)
+Task: Итерация #46 — полный security-аудит (SAST/DAST/OWASP ZAP/PAT) + релиз 0.26.1 «с секретом»
+
+Work Log:
+- Триггер: «Проведи sast/dast/owasp zap/payloadallthethings. Потом пересобирай с секретом».
+- Инструментарий: ZAP 2.16.0 скачан с GitHub (235 МБ, /tmp/ZAP_2.16.0, java 21 — zap.sh в комплекте, запуск java -jar); PAT-корпус восстановлен из master-архива в security/ (66 разделов, gitignored — как в #34); semgrep/gitleaks в окружении нет — линейка собственных сканеров продолжена (sast-46/dast-46 от #34).
+- SAST-46 (scripts/sast-46.mjs): наследие #34 + NEW: A02 Cryptographic Failures (5 контролей cookie AES-256-GCM), XFF-граница одного прокси (4), A05 nginx-профиль (2), gitleaks по env-файлам (4), PAT-инвентарь. Прогон 1: 5 сломанных контейлей — 4 ложных сканера (SSRF→«Server Side Request Forgery», gitignore .env* шаблон, allowlist-сборка вместо exclude) + 1 РЕАЛЬНАЯ: src/app/api/route.ts — мёртвый «Hello, world!» без no-store. Прогон 2 после фиксов: 67 контролей, 0 сломано, 12 находок (0 C/H/M — все LOW/INFO, диспозиции наследия).
+- ИНЦИДЕНТ (крупный): прод-сборка валилась на TS-ошибках в custom-data-tab.tsx (несуществующие i18n-ключи). Разбор: авто-коммиты песочницы после сбоев окружения вмержили ~2970 строк ЗОМБИ-файлов из старого снапшота: api/route.ts (воскрешён после удаления #31 — потому SAST и поймал), custom-data-tab.tsx (орфан со старыми ключами/хуками), connection-view.tsx (старая версия), 25 shadcn/ui-компонентов. src/ и tests/ восстановлены побайтово из релизного коммита 7df60d1 (git checkout + git rm зомби по списку diff). Проверка: git diff --stat 7df60d1 -- src/ tests/ → пусто.
+- DAST-46 (scripts/dast-46.mjs): наследие #34 (129) + NEW: PAT-CORPUS-RUN (живой прогон Intruder-списков из security/: dotdotpwn + exotic-encoding traversal ×24 против BFF; JHADDIX + polyglots XSS ×25 против рефлексии), COOKIE-TAMPER (перевёрнутый символ/мусор/пустой blob → fail-secure env-фолбэк без 500), XFF-BOUNDARY (спуф-префиксы → один бакет → 429; host-match за TLS; direct-бакет). Прогоны: dev :3000 — 188 тестов 0 FAIL; прод standalone :3001 (PORT=3001 node .next/standalone/server.js) — 188 тестов 0 FAIL. Ловушка: undici fetch дропает Host (forbidden header) — XFF-BOUNDARY-2/3 переведены на raw node:http; sed-правка «»→" ломала унаследованные строки — починено точечно.
+- ZAP 2.16.0 (scripts/zap-46.sh): quick-scan (spider+passive+active) по ОБЕИМ целям. Итог: 0 High/Critical на обеих; прод: 2 Medium 10055-CSP (img-src wildcard https: и style-src unsafe-inline — обе с обоснованными диспозициями в zap-report.md), 1 Low 10037 (известный), 3 Info (10027/10109/10104 — шум); dev: +unsafe-eval/inline (HMR) и 10096. zap-rules.tsv дополнен двумя строками 10055 WARN. Сверка: эмулированные правила #34 дают те же вердикты, что настоящий ZAP.
+- Ворота 0.26.1: tsc 0; eslint 0 err / 9 известных; vitest 554/554 (53 файла); npm audit --omit=dev 0; prod build ✓; лимит 500 строк — messages = словари локализации (искл. по 1.11), src чист.
+- Ритуал: VERSION 0.26.1; CHANGELOG (аудит + зомби-чистка + nginx-доки); код-коммит 9402367 (№82) → build-release.sh 0.26.1 → штамп 0.26.1+build.82 → SBOM 717 (зависимости не менялись) → релиз-коммит 8fbb4a9.
+- Верификация: sha256 OK ×2; unzip -t OK; VERSION внутри = 0.26.1+build.82; nginx-профиль в deploy README (4 строки); zap-rules 10055 ×2 в github; зомби-файлов нет; .env нет (только .env.example); 282/351 файлов (состав как у 0.26.0).
+- Секрет (запрос «с секретом»): SAST-46 закрыл гигиену SESSION_SECRET — .env покр^it gitignore-шаблоном, .env.example только плейсхолдеры, deploy.sh генерирует openssl rand -hex 32 на цели, allowlist-сборка физически не включает .env, локальный секрет 64 hex символа (гейт ≥32); «секрет в поставку НЕ вшивается» — это правильно, отчёт фиксирует конвейер.
+- Прод :3001 погашен после аудита; dev :3000 жив (PID в .zscripts/dev.pid).
+
+Stage Summary:
+- Релиз 0.26.1+build.82: download/deploy-0.26.1.zip (79bc595e…), download/github-0.26.1.zip (939c0c22…), SHA256SUMS.txt, kladovaya-sbom.json (717).
+- Аудит #46: настоящий ZAP 2.16.0 (0 High/Critical ×2 цели) + SAST-46 (67 контролей/0 сломано) + DAST-46 (188×2/0 FAIL) + PAT-корпус живьём (66 разделов). Отчёты: docs/project/security-qa-46/{sast-report, dast-report-dev, dast-report-prod, zap-report}.md + сырые ZAP JSON.
+- Критический побочный результат: выявлена и вычищена порча репозитория после сбоев песочницы (зомби-файлы из старого снапшота в HEAD) — src/tests побайтово = релиз 0.26.0; ворота подтверждены на чистом дереве.
