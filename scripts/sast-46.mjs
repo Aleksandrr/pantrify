@@ -1,27 +1,29 @@
 #!/usr/bin/env node
 /**
- * SAST — итерация #34 «Публичный контур» (RULES.md 7.2). Референсы методик:
- * - Наследует все классы #33: PAT (XSS/CSV/Command Injection, Upload, API Key
- *   Leaks, Tabnabbing, Open Redirect, DoS/ReDoS, Prototype Pollution, CORS);
- *   eslint-plugin-security detect-*; semgrep rulesets (p/owasp-top-ten,
- *   p/typescript, p/nodejs, p/secrets); gitleaks-сигнатуры.
- * - NEW #34 (публичное развёртывание — threat model shift):
- *   OWASP SSRF Prevention Cheat Sheet (validate against IANA special-purpose
- *   registries, IPv4+IPv6, v4-mapped; re-validate at connection time);
- *   OWASP Rate Limiting Cheat Sheet / WSTG-ATHN-04 (brute force protections);
- *   OWASP A06 Insecure Design (trust boundaries: cookie-цели ≠ env-цель);
- *   OWASP A02 (public deploy config: TLS-профиль, HSTS, env-пропуск в compose).
+ * SAST — итерация #46 «Аудит: SAST/DAST/ZAP/PAT + nginx-контур» (RULES.md 7.2).
+ * Референсы методик:
+ * - Наследует ВСЕ классы #34 (PAT XSS/CSV/Command Injection, Upload, API Key
+ *   Leaks, Tabnabbing, Open Redirect, DoS/ReDoS, Prototype Pollution, CORS;
+ *   eslint-plugin-security detect-*; semgrep rulesets; gitleaks; SSRF
+ *   Prevention Cheat Sheet; Rate Limiting / WSTG-ATHN-04; A02/A06/A09).
+ * - NEW #46 (прокси-контур nginx — итерация #45, задел под публичный доступ):
+ *   OWASP A05 Security Misconfiguration (профиль reverse-proxy в поставке);
+ *   доверие к X-Forwarded-* (граница: ровно один доверенный прокси);
+ *   A02 Cryptographic Failures (cookie AES-256-GCM: ключ ≥ 32 байт, IV 96 бит,
+ *   auth-tag, fail-secure при подделке);
+ *   gitleaks-расширение (секреты в .env-подобных файлах вне .gitignore);
+ *   инвентарь PAT-корпуса (полный, gitignored).
  *
- * Использование: node scripts/sast-34.mjs        (или bun scripts/sast-34.mjs)
- * Выход: docs/project/security-qa-34/sast-report.md (+ stdout сводка).
+ * Использование: node scripts/sast-46.mjs        (или bun scripts/sast-46.mjs)
+ * Выход: docs/project/security-qa-46/sast-report.md (+ stdout сводка).
  * Код выхода: 0 — нет critical/high; 1 — есть.
  */
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const OUT_DIR = join(ROOT, "docs/project/security-qa-34");
-const PAT = join(ROOT, "security/XSS Injection");
+const OUT_DIR = join(ROOT, "docs/project/security-qa-46");
+const PAT = join(ROOT, "security"); // полный корпус PayloadsAllTheThings (gitignored, итерация #46: восстановлен из master)
 
 /* ---------- обход файлов ---------- */
 
