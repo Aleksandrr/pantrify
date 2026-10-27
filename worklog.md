@@ -1012,3 +1012,17 @@ Work Log:
 
 Stage Summary:
 - Dev-сервер 0.26.0 работает на localhost:3000, связь с demo.grocy.info установлена. PID 1042 (.zscripts/dev.pid), лог .zscripts/dev-server.log.
+---
+Task ID: 45
+Agent: main (Z.ai)
+Task: «Приложение готово к проксированию через nginx?» — верификация по коду + живые тесты заголовков
+
+Work Log:
+- Разведка: хардкодов хоста в src нет; WebSocket/SSE нет (Upgrade не нужен); CSP 'self' — все URL относительные; output: standalone в next.config.ts; origin-guard сравнивает только host-часть Origin vs Host (осознанно — за TLS-прокси схемы легитимно расходятся); rate-limit ключуется по ПОСЛЕДНЕЙ записи XFF; cookie ставит Secure при x-forwarded-proto=https.
+- Инцидент: окружение сброшено между сообщениями (dev-сервер мёртв, .zscripts/dev-server.log исчез). Перезапуск: PID 1157, /api/connection → connected:true.
+- Живые тесты (curl в nginx-схеме заголовков): (1) Host=home.example + Origin=https://home.example → 200 — доверенный; (2) Origin=evil.example → 403 forbidden_origin; (3) Sec-Fetch-Site: cross-site → 403; (4) X-Forwarded-Proto: https → Set-Cookie содержит Secure (без proto — нет); (5) рейт-лимит: 10 POST /api/connection с РАЗНЫМИ подделанными префиксами XFF, но одинаковым последним IP → один бакет, 11-й → 429 (ротацию бакетов через XFF-спуфинг не провернёшь).
+- Найдено при тестах: SESSION_SECRET отсутствовал в .env (cookie подключения не ставился, warning в логе) — добавлен openssl rand -hex 32. Для prod это обязательная переменная (README-DEPLOY/.env.example).
+- Требования к конфигу nginx (см. ответ пользователю): proxy_set_header Host $host (критично для origin-gate), X-Forwarded-For $proxy_add_x_forwarded_for, X-Forwarded-Proto $scheme (Secure-cookie), client_max_body_size 5m (дефолт nginx 1m режет легитимные PUT — приложение допускает 5 MiB); WebSocket не нужен; /api/ не кэшировать (app ставит no-store, proxy_cache по умолчанию выключен).
+
+Stage Summary:
+- Приложение полностью готово к проксированию через nginx: проверено кодом и живыми тестами (origin-gate, Secure-cookie, XFF-ключинг рейт-лимита). Достаточно 4 стандартных proxy_set_header + client_max_body_size 5m. Пресейл-паттерн уже доказан живьём: песочница работает за Caddy :81 с той же схемой заголовков. SESSION_SECRET добавлен в dev .env.
