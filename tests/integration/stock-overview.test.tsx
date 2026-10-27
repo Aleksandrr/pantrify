@@ -216,7 +216,7 @@ describe("StockOverview (integration, MSW)", () => {
     expect(screen.getByRole("button", { name: "Повторить" })).toBeInTheDocument();
   });
 
-  it("restocks through the «Пополнить склад» picker: pick chains into purchase, typing offers create (iteration #38)", async () => {
+  it("restocks through the «Пополнить склад» picker: pick stages inline, «Подробнее…» chains into purchase, typing offers create (iterations #38/#48)", async () => {
     registerDefaultHandlers(ORIGIN);
     const stockProductFixture = {
       product: stockFixture[0]?.product,
@@ -267,10 +267,107 @@ describe("StockOverview (integration, MSW)", () => {
     fireEvent.change(pickerInput, { target: { value: "Квас" } });
     expect(screen.getByRole("button", { name: "Создать продукт «Квас»" })).toBeInTheDocument();
 
-    // Picking an existing product chains straight into the purchase dialog.
+    // Iteration #48: picking an existing product STAGES it — the inline
+    // amount panel appears instead of jumping straight into the purchase
+    // dialog. The create entry disappears while a product is staged.
     fireEvent.change(pickerInput, { target: { value: "Cook" } });
     fireEvent.click(screen.getByRole("option", { name: "Cookies" }));
+    const amount = await screen.findByRole("spinbutton", { name: "Количество" });
+    expect(amount).toHaveValue(1);
+    expect(screen.getByRole("button", { name: "Добавить" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Создать продукт/ })).not.toBeInTheDocument();
+
+    // «Подробнее…» keeps the iteration #38 chain: the full purchase dialog.
+    fireEvent.click(screen.getByRole("button", { name: "Подробнее…" }));
     expect(await screen.findByRole("heading", { name: "Пополнить — Cookies" })).toBeInTheDocument();
     expect(screen.getByLabelText("Количество")).toBeInTheDocument();
+  });
+
+  it("quick-restocks inline: «Добавить» posts the typed amount straight away (iteration #48)", async () => {
+    registerDefaultHandlers(ORIGIN);
+    const stockProductFixture = {
+      product: stockFixture[0]?.product,
+      product_barcodes: [],
+      last_purchased: null,
+      last_used: null,
+      next_due_date: null,
+      last_price: 2.5,
+      oldest_price: null,
+      avg_price: null,
+      current_price: null,
+      last_shopping_location_id: null,
+      default_shopping_location_id: null,
+      quantity_unit_stock: {},
+      quantity_unit_price: null,
+      default_quantity_unit_purchase: {},
+      default_quantity_unit_consume: null,
+      qu_conversion_factor_purchase_to_stock: 1,
+      qu_conversion_factor_price_to_stock: 1,
+      location: null,
+      default_consume_location: null,
+      average_shelf_life_days: 0,
+      spoil_rate_percent: 0,
+      is_aggregated_amount: 0,
+      has_childs: false,
+      stock_amount: 12,
+      stock_amount_aggregated: 12,
+      stock_amount_opened: 0,
+      stock_amount_opened_aggregated: 0,
+      stock_value: 30,
+    };
+    let addBody: unknown = null;
+    server.use(
+      http.get(`${ORIGIN}/api/grocy/objects/products`, () => HttpResponse.json([stockFixture[0]?.product])),
+      http.get(`${ORIGIN}/api/grocy/stock/products/1`, () => HttpResponse.json(stockProductFixture)),
+      http.post(`${ORIGIN}/api/grocy/stock/products/1/add`, async ({ request }) => {
+        addBody = await request.json();
+        return HttpResponse.json([
+          {
+            id: 1,
+            product_id: 1,
+            amount: 3,
+            best_before_date: "2027-04-15",
+            purchased_date: null,
+            used_date: null,
+            spoiled: 0,
+            stock_id: null,
+            transaction_type: "purchase",
+            price: null,
+            undone: 0,
+            undone_timestamp: null,
+            opened_date: null,
+            location_id: null,
+            recipe_id: null,
+            correlation_id: null,
+            transaction_id: "trx-48",
+            stock_row_id: null,
+            shopping_location_id: null,
+            user_id: null,
+            row_created_timestamp: "2026-10-27 12:00:00",
+            note: null,
+          },
+        ]);
+      }),
+    );
+    renderOverview();
+    await screen.findAllByText("Cookies");
+
+    fireEvent.click(screen.getByRole("button", { name: "Пополнить склад" }));
+    const pickerInput = await screen.findByRole("textbox", { name: "Продукт" });
+    fireEvent.change(pickerInput, { target: { value: "Cook" } });
+    fireEvent.click(screen.getByRole("option", { name: "Cookies" }));
+
+    // Type the new amount inline and add — no purchase dialog on the way.
+    const amount = await screen.findByRole("spinbutton", { name: "Количество" });
+    fireEvent.change(amount, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
+
+    await waitFor(() => expect(addBody).toEqual({ amount: 3 }));
+    // The dialog closes on success — the product landed in the table.
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Пополнить склад" })).not.toBeInTheDocument(),
+    );
+    // «Подробнее…» never opened the full purchase form.
+    expect(screen.queryByRole("heading", { name: "Пополнить — Cookies" })).not.toBeInTheDocument();
   });
 });

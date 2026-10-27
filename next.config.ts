@@ -12,7 +12,7 @@ const version = (() => {
 })();
 
 // Security headers (OWASP A02). CSP is issued per-request with a nonce by
-// src/middleware.ts — see ADR-0004.
+// src/proxy.ts — see ADR-0004.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -25,7 +25,14 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   turbopack: {
-    root: "/home/z/my-project",
+    // Portable build root (iteration #48): must resolve in ANY environment —
+    // the Docker builder runs from WORKDIR /app, the sandbox from its own
+    // project dir. A hardcoded absolute path broke `docker compose build`
+    // with "failed to canonicalize path /home/z/my-project" because Turbopack
+    // canonicalizes the configured root before every build. `process.cwd()`
+    // is the project directory in both contexts (next dev / next build are
+    // always launched from the package root).
+    root: process.cwd(),
   },
   typescript: {
     ignoreBuildErrors: false,

@@ -251,7 +251,7 @@ for (const f of walk(join(ROOT, "src/app"))) {
 
 /* ---------- 19. Позитивные контроли ---------- */
 
-control("CSP-NONCE-MIDDLEWARE", /'nonce-|"strict-dynamic"/.test(read(join(ROOT, "src/middleware.ts"))), "src/middleware.ts: CSP nonce + strict-dynamic (прод)");
+control("CSP-NONCE-MIDDLEWARE", /'nonce-|"strict-dynamic"/.test(read(join(ROOT, "src/proxy.ts"))), "src/proxy.ts: CSP nonce + strict-dynamic (прод; middleware→proxy — конвенция Next 16, #48)");
 control("SECURITY-HEADERS-CONFIG", (read(join(ROOT, "next.config.ts")).match(/X-Content-Type-Options|X-Frame-Options|Referrer-Policy|Permissions-Policy|Cross-Origin-Opener-Policy/g) ?? []).length >= 5, "next.config.ts: 5 security-заголовков");
 control("URL-NORMALIZE-SCHEME-ALLOWLIST", /protocol !== "http:" && url\.protocol !== "https:"/.test(read(join(ROOT, "src/lib/grocy/config.ts"))), "config.ts: только http/https, без userinfo/фрагментов");
 control("BFF-METHOD-ALLOWLIST", /ALLOWED_METHODS/.test(routeText), "route.ts: allowlist GET/POST/PUT/DELETE");
@@ -356,7 +356,7 @@ for (const f of srcFiles) {
     }
   }
 }
-control("CRYPTO-USE-UUID", /crypto\.randomUUID|randomBytes/.test(read(join(ROOT, "src/middleware.ts"))) && /randomBytes/.test(read(join(ROOT, "src/lib/grocy/config.ts"))), "nonce CSP — crypto.randomUUID; IV cookie — randomBytes (node:crypto), не Math.random");
+control("CRYPTO-USE-UUID", /crypto\.randomUUID|randomBytes/.test(read(join(ROOT, "src/proxy.ts"))) && /randomBytes/.test(read(join(ROOT, "src/lib/grocy/config.ts"))), "nonce CSP — crypto.randomUUID; IV cookie — randomBytes (node:crypto), не Math.random");
 
 /* ---------- 23. detect-object-injection — суммарный инвентарь ---------- */
 
@@ -431,7 +431,7 @@ const SERVER_ONLY_HINTS = /server-only|next\/server|next\/headers/;
 for (const f of srcFiles) {
   const relPath = rel(f);
   const text = read(f);
-  const isServer = SERVER_ONLY_HINTS.test(text) || relPath.startsWith("src/app/api/") || relPath === "src/middleware.ts" || relPath.startsWith("src/lib/query-client");
+  const isServer = SERVER_ONLY_HINTS.test(text) || relPath.startsWith("src/app/api/") || relPath === "src/proxy.ts" || relPath.startsWith("src/lib/query-client");
   for (const m of text.matchAll(/process\.env\.([A-Z_]+)/g)) {
     const name = m[1];
     inventory.envUsage.push(`${relPath}:${lineOf(text, m.index ?? 0)} — ${name}${isServer ? " (server)" : " (клиент)"}`);

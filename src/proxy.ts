@@ -9,6 +9,11 @@ import { NextRequest, NextResponse } from "next/server";
  * `unsafe-eval`/`unsafe-inline` for HMR and React refresh.
  *
  * Static assets are matched out to avoid burning a nonce on them.
+ *
+ * Renamed middleware.ts → proxy.ts in iteration #48: Next.js 16 deprecated the
+ * "middleware" file convention (build warning suggested the @next/codemod
+ * middleware-to-proxy). Same API, same matcher — only the file/export name
+ * changed, the CSP behavior is byte-identical.
  */
 
 const isDev = process.env.NODE_ENV !== "production";
@@ -34,7 +39,7 @@ function buildCsp(nonce: string): string {
   ].join("; ");
 }
 
-export function middleware(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce);
 

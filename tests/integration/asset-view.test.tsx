@@ -8,6 +8,7 @@ import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
 import { AssetView } from "@/modules/assets/asset-view";
 import { UserentityDialog } from "@/modules/assets/asset-dialogs";
+import { AppUrlProvider } from "@/components/app-url";
 import { server } from "../msw-server";
 import { registerDefaultHandlers } from "../msw-server";
 
@@ -157,19 +158,24 @@ function registerAssetHandlers(): void {
   );
 }
 
-function renderAssetView(entityName: string | null, recordId: number | null) {
+function renderAssetView(entityName: string | null, recordId: number | null, appUrl?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  // appUrl (iteration #48): simulates PUBLIC_APP_URL for QR-label tests —
+  // undefined leaves the context unset (the legacy kladovaya:// scheme).
+  const tree = (
+    <AssetView
+      entityName={entityName}
+      recordId={recordId}
+      onOpenRecord={vi.fn()}
+      onBackToList={vi.fn()}
+    />
+  );
   render(
     <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
       <QueryClientProvider client={queryClient}>
-        <AssetView
-          entityName={entityName}
-          recordId={recordId}
-          onOpenRecord={vi.fn()}
-          onBackToList={vi.fn()}
-        />
+        {appUrl === undefined ? tree : <AppUrlProvider value={appUrl}>{tree}</AppUrlProvider>}
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -730,5 +736,45 @@ describe("SectionFieldsDialog (iteration #22, MSW)", () => {
       type: "text-single-line",
       sort_number: 4,
     });
+  });
+
+  it("batch QR labels for the selected rows — dialog tiles one label per record (iteration #48)", async () => {
+    registerAssetHandlers();
+    // PUBLIC_APP_URL configured: the labels carry absolute deep links and
+    // the hint switches to the outside-the-app wording.
+    renderAssetView("home-inventory", null, "https://pantrify.example.com");
+    await screen.findByText("Пылесос Dyson V8");
+
+    // Select two rows via their checkboxes (labelled by the record title).
+    await userEvent.click(screen.getByRole("checkbox", { name: "Пылесос Dyson V8" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Тостер" }));
+
+    // The bulk bar gains the QR action.
+    await userEvent.click(screen.getByRole("button", { name: "QR-коды" }));
+
+    expect(await screen.findByRole("heading", { name: "QR-этикетки · 2" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Пылесос Dyson V8 · Домашний инвентарь" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Тостер · Домашний инвентарь" })).toBeInTheDocument();
+    expect(
+      screen.getByText("В коде — ссылка на запись: открывается камерой телефона в браузере и сканером приложения"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Печать" })).toBeInTheDocument();
+    // The dialog carries its close controls (footer + the built-in X, which
+    // shares the same sr-only name «Закрыть»).
+    const qrDialog = screen.getByRole("dialog");
+    expect(within(qrDialog).getAllByRole("button", { name: "Закрыть" }).length).toBeGreaterThan(0);
+  });
+
+  it("batch QR without PUBLIC_APP_URL keeps the in-app-only hint (legacy scheme)", async () => {
+    registerAssetHandlers();
+    renderAssetView("home-inventory", null);
+    await screen.findByText("Пылесос Dyson V8");
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Тостер" }));
+    await userEvent.click(screen.getByRole("button", { name: "QR-коды" }));
+
+    expect(await screen.findByRole("heading", { name: "QR-этикетки · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Тостер · Домашний инвентарь" })).toBeInTheDocument();
+    expect(screen.getByText("Наведите камеру сканера на код — запись откроется в приложении")).toBeInTheDocument();
   });
 });

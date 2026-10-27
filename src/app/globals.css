@@ -393,3 +393,28 @@
     height: 50mm;
   }
 }
+
+/* Batch QR sheet (iteration #48). Unlike the single label (.print-area,
+   position: fixed — exactly one page), the batch grid must FLOW across
+   pages: the sheet is portalled straight to <body> and positioned
+   absolutely — absolute elements fragment across printed pages, fixed
+   ones clip after page 1 (and the Radix dialog shell is fixed +
+   overflow-clipped anyway). */
+@media print {
+  .print-sheet-batch,
+  .print-sheet-batch * {
+    visibility: visible;
+  }
+  .print-sheet-batch {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: white;
+    color: black;
+  }
+  .print-sheet-batch svg {
+    width: 45mm;
+    height: 45mm;
+  }
+}

@@ -4,6 +4,7 @@ import { ListPlus, PackagePlus, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
+  useAddStock,
   useCurrency,
   useLocations,
   useProductGroups,
@@ -131,6 +132,10 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
   // invisibly.
   const { data: shoppingLists } = useShoppingLists();
   const addToShoppingList = useAddShoppingItem();
+  // Inline quick-restock (iteration #48): the «Пополнить склад» dialog adds
+  // the staged product with a typed amount straight away — amount only, the
+  // full purchase form stays one «Подробнее…» away.
+  const quickAdd = useAddStock();
 
   // Display settings (iteration #11): the stock list defaults to the classic
   // table (its pre-existing desktop look), with cards and a compact list one
@@ -435,6 +440,14 @@ export function StockOverview({ onOpenProduct, initialStatus = "all" }: StockOve
       {addToStockOpen && (
         <AddToStockDialog
           products={products ?? []}
+          unitLabel={(product) => quName(product.qu_id_stock)}
+          onQuickAdd={({ product, amount }) => {
+            quickAdd.mutate(
+              { productId: product.id, productName: product.name, input: { amount } },
+              { onSuccess: () => setAddToStockOpen(false) },
+            );
+          }}
+          quickAddPending={quickAdd.isPending}
           onPick={(productId) => {
             setPurchaseTargetId(productId);
             setAddToStockOpen(false);

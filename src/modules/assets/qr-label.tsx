@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { buildAssetQrPayload } from "./qr-code";
 import type { Userentity } from "@/lib/grocy/schemas/custom";
+import { useAppUrl } from "@/components/app-url";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -15,6 +16,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
  * @media print в globals.css оставляет на листе только .print-area. SVG
  * приходит из uqr (библиотечный вывод), пользовательский текст в него не
  * попадает — заголовок рендерится React-ом рядом.
+ *
+ * Итерация #48: с настроенным PUBLIC_APP_URL код содержит абсолютную ссылку
+ * (deep-link view-router) — работает и вне приложения, камерой телефона.
  */
 export function QrLabelDialog({
   entity,
@@ -29,9 +33,10 @@ export function QrLabelDialog({
 }) {
   const t = useTranslations("assets");
   const tCommon = useTranslations("common");
+  const appUrl = useAppUrl();
   const svg = useMemo(
-    () => renderSVG(buildAssetQrPayload(entity.name, recordId), { border: 2, ecc: "M" }),
-    [entity.name, recordId],
+    () => renderSVG(buildAssetQrPayload(entity.name, recordId, appUrl), { border: 2, ecc: "M" }),
+    [entity.name, recordId, appUrl],
   );
 
   return (
@@ -52,7 +57,9 @@ export function QrLabelDialog({
             <p className="text-sm text-muted-foreground">{entity.caption}</p>
           </div>
         </div>
-        <p className="text-center text-xs text-muted-foreground">{t("qrScanHint")}</p>
+        <p className="text-center text-xs text-muted-foreground">
+          {appUrl !== null ? t("qrScanHintExternal") : t("qrScanHint")}
+        </p>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {tCommon("close")}

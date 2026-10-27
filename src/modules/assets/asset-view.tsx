@@ -1,12 +1,14 @@
 "use client";
 
-import { Search, Settings2, Trash2 } from "lucide-react";
+import { QrCode, Search, Settings2, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, SectionFieldsDialog, type AssetDeleteTarget } from "./asset-dialogs";
+import { AssetRecordView } from "./asset-record-view";
+import { QrBatchDialog, type QrBatchItem } from "./qr-batch";
 import { assetColumns, AssetRowContent } from "./asset-table";
 import { AssetSectionHeader } from "./asset-section-header";
-import { RecordDetail, recordTitle } from "./asset-record";
+import { recordTitle } from "./asset-record";
 import { useJournalEntity, useDeleteAssetRecord } from "./use-lifecycle";
 import {
   applyStatusFilter,
@@ -86,6 +88,7 @@ export function AssetView({
   const [fieldsManager, setFieldsManager] = useState<Userentity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
+  const [qrBatch, setQrBatch] = useState(false);
   const removeRecord = useDeleteAssetRecord();
 
   const prefs = useListPrefs("assets");
@@ -181,6 +184,15 @@ export function AssetView({
     `${entityId}|${statusFilter}|${search}|${JSON.stringify(recordFilters.values)}`,
   );
   const bulkDeleteIds = visibleRows.filter((row) => selection.isSelected(row));
+  // Batch QR labels (iteration #48): the same selected rows, as label items.
+  const qrBatchItems: QrBatchItem[] = useMemo(
+    () =>
+      bulkDeleteIds.map((row) => ({
+        recordId: row.id,
+        title: recordTitle(columns, row, fallbackTitle),
+      })),
+    [bulkDeleteIds, columns, fallbackTitle],
+  );
 
   if (isError) {
     return (
@@ -219,46 +231,21 @@ export function AssetView({
   }
 
   // ── record detail ─────────────────────────────────────────────────────────
+  // (leaf module since iteration #48 — the 500-line budget, RULES.md 1.11)
   if (recordId !== null) {
-    const row = (rows ?? []).find((item) => item.id === recordId) ?? null;
-    if (rowsLoading || row === null) {
-      if (row === null && !rowsLoading) {
-        return (
-          <div className="space-y-3 rounded-xl border border-dashed py-12 text-center">
-            <p className="text-sm font-medium">{t("recordNotFound")}</p>
-            <Button size="sm" variant="outline" onClick={() => onOpenRecord(null)}>
-              {t("backToList", { entity: entity.caption })}
-            </Button>
-          </div>
-        );
-      }
-      return (
-        <div className="space-y-3" aria-busy="true">
-          <Skeleton className="h-8 w-40 rounded-lg" />
-          <Skeleton className="h-24 w-full rounded-xl" />
-          <Skeleton className="h-48 w-full rounded-xl" />
-        </div>
-      );
-    }
     return (
-      <>
-        <RecordDetail
-          entity={entity}
-          row={row}
-          fields={fields ?? []}
-          journal={journal}
-          onBack={() => onOpenRecord(null)}
-          onEdit={() => setObjectDialog({ entity, object: row })}
-        />
-        {objectDialog !== null && (
-          <UserobjectDialog
-            entity={objectDialog.entity}
-            object={objectDialog.object}
-            canManageFields={canEdit}
-            onClose={() => setObjectDialog(null)}
-          />
-        )}
-      </>
+      <AssetRecordView
+        entity={entity}
+        recordId={recordId}
+        rows={rows}
+        rowsLoading={rowsLoading}
+        fields={fields ?? []}
+        journal={journal}
+        canEdit={canEdit}
+        onOpenRecord={onOpenRecord}
+        objectDialog={objectDialog}
+        setObjectDialog={setObjectDialog}
+      />
     );
   }
 
@@ -353,6 +340,18 @@ export function AssetView({
           );
         }}
       >
+        {/* Batch QR labels (iteration #48): available without edit rights —
+            printing labels is a read-only flow. */}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={selection.count === 0}
+          onClick={() => setQrBatch(true)}
+        >
+          <QrCode className="size-4" aria-hidden />
+          {t("qrBulk")}
+        </Button>
         {canEdit && (
           <Button
             type="button"
@@ -457,6 +456,9 @@ export function AssetView({
         />
       )}
       {deleteTarget !== null && <AssetDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />}
+      {qrBatch && qrBatchItems.length > 0 && (
+        <QrBatchDialog entity={entity} items={qrBatchItems} onClose={() => setQrBatch(false)} />
+      )}
       {bulkDelete && bulkDeleteIds.length > 0 && (
         <DeleteConfirmDialog
           name={bulkDeleteIds.map((row) => recordTitle(columns, row, fallbackTitle)).join(", ")}

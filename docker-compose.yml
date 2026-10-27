@@ -18,6 +18,11 @@ services:
       ALLOW_PRIVATE_GROCY: ${ALLOW_PRIVATE_GROCY:-false}
       RATE_LIMIT_CONNECTION_PER_MINUTE: ${RATE_LIMIT_CONNECTION_PER_MINUTE:-10}
       RATE_LIMIT_PROXY_PER_5MINUTES: ${RATE_LIMIT_PROXY_PER_5MINUTES:-600}
+      # External origin for QR-label deep links (iteration #48): set it to the
+      # address users reach the server by (e.g. https://pantrify.example.com)
+      # and printed QR codes open records in any phone browser. Empty keeps
+      # the in-app-only kladovaya:// scheme. Runtime value — no rebuild needed.
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

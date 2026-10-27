@@ -29,7 +29,7 @@ Grocy REST API (4.7.x) — заголовок GROCY-API-KEY (опционале�
 | Офлайн-очередь | `src/modules/offline/*` | IndexedDB-очередь мутаций, FIFO-синхронизация, оптимистичные патчи кэша, контроллер автосинхронизации |
 | i18n | `src/i18n/*` | next-intl, словари ru/en, локаль в cookie |
 | PWA | `public/sw.js`, `public/manifest.webmanifest` | Precache оболочки, network-first для GET /api/grocy с офлайн-фолбэком в кэш |
-| CSP-nonce | `src/middleware.ts` | Per-request CSP `nonce + strict-dynamic` для script-src (без unsafe-inline в prod) |
+| CSP-nonce | `src/proxy.ts` | Per-request CSP `nonce + strict-dynamic` для script-src (без unsafe-inline в prod); middleware→proxy — конвенция Next 16 (#48) |
 
 ## Свои данные Grocy (0.4.0 → 0.7.0)
 
