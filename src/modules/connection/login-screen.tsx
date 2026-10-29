@@ -42,8 +42,13 @@ export function LoginScreen({ mode, envUrl }: { mode: LoginMode; envUrl: string 
   const [apiKey, setApiKey] = useState("");
   const [urlError, setUrlError] = useState(false);
 
-  const effectiveUrl = mode === "key" ? envUrl : url.trim();
-  const insecure = typeof effectiveUrl === "string" && effectiveUrl.startsWith("http://");
+  // Iteration #56: warn only about URLs THIS user is choosing. The
+  // deployer-pinned env target (mode "key") is trusted topology — TLS is
+  // typically terminated at the reverse proxy in front of the app (nginx),
+  // and the internal hop to Grocy is plain HTTP on purpose. Scolding end
+  // users about a URL they cannot change was noise; the same trust level as
+  // the SSRF guard, which never checks env targets either.
+  const insecure = mode === "url+key" && url.trim().startsWith("http://");
 
   const submit = (targetUrl: string, key: string | undefined) => {
     connect.mutate(

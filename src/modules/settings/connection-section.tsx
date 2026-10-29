@@ -20,8 +20,13 @@ export function ConnectionSection() {
   const [url, setUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
 
-  const effectiveUrl = url.length > 0 ? url : (status?.baseUrl ?? "");
-  const insecure = effectiveUrl.startsWith("http://");
+  // Iteration #56: warn only about URLs this user is choosing — the typed
+  // value, or the current connection when it is their own cookie session.
+  // A deployer-pinned env target is trusted topology (TLS usually ends at
+  // the reverse proxy; the internal hop to Grocy is plain HTTP by design),
+  // so no warning for it — same trust level as the SSRF guard.
+  const chosenUrl = url.length > 0 ? url : (status?.source === "env" ? "" : (status?.baseUrl ?? ""));
+  const insecure = chosenUrl.startsWith("http://");
 
   const onSubmit = (event: React.FormEvent) => {
     event.preventDefault();

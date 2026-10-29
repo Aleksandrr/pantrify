@@ -52,3 +52,29 @@ describe("ConnectionSection — demo kiosk profile (iteration #54, MSW)", () => 
     expect(screen.queryByText(/Демо-режим/)).not.toBeInTheDocument();
   });
 });
+
+describe("ConnectionSection — insecure warning scope (iteration #56, MSW)", () => {
+  it("source=env with an http base URL: NO warning — deployer topology is trusted", async () => {
+    server.use(
+      http.get(`${ORIGIN}/api/connection`, () =>
+        HttpResponse.json({ connected: true, baseUrl: "http://192.168.1.10:8080", source: "env", hasKey: false }),
+      ),
+    );
+    renderSection();
+
+    expect(await screen.findByText("Подключено")).toBeInTheDocument();
+    // TLS ends at the reverse proxy; the internal hop is plain HTTP by design.
+    expect(screen.queryByText(/http без TLS/)).not.toBeInTheDocument();
+  });
+
+  it("source=cookie with an http base URL: the warning stays — the user's own choice", async () => {
+    server.use(
+      http.get(`${ORIGIN}/api/connection`, () =>
+        HttpResponse.json({ connected: true, baseUrl: "http://192.168.1.10:8080", source: "cookie", hasKey: false }),
+      ),
+    );
+    renderSection();
+
+    expect(await screen.findByText(/http без TLS/)).toBeInTheDocument();
+  });
+});

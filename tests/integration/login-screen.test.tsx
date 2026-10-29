@@ -154,10 +154,14 @@ describe("LoginScreen (integration, MSW)", () => {
     expect(posted).toEqual([]);
   });
 
-  it("key mode with an http env server warns too", () => {
+  it("key mode with an http env server: NO warning — deployer topology is trusted (iteration #56)", () => {
     server.use(loginHandler(200, { connected: true, source: "cookie" }));
     renderLogin("key", "http://192.168.1.10:8080");
 
-    expect(screen.getByRole("alert")).toHaveTextContent("http без TLS");
+    // TLS ends at the reverse proxy in front of the app; the internal hop
+    // to Grocy is plain HTTP by design — end users cannot change it anyway.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/http без TLS/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Ключ API")).toBeInTheDocument();
   });
 });
