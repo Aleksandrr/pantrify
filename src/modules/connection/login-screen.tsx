@@ -1,6 +1,6 @@
 "use client";
 
-import { LockKeyhole, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,9 +21,11 @@ export type LoginMode = "url+key" | "key";
  *
  * - mode "url+key": no GROCY_BASE_URL in the env — the form asks for BOTH
  *   the Grocy address and the API key (self-hosted first run).
- * - mode "key": the deployer pinned GROCY_BASE_URL — the server line is
- *   fixed, only the per-user API key is entered (multi-user households:
- *   every Grocy user signs in with their own key).
+ * - mode "key": the deployer pinned GROCY_BASE_URL — the server is NOT
+ *   shown (iteration #55: the fixed env line was dropped from the form);
+ *   only the per-user API key is entered (multi-user households: every
+ *   Grocy user signs in with their own key). The pinned url still travels
+ *   with the submit, so the probe hits the right server.
  *
  * The key stays optional at this layer on purpose: the public demo instance
  * answers without one, and POST /api/connection probes the key live before
@@ -97,15 +99,6 @@ export function LoginScreen({ mode, envUrl }: { mode: LoginMode; envUrl: string 
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border bg-card p-6 shadow-sm" noValidate>
-          {mode === "key" && envUrl !== null && (
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">{t("serverLabel")}</span>
-              <p className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">
-                <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate">{envUrl}</span>
-              </p>
-            </div>
-          )}
           {mode === "url+key" && (
             <div className="space-y-2">
               <Label htmlFor="login-url">{t("urlLabel")}</Label>

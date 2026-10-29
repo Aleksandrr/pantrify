@@ -410,7 +410,6 @@ const ru = {
   },
   login: {
     subtitle: "Вход в ваш Grocy",
-    serverLabel: "Сервер Grocy",
     urlLabel: "Адрес сервера Grocy",
     urlPlaceholder: "https://grocy.example.com",
     keyLabel: "Ключ API",

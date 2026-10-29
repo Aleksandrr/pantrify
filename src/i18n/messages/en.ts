@@ -412,7 +412,6 @@ const en: typeof ru = {
   },
   login: {
     subtitle: "Sign in to your Grocy",
-    serverLabel: "Grocy server",
     urlLabel: "Grocy server address",
     urlPlaceholder: "https://grocy.example.com",
     keyLabel: "API key",

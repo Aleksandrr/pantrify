@@ -65,12 +65,14 @@ describe("LoginScreen (integration, MSW)", () => {
     expect(screen.queryByText("https://grocy.example.com")).not.toBeInTheDocument();
   });
 
-  it("key mode: the env server is pinned, no address input", () => {
+  it("key mode: no address input and no server line — only the key field", () => {
     server.use(loginHandler(200, { connected: true, source: "cookie" }));
     renderLogin("key", "https://grocy.example.com");
 
     expect(screen.queryByLabelText("Адрес сервера Grocy")).not.toBeInTheDocument();
-    expect(screen.getByText("https://grocy.example.com")).toBeInTheDocument();
+    // iteration #55: the pinned env server is not rendered on the form
+    expect(screen.queryByText("https://grocy.example.com")).not.toBeInTheDocument();
+    expect(screen.queryByText("Сервер Grocy")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Ключ API")).toBeInTheDocument();
     // the deployer fixed the server: the demo preset makes no sense here
     expect(screen.queryByRole("button", { name: /Демо Grocy/ })).not.toBeInTheDocument();

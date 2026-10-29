@@ -1198,3 +1198,22 @@ Work Log:
 Stage Summary:
 - Релиз 0.28.0+build.N: download/deploy-0.28.0.zip, download/github-0.28.0.zip, SHA256SUMS.txt, kladovaya-sbom.json.
 - Запрос закрыт полностью: DEMO_MODE=true/false (без экрана входа, только демо, fail-closed киоск) в .env/compose/deploy.sh/README-DEPLOY; все три источника CSP-ошибок + metadataBase + ENVIRONMENT_FALLBACK закрыты (консоль и лог чисты — живая верификация); SAST/DAST/ZAP max — 0 реальных уязвимостей (метод-гвард на edge — единственный код-фикс по итогам).
+
+---
+Task ID: 55
+Agent: main (Z.ai)
+Task: Итерация #55 — убрать отображение сервера с экрана входа: если env-URL задан, показывать только поле API-ключа
+
+Work Log:
+- Триггер: «Давай уберём отображение сервера на экране входа - я ж говорил, что если он задан - показывать только поле API». Правка одного экрана: login-screen.tsx — удалён блок read-only плашки с envUrl (строка «Сервер Grocy» + иконка замка) из key-режима; режим url+key не тронут вовсе.
+- Поведение сохранено: envUrl по-прежнему уходит с сабмитом (probe бьёт в зафиксированный сервер), предупреждение http без TLS живо (о транспорте, а не об отображении), демонстрационная кнопка только в url+key. Уборка: LockKeyhole из импортов, i18n-ключ login.serverLabel (ru/en) удалён как неиспользуемый; README-DEPLOY — уточнение «адрес на форме не показывается».
+- Тесты: login-screen.test.tsx key-mode переписан — queryByText(envUrl) и queryByText(«Сервер Grocy») NOT in document, поле ключа присутствует; остальные 9 не тронуты.
+- Ворота: tsc 0; eslint 0 err (тест-файлы вне линта по конфигу); vitest 624/624 (59 файлов); prod build ✓.
+- Живая проверка (agent-browser, дев :3000, env GROCY_BASE_URL=https://demo.grocy.info): key-экран — только «Ключ API» и «Войти», DOM без адреса сервера, консоль чиста; вход без ключа → оболочка с живыми данными (сабмит ушёл в pinned env-URL); Аккаунт → «Выйти» → снова key-экран; 360px scrollWidth=360. Скриншоты: scripts/iter55-login-{keymode,mobile}.png.
+- Инцидент окружения (третий раз): .env песочницы снова потерян (остался только DATABASE_URL) — SESSION_SECRET перегенерирован, GROCY_BASE_URL/PUBLIC_APP_URL восстановлены; зеркало /tmp/my-project синхронизировано 6 файлами.
+- Ритуал: VERSION 0.28.1; CHANGELOG; tz.md §7 (#55); код-коммит → build-release.sh 0.28.1 → SBOM (зависимости не менялись) → верификация архивов → релиз-коммит.
+
+Stage Summary:
+- Релиз 0.28.1+build.N: download/deploy-0.28.1.zip, download/github-0.28.1.zip, SHA256SUMS.txt, kladovaya-sbom.json.
+- Запрос закрыт полностью: строка сервера убрана с экрана входа — при заданном env-URL форма показывает только поле API-ключа; поток входа (probe по pinned URL → сессия → оболочка → выход) не задет.
+- 624/624 тестов, tsc/eslint 0, prod build ✓.
