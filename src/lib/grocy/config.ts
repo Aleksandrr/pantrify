@@ -136,6 +136,29 @@ export async function resolveConnection(): Promise<ResolvedConnection | null> {
   return null;
 }
 
+/**
+ * Login gate (iteration #53): decide whether the page renders the app or the
+ * login screen. Pure on the resolved connection so it is unit-testable
+ * without a request context.
+ *
+ * - cookie session (any, even a keyless demo one) -> the app: the user has
+ *   explicitly connected from this browser before
+ * - env connection WITH an API key -> the app: headless single-user mode
+ *   (deployer pinned GROCY_API_KEY)
+ * - env connection WITHOUT a key -> login screen with the key field only
+ *   (the URL field is fixed by the deployer; every Grocy user enters their
+ *   own key — multi-user households)
+ * - no connection at all -> login screen with URL + key fields
+ */
+export type LoginGate = { kind: "app" } | { kind: "login"; mode: "url+key" | "key"; envUrl: string | null };
+
+export function loginGateFrom(resolved: ResolvedConnection | null): LoginGate {
+  if (resolved === null) return { kind: "login", mode: "url+key", envUrl: null };
+  if (resolved.source === "cookie") return { kind: "app" };
+  if (resolved.connection.apiKey) return { kind: "app" };
+  return { kind: "login", mode: "key", envUrl: resolved.connection.baseUrl };
+}
+
 export function grocyApiUrl(connection: GrocyConnection, pathSegments: readonly (string | number)[], search: string): string {
   const base = new URL(connection.baseUrl);
   // Namespace guard (iteration #34, defense-in-depth): dot-segments must not

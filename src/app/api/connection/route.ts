@@ -75,6 +75,9 @@ async function probe(baseUrl: string, apiKey?: string): Promise<
       cache: "no-store",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
+    // A keyless/invalid login against a private instance 401s right here:
+    // report it as "key rejected", not as an unreachable server (iteration #53).
+    if (info.status === 401 || info.status === 403) return { ok: false, reason: "unauthorized" };
     if (!info.ok) return { ok: false, reason: "network" };
     const parsed: unknown = await info.json().catch(() => null);
     const version =
@@ -162,25 +165,31 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const sealed = sealConnection(apiKey !== undefined ? { baseUrl, apiKey } : { baseUrl });
+  if (!sealed) {
+    // Without SESSION_SECRET the cookie cannot be sealed — a "successful"
+    // login would silently skip storing the session and loop back to the
+    // login screen (iteration #53). Fail loudly instead.
+    console.error("[connection] SESSION_SECRET is not configured: refusing to store the session");
+    return NextResponse.json(
+      { error: { code: "server_not_configured", message: "SESSION_SECRET is not configured" } },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const status: ConnectionStatus & { grocyVersion?: string | null } = {
     connected: true,
     baseUrl,
-    source: sealed ? "cookie" : "env",
+    source: "cookie",
     hasKey: Boolean(apiKey),
     grocyVersion: probeResult.version,
   };
   const response = NextResponse.json(status, { headers: { "Cache-Control": "no-store" } });
-  if (sealed) {
-    response.cookies.set(CONNECTION_COOKIE, sealed, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: isHttps(req),
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
-  } else {
-    console.warn("[connection] SESSION_SECRET is not configured: cookie not set");
-  }
+  response.cookies.set(CONNECTION_COOKIE, sealed, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isHttps(req),
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
   return response;
 }
 

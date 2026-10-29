@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider } from "next-themes";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
 import { UserMenuButton } from "@/modules/user/user-menu";
@@ -13,6 +13,15 @@ import { registerDefaultHandlers } from "../msw-server";
 
 const ORIGIN = "http://localhost:3000";
 const TS = "2026-10-18 12:00:00";
+
+const refreshMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: refreshMock }),
+}));
+
+beforeEach(() => {
+  refreshMock.mockReset();
+});
 
 function renderUserMenu(
   onNavigateSettings: () => void = () => undefined,
@@ -102,5 +111,31 @@ describe("UserMenuButton (integration, MSW)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Аккаунт" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Журнал" }));
     expect(onNavigateJournal).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Sign out for env-key sessions (headless deploy)", async () => {
+    registerDefaultHandlers(ORIGIN); // /api/connection -> source: "env"
+    server.use(http.get(`${ORIGIN}/api/grocy/user`, () => HttpResponse.json([])));
+    renderUserMenu();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Аккаунт" }));
+    expect(screen.queryByRole("menuitem", { name: "Выйти" })).not.toBeInTheDocument();
+  });
+
+  it("Sign out drops the cookie session and refreshes the route (iteration #53)", async () => {
+    registerDefaultHandlers(ORIGIN);
+    server.use(
+      http.get(`${ORIGIN}/api/connection`, () =>
+        HttpResponse.json({ connected: true, baseUrl: "https://grocy.example.com", source: "cookie", hasKey: true }),
+      ),
+      http.get(`${ORIGIN}/api/grocy/user`, () => HttpResponse.json([])),
+      http.delete(`${ORIGIN}/api/connection`, () => HttpResponse.json({ connected: false })),
+    );
+    renderUserMenu();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Аккаунт" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Выйти" }));
+
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
   });
 });

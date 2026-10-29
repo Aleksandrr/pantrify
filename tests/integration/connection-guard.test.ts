@@ -107,6 +107,32 @@ describe("connection route — SSRF guard (iteration #34, A01)", () => {
   });
 });
 
+describe("connection route — login screen support (iteration #53)", () => {
+  it("500 server_not_configured and NO cookie when SESSION_SECRET is missing (no silent login loop)", async () => {
+    const saved = process.env.SESSION_SECRET;
+    delete process.env.SESSION_SECRET;
+    try {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ grocy_version: { Version: "4.7.1" } }), { status: 200 }),
+      );
+      const res = await POST(makeRequest(JSON.stringify({ url: "https://demo.grocy.info", apiKey: "k" })));
+      expect(res.status).toBe(500);
+      await expect(res.json()).resolves.toMatchObject({ error: { code: "server_not_configured" } });
+      expect(res.headers.getSetCookie()).toHaveLength(0);
+    } finally {
+      process.env.SESSION_SECRET = saved;
+    }
+  });
+
+  it("401 from Grocy /api/system/info maps to unauthorized (key rejected), not network", async () => {
+    fetchMock.mockResolvedValue(new Response("unauthorized", { status: 401 }));
+    const res = await POST(makeRequest(JSON.stringify({ url: "https://grocy.example.com", apiKey: "nope" })));
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toMatchObject({ error: { code: "unauthorized" } });
+    expect(fetchMock).toHaveBeenCalledOnce(); // probe stopped at system/info
+  });
+});
+
 describe("connection route — rate limiting (iteration #34, A07)", () => {
   it("429 + Retry-After + no-store after the per-minute budget is spent", async () => {
     process.env.RATE_LIMIT_CONNECTION_PER_MINUTE = "2";

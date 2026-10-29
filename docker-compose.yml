@@ -9,10 +9,14 @@ services:
     ports:
       - "${PANTRIFY_PORT:-3000}:3000"
     environment:
-      # Grocy instance the BFF proxies to (override in .env, or configure via UI)
-      GROCY_BASE_URL: ${GROCY_BASE_URL:-https://demo.grocy.info}
+      # Grocy instance the BFF proxies to. Login screen (iteration #53):
+      # - URL not set -> the login form asks for BOTH the address and the key;
+      # - URL set, key empty -> the form asks for the per-user API key only
+      #   (every Grocy user signs in with their own key);
+      # - URL + key set -> headless single-user mode, no login screen at all.
+      GROCY_BASE_URL: ${GROCY_BASE_URL:-}
       GROCY_API_KEY: ${GROCY_API_KEY:-}
-      # REQUIRED in production: key for encrypting the connection cookie
+      # REQUIRED in production: key for encrypting the login session cookie
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
       # Public internet profile (iteration #34): SSRF guard + rate limits
       ALLOW_PRIVATE_GROCY: ${ALLOW_PRIVATE_GROCY:-false}
@@ -24,7 +28,10 @@ services:
       # the in-app-only kladovaya:// scheme. Runtime value — no rebuild needed.
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # The app itself, not the BFF proxy (iteration #53): with no connection
+      # configured the proxy 503s by design (login screen state) — a healthy
+      # container must not flip unhealthy because nobody logged in yet.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/connection').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       start_period: 15s

@@ -1,9 +1,11 @@
 "use client";
 
-import { FileSpreadsheet, History, Monitor, MoonStar, Settings2, Sun } from "lucide-react";
+import { FileSpreadsheet, History, LogOut, Monitor, MoonStar, Settings2, Sun } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
+import { useDisconnect, useConnectionStatus } from "@/modules/connection/use-connection";
 import { UserAvatar } from "./user-avatar";
 import { useCurrentUser, userDisplayName } from "./use-current-user";
 import {
@@ -38,8 +40,21 @@ export function UserMenuButton({
 }) {
   const tNav = useTranslations("nav");
   const tSettings = useTranslations("settings");
+  const tLogin = useTranslations("login");
   const { theme, setTheme } = useTheme();
   const { data: user } = useCurrentUser();
+  // Sign out (iteration #53): only for cookie sessions — when the deployer
+  // pinned GROCY_API_KEY the env takes over after the cookie is dropped and
+  // "logging out" would be a lie.
+  const { data: connection } = useConnectionStatus();
+  const disconnect = useDisconnect();
+  const router = useRouter();
+  const onLogout = () => {
+    // The login gate lives in the server component (page.tsx): a refresh
+    // re-evaluates it — either back to the login screen, or straight into
+    // the app on env-key fallback.
+    disconnect.mutate(undefined, { onSuccess: () => router.refresh() });
+  };
   // next-themes: avoid hydration mismatch — the stored theme is only trusted
   // after mount (SSR snapshot is "system", same as the server-rendered value).
   const mounted = useSyncExternalStore(
@@ -118,6 +133,15 @@ export function UserMenuButton({
           <Settings2 className="size-4" aria-hidden />
           {tNav("settings")}
         </DropdownMenuItem>
+        {connection?.source === "cookie" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onLogout} disabled={disconnect.isPending} className="text-destructive focus:text-destructive">
+              <LogOut className="size-4" aria-hidden />
+              {tLogin("logout")}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

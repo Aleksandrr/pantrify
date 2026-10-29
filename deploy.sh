@@ -39,14 +39,18 @@ IMAGE="pantrify:${VERSION}"
 check_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     if [[ $NON_INTERACTIVE -eq 1 ]]; then
-      die ".env not found. Copy .env.example to .env and fill GROCY_BASE_URL / SESSION_SECRET."
+      die ".env not found. Copy .env.example to .env and set SESSION_SECRET (GROCY_BASE_URL is optional — the login screen will ask)."
     fi
     log "No .env found — creating one from the template."
     cp "$(dirname "$0")/.env.example" "$ENV_FILE"
   fi
   # shellcheck disable=SC1090
   set -a; source "$ENV_FILE"; set +a
-  [[ -n "${GROCY_BASE_URL:-}" ]] || die "GROCY_BASE_URL is not set in .env"
+  # GROCY_BASE_URL is optional (iteration #53): unset -> the login screen
+  # asks for the address too; set without a key -> per-user key login.
+  if [[ -z "${GROCY_BASE_URL:-}" ]]; then
+    log "GROCY_BASE_URL is not set — the login screen will ask for it on first run."
+  fi
   if [[ -z "${SESSION_SECRET:-}" || "$SESSION_SECRET" == "change-me-openssl-rand-hex-32" ]]; then
     log "Generating SESSION_SECRET (openssl rand -hex 32)…"
     local secret
@@ -67,8 +71,8 @@ show_plan() {
   ----------------
   Image:      ${IMAGE}
   Port:       ${PANTRIFY_PORT:-3000} -> 3000
-  Grocy:      ${GROCY_BASE_URL}
-  API key:    $([[ -n "${GROCY_API_KEY:-}" ]] && echo "set" || echo "not set (demo mode or session auth)")
+  Grocy:      ${GROCY_BASE_URL:-(asked on the login screen)}
+  API key:    $([[ -n "${GROCY_API_KEY:-}" ]] && echo "set (headless mode — no login screen)" || echo "not set (per-user login on the screen)")
   Steps:      docker compose build -> up -d -> healthcheck -> smoke test
 
 EOF
@@ -82,14 +86,17 @@ confirm() {
 
 smoke() {
   local base="http://127.0.0.1:${PANTRIFY_PORT:-3000}"
-  log "Smoke test: GET / and /api/grocy/system/info"
+  log "Smoke test: GET / and /api/connection"
   for i in $(seq 1 30); do
     if curl -sf -o /dev/null "$base/"; then break; fi
     [[ $i -eq 30 ]] && die "App did not become reachable at $base/"
     sleep 2
   done
-  curl -sf "$base/api/grocy/system/info" >/dev/null || die "BFF proxy smoke failed at $base/api/grocy/system/info"
-  log "Smoke OK: app is live and the Grocy proxy answers."
+  # /api/connection, not the BFF proxy (iteration #53): with no Grocy
+  # connection yet the proxy 503s by design — that is the login screen
+  # state, not a broken deployment.
+  curl -sf "$base/api/connection" >/dev/null || die "App smoke failed at $base/api/connection"
+  log "Smoke OK: app is live (connection endpoint answers)."
 }
 
 main() {
@@ -105,8 +112,8 @@ main() {
   cat <<EOF
 
   Done. Pantrify is running on port ${PANTRIFY_PORT:-3000}.
-  Open http://<this-host>:${PANTRIFY_PORT:-3000} and check the connection screen
-  if you want to point it at a different Grocy instance than ${GROCY_BASE_URL}.
+  Open http://<this-host>:${PANTRIFY_PORT:-3000} — the login screen asks for the
+  Grocy address and the per-user API key (unless GROCY_API_KEY is set in .env).
 
 EOF
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grocyApiUrl, normalizeBaseUrl, openConnection, sealConnection } from "@/lib/grocy/config";
+import { grocyApiUrl, loginGateFrom, normalizeBaseUrl, openConnection, sealConnection } from "@/lib/grocy/config";
 
 process.env.SESSION_SECRET = "a".repeat(64);
 
@@ -77,6 +77,39 @@ describe("grocyApiUrl", () => {
     expect(grocyApiUrl({ baseUrl: "https://host" }, ["stock"], "XTransformPort=3000&order=name")).toBe(
       "https://host/api/stock?order=name",
     );
+  });
+});
+
+describe("loginGateFrom (iteration #53)", () => {
+  it("no connection at all -> login asking for url + key", () => {
+    expect(loginGateFrom(null)).toEqual({ kind: "login", mode: "url+key", envUrl: null });
+  });
+  it("env url without a key -> login with the key field only, env url pinned", () => {
+    expect(loginGateFrom({ connection: { baseUrl: "https://grocy.example.com" }, source: "env" })).toEqual({
+      kind: "login",
+      mode: "key",
+      envUrl: "https://grocy.example.com",
+    });
+  });
+  it("env url with a key -> straight into the app (headless single user)", () => {
+    expect(
+      loginGateFrom({ connection: { baseUrl: "https://grocy.example.com", apiKey: "k" }, source: "env" }),
+    ).toEqual({ kind: "app" });
+  });
+  it("cookie session with a key -> app", () => {
+    expect(
+      loginGateFrom({ connection: { baseUrl: "https://grocy.example.com", apiKey: "k" }, source: "cookie" }),
+    ).toEqual({ kind: "app" });
+  });
+  it("cookie session without a key (demo) -> app — no login loop after a keyless connect", () => {
+    expect(loginGateFrom({ connection: { baseUrl: "https://demo.grocy.info" }, source: "cookie" })).toEqual({
+      kind: "app",
+    });
+  });
+  it("cookie session beats the env url+key (user switched instance via UI)", () => {
+    expect(
+      loginGateFrom({ connection: { baseUrl: "https://other.example.net", apiKey: "u" }, source: "cookie" }),
+    ).toEqual({ kind: "app" });
   });
 });
 

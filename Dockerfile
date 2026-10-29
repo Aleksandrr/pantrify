@@ -43,7 +43,10 @@ ENV HOSTNAME=0.0.0.0
 
 EXPOSE 3000
 
+# HEALTHCHECK probes the app itself (iteration #53): with no Grocy
+# connection configured the BFF proxy answers 503 by design (login screen
+# state), while /api/connection stays 200 whenever the server is up.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/grocy/system/info').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/connection').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "server.js"]
