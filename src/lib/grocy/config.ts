@@ -84,8 +84,14 @@ function parseSealed(value: unknown): GrocyConnection | null {
   // Iteration #34 (public profile): cookies sealed BEFORE the SSRF guard may
   // carry private IP literals — reject them here (pure check, no DNS; a
   // re-connection through the guarded POST is the legitimate path).
+  // Iteration #58: the deployer-pinned env target is exempt — same trust
+  // level as the env branch of resolveConnection (which never checks);
+  // otherwise a LAN "key" login would seal fine and then loop on the login
+  // screen forever (the #53 silent-loop bug class).
   const host = new URL(normalized).hostname.replace(/^\[|\]$/g, "");
-  if (process.env.ALLOW_PRIVATE_GROCY !== "true" && isPrivateIpLiteral(host)) return null;
+  if (process.env.ALLOW_PRIVATE_GROCY !== "true" && isPrivateIpLiteral(host) && !isEnvPinnedTarget(normalized)) {
+    return null;
+  }
   const key = typeof record.key === "string" && record.key.length > 0 ? record.key : undefined;
   return { baseUrl: normalized, apiKey: key };
 }
@@ -112,6 +118,20 @@ export function normalizeBaseUrl(input: string): string | null {
   if (url.hash !== "") return null;
   const path = url.pathname.replace(/\/+$/, "");
   return `${url.protocol}//${url.host}${path}`;
+}
+
+/**
+ * Iteration #58: is this URL the deployer-pinned GROCY_BASE_URL?
+ *
+ * The env target carries deployer trust — resolveConnection proxies to it
+ * WITHOUT any SSRF check, and README-DEPLOY has always promised the same
+ * for logins. Mode "key" login resubmits the pinned URL verbatim, so an
+ * exact (normalized) match is the honest boundary of that trust: one URL,
+ * zero widening. Anything else a user types goes through the guard as usual.
+ */
+export function isEnvPinnedTarget(baseUrl: string): boolean {
+  const envUrl = normalizeBaseUrl(process.env.GROCY_BASE_URL ?? "");
+  return envUrl !== null && envUrl === baseUrl;
 }
 
 export interface ResolvedConnection {

@@ -1258,3 +1258,21 @@ Stage Summary:
 - Релиз 0.28.3+build.N: download/deploy-0.28.3.zip, download/github-0.28.3.zip, SHA256SUMS.txt, kladovaya-sbom.json.
 - Запрос закрыт: причина 403 найдена и названа (nginx не передаёт Host — фикс proxy_set_header Host $http_host), приложение больше не маскирует отказ origin-гейта под сетевую ошибку; пользователю выдан точный конфиг-фикс.
 - 629/629 тестов, tsc/eslint 0, prod build ✓.
+
+---
+Task ID: 58
+Agent: main (Z.ai)
+Task: Итерация #58 — живой инцидент (продолжение #57): 400 Bad Request на вводе ключа при env http://ap:8091 — SSRF-гвард блокирует LAN-цель из GROCY_BASE_URL
+
+Work Log:
+- Триггер: после фикса Host (#57) POST /api/connection дошёл до SSRF-гарда — assertPublicGrocyTarget резолвит env-хост «ap» в 192.168.x.x и отклонял цель 400 forbidden_target ДО probe; вход в режиме «только ключ» на LAN был невозможен без ALLOW_PRIVATE_GROCY=true, хотя README-DEPLOY всегда обещал «env-цель не проверяется — она принадлежит деплойеру». Код догнал документацию (L2, план согласован с человеком).
+- П.1 Точка доверия: isEnvPinnedTarget в lib/grocy/config.ts — точное совпадение с GROCY_BASE_URL после нормализации (трейлинг-слэш прощается). POST /api/connection: гвард обходится только для env-цели; parseSealed: запечатанная cookie с приватным IP-литералом env-цели открывается (иначе — молчаливый вечный цикл экрана входа, класс бага #53). Уровень доверия = env-ветка resolveConnection, которая проксирует на env-цель без проверок всегда: поверхность расширяется ровно на один URL, уже доступный BFF без гарда — нового SSRF-вектора нет. Ручной ввод приватных адресов (url+key, настройки) — под гардом; ALLOW_PRIVATE_GROCY не тронут.
+- П.2 Тесты 629 → 637 (+8): integration — env-pinned DNS-хост (резолв в 192.168.0.7) проходит без флага с запечаткой cookie и двумя probe-запросами (info+settings), env-pinned приватный IP-литерал проходит, чужой приватный URL при заданном env — 400 без единого fetch, exemption не расширяется при пустом env; unit — isEnvPinnedTarget (нормализация/мусор/пустой env), parseSealed env-match открывается / чужой приватный литерал остаётся отвергнут (fail secure). GROCY_BASE_URL сбрасывается в beforeEach/afterEach гвардов.
+- Ворота: tsc 0; eslint 0; vitest 637/637 (59 файлов); prod build ✓.
+- Живая верификация (scripts/iter58-verify.mjs, дев :3000, env GROCY_BASE_URL=http://127.0.0.1:9999 — loopback, максимально блокируемый диапазон, мок-Grocy на этом порту): POST env-цели с ключом → 200, cookie pantrify-conn запечатана, grocyVersion «4.7.1-mock», мок получил ровно 2 запроса; POST чужого loopback-порта → 400 forbidden_target, исходящих запросов 0. VERDICT: PASS.
+- Ритуал: VERSION 0.28.4; CHANGELOG; tz.md §7 (#58); код-коммит → build-release.sh 0.28.4 → SBOM → верификация архивов → релиз-коммит.
+
+Stage Summary:
+- Релиз 0.28.4+build.N: download/deploy-0.28.4.zip, download/github-0.28.4.zip, SHA256SUMS.txt, kladovaya-sbom.json.
+- Запрос закрыт полностью: вход по ключу на LAN-цели из GROCY_BASE_URL работает из коробки (без ALLOW_PRIVATE_GROCY); чужие приватные URL по-прежнему блокируются до probe.
+- 637/637 тестов, tsc/eslint 0, prod build ✓.

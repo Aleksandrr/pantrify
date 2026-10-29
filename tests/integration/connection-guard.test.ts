@@ -39,12 +39,14 @@ beforeEach(() => {
   delete process.env.RATE_LIMIT_CONNECTION_PER_MINUTE;
   delete process.env.ALLOW_PRIVATE_GROCY;
   delete process.env.DEMO_MODE;
+  delete process.env.GROCY_BASE_URL;
 });
 
 afterEach(() => {
   delete process.env.RATE_LIMIT_CONNECTION_PER_MINUTE;
   delete process.env.ALLOW_PRIVATE_GROCY;
   delete process.env.DEMO_MODE;
+  delete process.env.GROCY_BASE_URL;
 });
 
 describe("connection route — SSRF guard (iteration #34, A01)", () => {
@@ -106,6 +108,51 @@ describe("connection route — SSRF guard (iteration #34, A01)", () => {
     const res = await POST(makeRequest(JSON.stringify({ url: "http://127.0.0.1:9999" })));
     expect(res.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe("connection route — env-pinned target exemption (iteration #58)", () => {
+  it("mode 'key' login against a private env-pinned hostname passes WITHOUT ALLOW_PRIVATE_GROCY", async () => {
+    // Live incident: GROCY_BASE_URL=http://ap:8091 resolves into 192.168.x.x
+    // on the LAN — the guard blocked the resubmitted pinned URL with 400
+    // forbidden_target and login was impossible without the env escape hatch.
+    process.env.GROCY_BASE_URL = "http://ap:8091";
+    lookupMock.mockResolvedValue([{ address: "192.168.0.7", family: 4 }]);
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ grocy_version: { Version: "4.7.1" } }), { status: 200 }),
+    );
+    const res = await POST(makeRequest(JSON.stringify({ url: "http://ap:8091", apiKey: "k" })));
+    expect(res.status).toBe(200);
+    // key present -> two probe fetches: /api/system/info + /api/user/settings
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const cookie = res.headers.getSetCookie()[0] ?? "";
+    expect(cookie).toContain("pantrify-conn=");
+  });
+
+  it("env-pinned private IP literal passes too (no DNS needed, cookie roundtrip)", async () => {
+    process.env.GROCY_BASE_URL = "http://192.168.1.10:8080/"; // trailing slash — must still match
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ grocy_version: { Version: "4.7.1" } }), { status: 200 }),
+    );
+    const res = await POST(makeRequest(JSON.stringify({ url: "http://192.168.1.10:8080", apiKey: "k" })));
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // system/info + user/settings
+  });
+
+  it("a DIFFERENT private URL is still blocked even when GROCY_BASE_URL is set", async () => {
+    process.env.GROCY_BASE_URL = "http://ap:8091";
+    const res = await POST(makeRequest(JSON.stringify({ url: "http://192.168.1.1:8080" })));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error: { code: "forbidden_target" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("the exemption does not widen when GROCY_BASE_URL is unset (url+key first run)", async () => {
+    lookupMock.mockResolvedValue([{ address: "10.0.0.7", family: 4 }]);
+    const res = await POST(makeRequest(JSON.stringify({ url: "http://ap:8091" })));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error: { code: "forbidden_target" } });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
+import { CONNECTION_COOKIE, isEnvPinnedTarget, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
 import { isDemoModeEnv } from "@/lib/grocy/demo";
 import { assertPublicGrocyTarget } from "@/lib/grocy/private-network-guard";
 import { isTrustedOrigin } from "@/lib/http-origin-guard";
@@ -156,13 +156,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const apiKey = parsed.data.apiKey && parsed.data.apiKey.trim().length > 0 ? parsed.data.apiKey.trim() : undefined;
 
   // SSRF guard (iteration #34): reject private/loopback/link-local targets
-  // BEFORE the probe fetches anything.
-  const verdict = await assertPublicGrocyTarget(baseUrl);
-  if (!verdict.ok) {
-    return NextResponse.json(
-      { error: { code: "forbidden_target", message: "Private network targets are not allowed" } },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
-    );
+  // BEFORE the probe fetches anything. Iteration #58: the deployer-pinned
+  // env target is exempt — the BFF would proxy to it unguarded anyway
+  // (resolveConnection never checks env), and mode "key" login resubmits
+  // that exact URL. Exact match only: user-typed private URLs stay blocked.
+  if (!isEnvPinnedTarget(baseUrl)) {
+    const verdict = await assertPublicGrocyTarget(baseUrl);
+    if (!verdict.ok) {
+      return NextResponse.json(
+        { error: { code: "forbidden_target", message: "Private network targets are not allowed" } },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
+      );
+    }
   }
 
   const probeResult = await probe(baseUrl, apiKey);

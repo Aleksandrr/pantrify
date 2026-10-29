@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_GROCY_URL, isDemoModeEnv } from "@/lib/grocy/demo";
-import { grocyApiUrl, loginGateFrom, normalizeBaseUrl, openConnection, sealConnection } from "@/lib/grocy/config";
+import {
+  grocyApiUrl,
+  isEnvPinnedTarget,
+  loginGateFrom,
+  normalizeBaseUrl,
+  openConnection,
+  sealConnection,
+} from "@/lib/grocy/config";
 
 process.env.SESSION_SECRET = "a".repeat(64);
 
@@ -206,5 +213,59 @@ describe("parseSealed SSRF regression (iteration #34)", () => {
   it("public hosts keep working", () => {
     const sealed = sealConnection({ baseUrl: "https://demo.grocy.info" });
     expect(openConnection(sealed ?? "")).toEqual({ baseUrl: "https://demo.grocy.info" });
+  });
+});
+
+describe("isEnvPinnedTarget (iteration #58)", () => {
+  const savedUrl = process.env.GROCY_BASE_URL;
+
+  it("exact match after normalization (trailing slash in env)", () => {
+    process.env.GROCY_BASE_URL = "http://ap:8091/";
+    try {
+      expect(isEnvPinnedTarget("http://ap:8091")).toBe(true);
+      expect(isEnvPinnedTarget("http://ap:8092")).toBe(false);
+      expect(isEnvPinnedTarget("http://other.host:8091")).toBe(false);
+    } finally {
+      if (savedUrl === undefined) delete process.env.GROCY_BASE_URL;
+      else process.env.GROCY_BASE_URL = savedUrl;
+    }
+  });
+
+  it("no match when env is unset or garbage", () => {
+    delete process.env.GROCY_BASE_URL;
+    expect(isEnvPinnedTarget("https://demo.grocy.info")).toBe(false);
+    process.env.GROCY_BASE_URL = "not a url";
+    try {
+      expect(isEnvPinnedTarget("https://demo.grocy.info")).toBe(false);
+    } finally {
+      if (savedUrl === undefined) delete process.env.GROCY_BASE_URL;
+      else process.env.GROCY_BASE_URL = savedUrl;
+    }
+  });
+});
+
+describe("parseSealed env-pinned exemption (iteration #58)", () => {
+  const savedUrl = process.env.GROCY_BASE_URL;
+
+  it("a sealed private IP literal matching GROCY_BASE_URL opens (no login loop)", () => {
+    process.env.GROCY_BASE_URL = "http://192.168.1.10:8080";
+    try {
+      const sealed = sealConnection({ baseUrl: "http://192.168.1.10:8080", apiKey: "k" });
+      expect(openConnection(sealed ?? "")).toEqual({ baseUrl: "http://192.168.1.10:8080", apiKey: "k" });
+    } finally {
+      if (savedUrl === undefined) delete process.env.GROCY_BASE_URL;
+      else process.env.GROCY_BASE_URL = savedUrl;
+    }
+  });
+
+  it("a sealed private literal NOT matching env stays rejected (fail secure)", () => {
+    process.env.GROCY_BASE_URL = "http://10.0.0.5:9090";
+    try {
+      const sealed = sealConnection({ baseUrl: "http://192.168.1.10:8080" });
+      expect(openConnection(sealed ?? "")).toBeNull();
+    } finally {
+      if (savedUrl === undefined) delete process.env.GROCY_BASE_URL;
+      else process.env.GROCY_BASE_URL = savedUrl;
+    }
   });
 });
