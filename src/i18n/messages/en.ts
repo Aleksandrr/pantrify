@@ -996,12 +996,28 @@ const en: typeof ru = {
     // Generic QR-label strings shared by every section (iteration #50:
     // the batch dialog moved from the assets module to components/qr).
     // The record-specific button caption stays in assets.qrLabel.
+    // Iteration #51: print settings of the batch dialog.
     label: "QR label",
     bulk: "QR labels",
     batchTitle: "QR labels · {count}",
     print: "Print",
     scanHint: "Point the scanner camera at the code — the record opens in the app",
     scanHintExternal: "The code carries a link to the record — opens with a phone camera in the browser and with the in-app scanner",
+    settingsTitle: "Print settings",
+    sizeLabel: "Code size",
+    columnsLabel: "Columns",
+    copiesLabel: "Copies each",
+    eccLabel: "Code robustness",
+    eccHint: "Higher robustness — the code survives more damage, but the pattern is denser",
+    eccL: "Low (L)",
+    eccM: "Medium (M)",
+    eccQ: "High (Q)",
+    eccH: "Maximum (H)",
+    mm: "{size} mm",
+    showNamesLabel: "Names",
+    cutLinesLabel: "Cut lines",
+    totalLabels: "Sheet total: {count, plural, one {# label} other {# labels}}",
+    totalBreakdown: "{count} × {copies}",
   },
 };
 

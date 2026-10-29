@@ -399,7 +399,14 @@
    pages: the sheet is portalled straight to <body> and positioned
    absolutely — absolute elements fragment across printed pages, fixed
    ones clip after page 1 (and the Radix dialog shell is fixed +
-   overflow-clipped anyway). */
+   overflow-clipped anyway).
+
+   Iteration #51 — print settings: the code size travels as --qr-mm (set
+   inline by the dialog, 45mm default) and is capped by the grid cell via
+   min() — 4–5 columns can never push a code past the page width. Paper is
+   always light: the card background, muted caption and theme border of a
+   dark theme would print as a dark box with invisible text, so the label
+   figures are forced white/black/gray here. */
 @media print {
   .print-sheet-batch,
   .print-sheet-batch * {
@@ -414,7 +421,16 @@
     color: black;
   }
   .print-sheet-batch svg {
-    width: 45mm;
-    height: 45mm;
+    width: min(var(--qr-mm, 45mm), 100%);
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+  .print-sheet-batch figure {
+    background: white;
+    color: black;
+    border-color: #a3a3a3;
+  }
+  .print-sheet-batch figcaption {
+    color: #555555;
   }
 }

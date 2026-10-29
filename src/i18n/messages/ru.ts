@@ -994,12 +994,28 @@ const ru = {
     // Generic QR-label strings shared by every section (iteration #50:
     // the batch dialog moved from the assets module to components/qr).
     // The record-specific button caption stays in assets.qrLabel.
+    // Iteration #51: print settings of the batch dialog.
     label: "QR-этикетка",
     bulk: "QR-коды",
     batchTitle: "QR-этикетки · {count}",
     print: "Печать",
     scanHint: "Наведите камеру сканера на код — запись откроется в приложении",
     scanHintExternal: "В коде — ссылка на запись: открывается камерой телефона в браузере и сканером приложения",
+    settingsTitle: "Настройки печати",
+    sizeLabel: "Размер кода",
+    columnsLabel: "Колонок",
+    copiesLabel: "Копий каждой",
+    eccLabel: "Надёжность кода",
+    eccHint: "Выше надёжность — код терпит больше повреждений, но узор плотнее",
+    eccL: "Низкая (L)",
+    eccM: "Средняя (M)",
+    eccQ: "Высокая (Q)",
+    eccH: "Максимальная (H)",
+    mm: "{size} мм",
+    showNamesLabel: "Названия",
+    cutLinesLabel: "Линии отреза",
+    totalLabels: "Итого на лист: {count, plural, one {# этикетка} few {# этикетки} many {# этикеток} other {# этикетки}}",
+    totalBreakdown: "{count} × {copies}",
   },
 };
 

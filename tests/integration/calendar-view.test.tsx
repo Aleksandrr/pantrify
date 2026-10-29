@@ -11,6 +11,19 @@ import type { CalendarEventTarget } from "@/modules/calendar/calendar-logic";
 import { server } from "../msw-server";
 import { stockFixture } from "../msw-server";
 
+// The fixtures pin the era to mid-October 2026 (TS below, isoDay offsets,
+// month-grid chip expectations), but the offsets are relative to "today":
+// near a month edge (e.g. Oct 29 → isoDay(3) = Nov 1) the expiring-stock
+// and meal-plan chips slide into the NEXT month's grid and several tests
+// go red for a few days each month. Freeze the wall clock BEFORE the
+// module-level fixtures evaluate — only Date is faked (setTimeout stays
+// real for waitFor/userEvent), the frozen date matches the fixture era.
+vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+// Thursday, mid-week AND mid-month: tomorrow stays inside the current ISO
+// week (the week-view fixture expects the chore pill there) and every
+// isoDay(0..4) offset stays inside October (the month-grid chips).
+vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
+
 const ORIGIN = "http://localhost:3000";
 const TS = "2026-10-18 12:00:00";
 
