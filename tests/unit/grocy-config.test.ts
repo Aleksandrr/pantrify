@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEMO_GROCY_URL, isDemoModeEnv } from "@/lib/grocy/demo";
 import { grocyApiUrl, loginGateFrom, normalizeBaseUrl, openConnection, sealConnection } from "@/lib/grocy/config";
 
 process.env.SESSION_SECRET = "a".repeat(64);
@@ -110,6 +111,57 @@ describe("loginGateFrom (iteration #53)", () => {
     expect(
       loginGateFrom({ connection: { baseUrl: "https://other.example.net", apiKey: "u" }, source: "cookie" }),
     ).toEqual({ kind: "app" });
+  });
+  it("demo source -> straight into the app — no login screen in the kiosk profile (iteration #54)", () => {
+    expect(loginGateFrom({ connection: { baseUrl: DEMO_GROCY_URL }, source: "demo" })).toEqual({ kind: "app" });
+  });
+});
+
+describe("isDemoModeEnv (iteration #54)", () => {
+  it("accepts the usual truthy spellings case-insensitively", () => {
+    for (const value of ["true", "TRUE", "1", "on", "Yes", " true "]) {
+      expect(isDemoModeEnv(value), value).toBe(true);
+    }
+  });
+  it("rejects falsy, empty and garbage values", () => {
+    for (const value of [undefined, "", "false", "0", "off", "no", "maybe", " true\u0000"]) {
+      expect(isDemoModeEnv(value), String(value)).toBe(false);
+    }
+  });
+});
+
+describe("resolveConnection — demo kiosk priority (iteration #54)", () => {
+  it("DEMO_MODE=true resolves to the pinned demo connection without touching cookies", async () => {
+    const { resolveConnection } = await import("@/lib/grocy/config");
+    process.env.DEMO_MODE = "true";
+    try {
+      await expect(resolveConnection()).resolves.toEqual({
+        connection: { baseUrl: DEMO_GROCY_URL },
+        source: "demo",
+      });
+    } finally {
+      delete process.env.DEMO_MODE;
+    }
+  });
+  it("DEMO_MODE=false keeps the normal resolution order (env fallback here)", async () => {
+    const { resolveConnection } = await import("@/lib/grocy/config");
+    const savedUrl = process.env.GROCY_BASE_URL;
+    const savedKey = process.env.GROCY_API_KEY;
+    process.env.DEMO_MODE = "false";
+    process.env.GROCY_BASE_URL = "https://grocy.example.com";
+    process.env.GROCY_API_KEY = "k";
+    try {
+      // No request context in the unit runner: without DEMO_MODE the resolver
+      // would reach for cookies() and throw — reaching the env fallback at all
+      // proves the demo branch did not short-circuit.
+      await expect(resolveConnection()).rejects.toThrow();
+    } finally {
+      delete process.env.DEMO_MODE;
+      if (savedUrl === undefined) delete process.env.GROCY_BASE_URL;
+      else process.env.GROCY_BASE_URL = savedUrl;
+      if (savedKey === undefined) delete process.env.GROCY_API_KEY;
+      else process.env.GROCY_API_KEY = savedKey;
+    }
   });
 });
 

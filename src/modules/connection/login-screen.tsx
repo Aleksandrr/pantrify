@@ -5,14 +5,13 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GrocyApiError } from "@/lib/grocy/client";
+import { DEMO_GROCY_URL } from "@/lib/grocy/demo";
 import { BrandMark } from "@/components/illustrations/illustrations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { useConnect } from "./use-connection";
-
-const DEMO_URL = "https://demo.grocy.info";
 
 export type LoginMode = "url+key" | "key";
 
@@ -70,7 +69,7 @@ export function LoginScreen({ mode, envUrl }: { mode: LoginMode; envUrl: string 
 
   const applyDemo = () => {
     setUrlError(false);
-    submit(DEMO_URL, undefined);
+    submit(DEMO_GROCY_URL, undefined);
   };
 
   const errorText =

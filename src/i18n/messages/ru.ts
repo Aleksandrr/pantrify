@@ -406,6 +406,7 @@ const ru = {
     currentInstance: "Текущий инстанс",
     disconnect: "Отключиться",
     envNote: "По умолчанию адрес и ключ задаются переменными окружения сервера",
+    demoMode: "Демо-режим (DEMO_MODE=true): вход отключён, подключение зафиксировано на https://demo.grocy.info",
   },
   login: {
     subtitle: "Вход в ваш Grocy",

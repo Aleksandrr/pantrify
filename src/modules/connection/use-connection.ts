@@ -10,7 +10,7 @@ import { purgeApiCache } from "@/lib/pwa";
 const connectionStatusSchema = z.object({
   connected: z.boolean(),
   baseUrl: z.string().optional(),
-  source: z.enum(["cookie", "env"]).optional(),
+  source: z.enum(["cookie", "env", "demo"]).optional(),
   hasKey: z.boolean().optional(),
 });
 

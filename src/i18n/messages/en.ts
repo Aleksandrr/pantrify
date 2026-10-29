@@ -408,6 +408,7 @@ const en: typeof ru = {
     currentInstance: "Current instance",
     disconnect: "Disconnect",
     envNote: "Default address and key come from server environment variables",
+    demoMode: "Demo mode (DEMO_MODE=true): login is disabled, the connection is pinned to https://demo.grocy.info",
   },
   login: {
     subtitle: "Sign in to your Grocy",

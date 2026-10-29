@@ -3,6 +3,7 @@
 import { NextIntlClientProvider } from "next-intl";
 import { LoginScreen } from "@/modules/connection/login-screen";
 import { Providers } from "@/components/providers";
+import { suppressIntlEnvironmentFallback } from "@/i18n/intl-errors";
 import { useLocaleSwitch } from "@/i18n/use-locale-switch";
 import { localeLabels, type Locale } from "@/i18n/config";
 import type { AppMessages } from "@/i18n/server";
@@ -19,17 +20,22 @@ export function LoginRoot({
   messages,
   mode,
   envUrl,
+  nonce,
 }: {
   locale: string;
   messages: Pick<AppMessages, "app" | "common" | "login">;
   mode: "url+key" | "key";
   envUrl: string | null;
+  /** CSP nonce of the current response (iteration #54) — next-themes' inline
+   *  theme-init script carries it so the nonce+strict-dynamic policy lets it
+   *  run. undefined in dev (blanket unsafe-inline there). */
+  nonce?: string | undefined;
 }) {
   const switchLocale = useLocaleSwitch();
   const other: Locale = locale === "ru" ? "en" : "ru";
   return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
-      <Providers>
+    <NextIntlClientProvider locale={locale} messages={messages} onError={suppressIntlEnvironmentFallback}>
+      <Providers nonce={nonce}>
         {/* Language is reachable before login: the settings screen is behind
             the gate, so the switch lives right on the login page. */}
         <button

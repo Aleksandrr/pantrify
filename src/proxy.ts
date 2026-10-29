@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { STYLE_ELEMENT_HASHES } from "@/lib/csp";
 
 /**
  * Per-request CSP with a nonce (OWASP A02 hardening, iteration #2).
@@ -25,9 +26,38 @@ import { NextRequest, NextResponse } from "next/server";
  *   back to style-src 'self'): the prod build ships CSS as <link> files, so
  *   an injected <style> tag no longer executes. Dev keeps the blanket
  *   unsafe-inline — style-loader injects <style> tags in HMR builds.
+ *
+ * Iteration #54 — pinning the three LEGITIMATE library <style> injections
+ * (sonner ×2, next-themes ×1) by sha256 so the browser console stays
+ * violation-free without re-opening `unsafe-inline`; hashes live in
+ * src/lib/csp.ts with an upgrade guard test. The theme-init <script> of
+ * next-themes gets the request nonce via the ThemeProvider `nonce` prop
+ * (plumbed from page.tsx through the roots) instead of being blocked by
+ * `script-src 'nonce-…' 'strict-dynamic'`.
  */
 
 const isDev = process.env.NODE_ENV !== "production";
+
+/**
+ * Method allowlist (iteration #54, ZAP max-profile finding): anything outside
+ * the methods the app actually serves is rejected at the EDGE with a clean
+ * 405 + Allow — Next.js core otherwise answers exotic verbs erratically
+ * (TRACE → bare 500 "HTTP method is unsupported" from the undici Request
+ * constructor, PATCH on pages → a rendered 200). The BFF route keeps its own
+ * stricter per-route allowlist (#30); this guard covers every routed path.
+ */
+const ALLOWED_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]);
+
+function methodNotAllowed(): NextResponse {
+  return new NextResponse(null, {
+    status: 405,
+    headers: {
+      Allow: "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
 
 function buildCsp(nonce: string): string {
   const scriptSrc = isDev
@@ -35,7 +65,7 @@ function buildCsp(nonce: string): string {
     : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
   const styleSrc = isDev
     ? "style-src 'self' 'unsafe-inline'"
-    : "style-src 'self'; style-src-attr 'unsafe-inline'";
+    : `style-src 'self' ${STYLE_ELEMENT_HASHES.join(" ")}; style-src-attr 'unsafe-inline'`;
   return [
     "default-src 'self'",
     scriptSrc,
@@ -54,6 +84,7 @@ function buildCsp(nonce: string): string {
 }
 
 export function proxy(request: NextRequest): NextResponse {
+  if (!ALLOWED_METHODS.has(request.method)) return methodNotAllowed();
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce);
 

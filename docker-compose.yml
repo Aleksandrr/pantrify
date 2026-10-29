@@ -9,6 +9,11 @@ services:
     ports:
       - "${PANTRIFY_PORT:-3000}:3000"
     environment:
+      # Demo kiosk profile (iteration #54): true -> no login screen at all,
+      # the app is pinned to https://demo.grocy.info without a key; cookie
+      # sessions and GROCY_BASE_URL/GROCY_API_KEY are ignored, logins are
+      # refused (403 demo_mode). false -> normal login-screen flow.
+      DEMO_MODE: ${DEMO_MODE:-false}
       # Grocy instance the BFF proxies to. Login screen (iteration #53):
       # - URL not set -> the login form asks for BOTH the address and the key;
       # - URL set, key empty -> the form asks for the per-user API key only

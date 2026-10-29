@@ -38,11 +38,13 @@ beforeEach(() => {
   });
   delete process.env.RATE_LIMIT_CONNECTION_PER_MINUTE;
   delete process.env.ALLOW_PRIVATE_GROCY;
+  delete process.env.DEMO_MODE;
 });
 
 afterEach(() => {
   delete process.env.RATE_LIMIT_CONNECTION_PER_MINUTE;
   delete process.env.ALLOW_PRIVATE_GROCY;
+  delete process.env.DEMO_MODE;
 });
 
 describe("connection route — SSRF guard (iteration #34, A01)", () => {
@@ -130,6 +132,29 @@ describe("connection route — login screen support (iteration #53)", () => {
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toMatchObject({ error: { code: "unauthorized" } });
     expect(fetchMock).toHaveBeenCalledOnce(); // probe stopped at system/info
+  });
+});
+
+describe("connection route — demo kiosk profile (iteration #54)", () => {
+  it("POST is refused with 403 demo_mode and NOTHING is probed or stored", async () => {
+    process.env.DEMO_MODE = "true";
+    const res = await POST(makeRequest(JSON.stringify({ url: "https://evil.example.net", apiKey: "k" })));
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toMatchObject({ error: { code: "demo_mode" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  it("DELETE reports the live demo status instead of a fake disconnect", async () => {
+    process.env.DEMO_MODE = "true";
+    const res = await DELETE(new NextRequest("http://localhost:3000/api/connection", { method: "DELETE" }));
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      connected: true,
+      baseUrl: "https://demo.grocy.info",
+      source: "demo",
+      hasKey: false,
+    });
   });
 });
 

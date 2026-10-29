@@ -2,10 +2,12 @@ import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { isPrivateIpLiteral } from "@/lib/grocy/private-network-guard";
+import { DEMO_GROCY_URL, isDemoModeEnv } from "@/lib/grocy/demo";
 
 /**
  * Server-side connection config for the Grocy BFF proxy.
- * Priority: encrypted cookie (set via UI) > environment defaults.
+ * Priority: DEMO_MODE kiosk (iteration #54) > encrypted cookie (set via UI)
+ * > environment defaults.
  * The API key never leaves the server: it is stored encrypted
  * (AES-256-GCM) in an httpOnly cookie and is never sent to the browser.
  */
@@ -114,10 +116,18 @@ export function normalizeBaseUrl(input: string): string | null {
 
 export interface ResolvedConnection {
   readonly connection: GrocyConnection;
-  readonly source: "cookie" | "env";
+  readonly source: "cookie" | "env" | "demo";
 }
 
 export async function resolveConnection(): Promise<ResolvedConnection | null> {
+  // DEMO_MODE (iteration #54) takes ABSOLUTE priority — kiosk semantics:
+  // "demo only". A sealed cookie or an env URL/key must not be able to
+  // re-point a public demo kiosk at another (possibly private) server, and
+  // POST /api/connection refuses new logins with 403 demo_mode, so this
+  // branch is the only connection the deployment can ever use.
+  if (isDemoModeEnv(process.env.DEMO_MODE)) {
+    return { connection: { baseUrl: DEMO_GROCY_URL }, source: "demo" };
+  }
   const store = await cookies();
   const sealed = store.get(CONNECTION_COOKIE)?.value;
   if (sealed) {
@@ -143,6 +153,8 @@ export async function resolveConnection(): Promise<ResolvedConnection | null> {
  *
  * - cookie session (any, even a keyless demo one) -> the app: the user has
  *   explicitly connected from this browser before
+ * - demo mode (DEMO_MODE=true) -> the app, pinned to the public demo
+ *   instance — no login screen ever (iteration #54)
  * - env connection WITH an API key -> the app: headless single-user mode
  *   (deployer pinned GROCY_API_KEY)
  * - env connection WITHOUT a key -> login screen with the key field only
@@ -154,6 +166,7 @@ export type LoginGate = { kind: "app" } | { kind: "login"; mode: "url+key" | "ke
 
 export function loginGateFrom(resolved: ResolvedConnection | null): LoginGate {
   if (resolved === null) return { kind: "login", mode: "url+key", envUrl: null };
+  if (resolved.source === "demo") return { kind: "app" };
   if (resolved.source === "cookie") return { kind: "app" };
   if (resolved.connection.apiKey) return { kind: "app" };
   return { kind: "login", mode: "key", envUrl: resolved.connection.baseUrl };

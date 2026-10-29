@@ -48,7 +48,11 @@ check_env() {
   set -a; source "$ENV_FILE"; set +a
   # GROCY_BASE_URL is optional (iteration #53): unset -> the login screen
   # asks for the address too; set without a key -> per-user key login.
-  if [[ -z "${GROCY_BASE_URL:-}" ]]; then
+  # DEMO_MODE=true (iteration #54) pins the app to the public demo instance
+  # and disables the login screen — the Grocy vars are ignored in that mode.
+  if [[ "${DEMO_MODE:-}" =~ ^(true|1|on|yes)$ ]]; then
+    log "DEMO_MODE is on: the app is pinned to https://demo.grocy.info (no login screen, logins disabled)."
+  elif [[ -z "${GROCY_BASE_URL:-}" ]]; then
     log "GROCY_BASE_URL is not set — the login screen will ask for it on first run."
   fi
   if [[ -z "${SESSION_SECRET:-}" || "$SESSION_SECRET" == "change-me-openssl-rand-hex-32" ]]; then
@@ -71,6 +75,7 @@ show_plan() {
   ----------------
   Image:      ${IMAGE}
   Port:       ${PANTRIFY_PORT:-3000} -> 3000
+  Demo mode:  $([[ "${DEMO_MODE:-}" =~ ^(true|1|on|yes)$ ]] && echo "ON — pinned to https://demo.grocy.info, no login screen" || echo "off")
   Grocy:      ${GROCY_BASE_URL:-(asked on the login screen)}
   API key:    $([[ -n "${GROCY_API_KEY:-}" ]] && echo "set (headless mode — no login screen)" || echo "not set (per-user login on the screen)")
   Steps:      docker compose build -> up -d -> healthcheck -> smoke test
@@ -113,7 +118,8 @@ main() {
 
   Done. Pantrify is running on port ${PANTRIFY_PORT:-3000}.
   Open http://<this-host>:${PANTRIFY_PORT:-3000} — the login screen asks for the
-  Grocy address and the per-user API key (unless GROCY_API_KEY is set in .env).
+  Grocy address and the per-user API key (unless GROCY_API_KEY is set in .env,
+  or DEMO_MODE=true: then the app opens straight into the pinned demo).
 
 EOF
 }

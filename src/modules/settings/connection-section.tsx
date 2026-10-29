@@ -1,13 +1,13 @@
 "use client";
 
+import { LockKeyhole } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useConnect, useConnectionStatus, useDisconnect } from "@/modules/connection/use-connection";
+import { DEMO_GROCY_URL } from "@/lib/grocy/demo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const DEMO_URL = "https://demo.grocy.info";
 
 /** Grocy connection management, embedded into Settings (design.md §4: no status chip in the shell). */
 export function ConnectionSection() {
@@ -34,7 +34,7 @@ export function ConnectionSection() {
   };
 
   const applyDemo = () => {
-    setUrl(DEMO_URL);
+    setUrl(DEMO_GROCY_URL);
     setApiKey("");
   };
 
@@ -65,6 +65,14 @@ export function ConnectionSection() {
         )}
       </p>
 
+      {/* Demo kiosk (iteration #54): the connection is pinned by the server —
+          the form and its controls are pointless and would only 403. */}
+      {status?.source === "demo" ? (
+        <p className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs" role="note">
+          <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span>{t("demoMode")}</span>
+        </p>
+      ) : (
       <form onSubmit={onSubmit} className="space-y-3" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="grocy-url">{t("urlLabel")}</Label>
@@ -120,6 +128,7 @@ export function ConnectionSection() {
           )}
         </div>
       </form>
+      )}
     </section>
   );
 }

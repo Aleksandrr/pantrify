@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CONNECTION_COOKIE, normalizeBaseUrl, resolveConnection, sealConnection } from "@/lib/grocy/config";
+import { isDemoModeEnv } from "@/lib/grocy/demo";
 import { assertPublicGrocyTarget } from "@/lib/grocy/private-network-guard";
 import { isTrustedOrigin } from "@/lib/http-origin-guard";
 import { clientKey, connectionLimitPerMinute, hitRateLimit } from "@/lib/rate-limit";
@@ -39,7 +40,7 @@ function isHttps(req: NextRequest): boolean {
 interface ConnectionStatus {
   connected: boolean;
   baseUrl?: string;
-  source?: "cookie" | "env";
+  source?: "cookie" | "env" | "demo";
   hasKey?: boolean;
 }
 
@@ -111,6 +112,15 @@ function rateLimited(retryAfterSec: number): NextResponse {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // Demo kiosk (iteration #54): logins are refused outright — the kiosk is
+  // pinned to the public demo instance and must not be re-pointed at an
+  // arbitrary (possibly private) server through this endpoint.
+  if (isDemoModeEnv(process.env.DEMO_MODE)) {
+    return NextResponse.json(
+      { error: { code: "demo_mode", message: "Demo mode is enabled: login is disabled" } },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const decision = hitRateLimit(`conn:${clientKey(req.headers)}`, connectionLimitPerMinute(), 60_000);
   if (!decision.allowed) return rateLimited(decision.retryAfterSec);
   if (!isTrustedOrigin(req)) {
@@ -201,6 +211,13 @@ export async function DELETE(req: NextRequest): Promise<NextResponse> {
       { error: { code: "forbidden_origin", message: "Cross-site request rejected" } },
       { status: 403, headers: { "Cache-Control": "no-store" } },
     );
+  }
+  // Demo kiosk (iteration #54): there is no cookie session to drop and the
+  // connection stays pinned to the demo instance — report the live status
+  // instead of lying with `{ connected: false }`.
+  if (isDemoModeEnv(process.env.DEMO_MODE)) {
+    const status = await getStatus();
+    return NextResponse.json(status, { headers: { "Cache-Control": "no-store" } });
   }
   const response = NextResponse.json({ connected: false }, { headers: { "Cache-Control": "no-store" } });
   response.cookies.set(CONNECTION_COOKIE, "", {
