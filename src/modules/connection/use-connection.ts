@@ -37,6 +37,26 @@ export const connectSchema = z.object({
 
 export type ConnectInput = z.infer<typeof connectSchema>;
 
+/**
+ * Map the BFF's own error code (POST /api/connection responds with
+ * `{ error: { code, message } }`) onto GrocyApiError.code — iteration #57.
+ * Before this, every non-OK connect became code "network", so a 403
+ * forbidden_origin (CSRF origin gate — usually a reverse proxy that does
+ * not forward the Host header) masqueraded as "Grocy server unreachable"
+ * and sent the deployer debugging the wrong layer.
+ */
+const CONNECT_CODE_MAP: Readonly<Record<string, GrocyApiError["code"]>> = {
+  unauthorized: "unauthorized",
+  rate_limited: "rate_limited",
+  server_not_configured: "server_not_configured",
+  forbidden_origin: "forbidden_origin",
+  forbidden_target: "forbidden_target",
+  demo_mode: "demo_mode",
+  invalid_url: "invalid_url",
+  network: "network",
+  timeout: "timeout",
+};
+
 export function useConnect() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -52,7 +72,11 @@ export function useConnect() {
           typeof data === "object" && data !== null && "error" in data
             ? String((data as { error: { message?: string } }).error?.message ?? "Connection failed")
             : "Connection failed";
-        throw new GrocyApiError("network", message, response.status);
+        const serverCode =
+          typeof data === "object" && data !== null && "error" in data
+            ? String((data as { error: { code?: string } }).error?.code ?? "")
+            : "";
+        throw new GrocyApiError(CONNECT_CODE_MAP[serverCode] ?? "network", message, response.status);
       }
       return connectionStatusSchema.parse(data);
     },

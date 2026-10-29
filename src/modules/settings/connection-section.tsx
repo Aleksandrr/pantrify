@@ -4,6 +4,7 @@ import { LockKeyhole } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useConnect, useConnectionStatus, useDisconnect } from "@/modules/connection/use-connection";
+import { GrocyApiError } from "@/lib/grocy/client";
 import { DEMO_GROCY_URL } from "@/lib/grocy/demo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,31 @@ export function ConnectionSection() {
   // so no warning for it — same trust level as the SSRF guard.
   const chosenUrl = url.length > 0 ? url : (status?.source === "env" ? "" : (status?.baseUrl ?? ""));
   const insecure = chosenUrl.startsWith("http://");
+
+  // Iteration #57: localized failure reasons keyed by the BFF error code —
+  // a 403 forbidden_origin (reverse proxy not forwarding Host) used to show
+  // the raw English "Cross-site request rejected" as the connect reason.
+  const connectCode = connect.error instanceof GrocyApiError ? connect.error.code : null;
+  const failureReason =
+    connectCode === null
+      ? tCommon("error")
+      : connectCode === "forbidden_origin"
+        ? t("reasonForbidden")
+        : connectCode === "forbidden_target"
+          ? t("reasonForbiddenTarget")
+          : connectCode === "demo_mode"
+            ? t("reasonDemoMode")
+            : connectCode === "invalid_url"
+              ? t("reasonInvalidUrl")
+              : connectCode === "unauthorized"
+                ? t("reasonUnauthorized")
+                : connectCode === "rate_limited"
+                  ? t("reasonRateLimited")
+                  : connectCode === "server_not_configured"
+                    ? t("reasonServerNotConfigured")
+                    : connect.error instanceof Error
+                      ? connect.error.message
+                      : tCommon("error");
 
   const onSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -109,7 +135,7 @@ export function ConnectionSection() {
         )}
         {connect.isError && (
           <p className="text-sm text-destructive" role="alert">
-            {t("failed", { reason: connect.error instanceof Error ? connect.error.message : tCommon("error") })}
+            {t("failed", { reason: failureReason })}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

@@ -79,18 +79,31 @@ export function LoginScreen({ mode, envUrl }: { mode: LoginMode; envUrl: string 
     submit(DEMO_GROCY_URL, undefined);
   };
 
+  // Iteration #57: branch on the BFF's own error code, not the HTTP status —
+  // a 403 forbidden_origin (origin gate: reverse proxy not forwarding Host)
+  // used to render as "server unreachable" and mislead the deployer.
+  const errorCode =
+    connect.isError && connect.error instanceof GrocyApiError ? connect.error.code : null;
   const errorText =
-    connect.isError && connect.error instanceof GrocyApiError
-      ? connect.error.status === 401
-        ? t("errorUnauthorized")
-        : connect.error.status === 429
-          ? t("errorRateLimited")
-          : connect.error.status === 500
-            ? t("errorServer")
-            : t("errorNetwork")
-      : connect.isError
+    errorCode === null
+      ? connect.isError
         ? tCommon("error")
-        : null;
+        : null
+      : errorCode === "unauthorized"
+        ? t("errorUnauthorized")
+        : errorCode === "rate_limited"
+          ? t("errorRateLimited")
+          : errorCode === "server_not_configured"
+            ? t("errorServer")
+            : errorCode === "forbidden_origin"
+              ? t("errorForbidden")
+              : errorCode === "forbidden_target"
+                ? t("errorForbiddenTarget")
+                : errorCode === "demo_mode"
+                  ? t("errorDemoMode")
+                  : errorCode === "invalid_url"
+                    ? t("errorInvalidUrl")
+                    : t("errorNetwork");
 
   return (
     <div className="grid min-h-screen place-items-center bg-background px-4 py-10">

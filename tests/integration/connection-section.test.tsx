@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
@@ -76,5 +77,25 @@ describe("ConnectionSection — insecure warning scope (iteration #56, MSW)", ()
     renderSection();
 
     expect(await screen.findByText(/http без TLS/)).toBeInTheDocument();
+  });
+});
+
+describe("ConnectionSection — failure reasons by BFF error code (iteration #57, MSW)", () => {
+  it("403 forbidden_origin: names the origin check / Host header, not a raw English message", async () => {
+    server.use(
+      http.get(`${ORIGIN}/api/connection`, () =>
+        HttpResponse.json({ connected: true, baseUrl: "https://grocy.example.com", source: "env", hasKey: false }),
+      ),
+      http.post(`${ORIGIN}/api/connection`, () =>
+        HttpResponse.json({ error: { code: "forbidden_origin", message: "Cross-site request rejected" } }, { status: 403 }),
+      ),
+    );
+    renderSection();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Подключиться" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("проверкой Origin");
+    expect(screen.getByRole("alert")).toHaveTextContent("proxy_set_header Host");
+    // No raw server internals leak into the UI.
+    expect(screen.queryByText(/Cross-site request rejected/)).not.toBeInTheDocument();
   });
 });

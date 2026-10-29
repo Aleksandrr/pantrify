@@ -76,7 +76,10 @@ server {
             return 405;
         }
         proxy_pass http://127.0.0.1:3000;
-        proxy_set_header Host $host;                          # критично: origin-gate сверяет Origin с Host
+        # критично: origin-gate сверяет Origin с Host. $http_host передаёт хост
+        # РОВНО как его видит браузер (с портом, если он нестандартный);
+        # $host порт срезает — вход с нестандартного порта упадёт в 403 forbidden_origin.
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # ключ рейт-лимита (последняя запись — IP клиента)
         proxy_set_header X-Forwarded-Proto $scheme;           # включает Secure-флаг cookie
         client_max_body_size 5m;                              # дефолт nginx 1m режет легитимные PUT (BFF допускает 5 MiB)
@@ -102,6 +105,7 @@ docker compose down         # остановка
 
 ## Устранение неполадок
 
+- `403 forbidden_origin` при вводе ключа на экране входа — reverse-прокси передаёт неверный заголовок `Host` (по умолчанию nginx подставляет адрес апстрима!). Origin-гейт сверяет `Origin` браузера с `Host`, как его видит приложение. Фикс: `proxy_set_header Host $http_host;` в `location` приложения. Приложение до версии 0.28.3 показывало это как «Не удалось связаться с сервером Grocy» — смотрите тело ответа (`code: "forbidden_origin"`), чтобы отличить от реальной недоступности Grocy.
 - `503 no_connection` — ни env, ни cookie-сессии: это состояние экрана входа, а не сбой. Войдите на экране или задайте `GROCY_BASE_URL`/`GROCY_API_KEY` в `.env`.
 - `401 unauthorized` — ключ API отклонён Grocy: перевыпустите ключ.
 - `500 server_not_configured` при входе — не задан `SESSION_SECRET` (генерируется `deploy.sh`; при ручном запуске добавьте в `.env`).

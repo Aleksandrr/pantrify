@@ -15,7 +15,16 @@ export type GrocyErrorCode =
   | "bad_request"
   | "validation"
   | "server"
-  | "invalid_data";
+  | "invalid_data"
+  // Connection-flow codes (iteration #57): POST /api/connection rejects
+  // with these before/around the probe; the UI needs them to tell a CSRF
+  // gate rejection apart from an actually unreachable Grocy server.
+  | "forbidden_origin"
+  | "forbidden_target"
+  | "demo_mode"
+  | "rate_limited"
+  | "server_not_configured"
+  | "invalid_url";
 
 export class GrocyApiError extends Error {
   readonly code: GrocyErrorCode;

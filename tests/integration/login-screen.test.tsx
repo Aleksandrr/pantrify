@@ -123,6 +123,32 @@ describe("LoginScreen (integration, MSW)", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  it("403 forbidden_origin: says the origin check rejected the request, NOT 'server unreachable' (iteration #57)", async () => {
+    server.use(loginHandler(403, { error: { code: "forbidden_origin", message: "Cross-site request rejected" } }));
+    renderLogin("key", "https://grocy.example.com");
+
+    await userEvent.type(screen.getByLabelText("Ключ API"), "user-key");
+    await userEvent.click(screen.getByRole("button", { name: "Войти" }));
+
+    // The real cause: reverse proxy not forwarding Host — must be named, not
+    // disguised as an unreachable Grocy server.
+    expect(await screen.findByRole("alert")).toHaveTextContent("проверкой безопасности (Origin)");
+    expect(screen.getByRole("alert")).toHaveTextContent("proxy_set_header Host");
+    expect(screen.queryByText("Не удалось связаться с сервером Grocy")).not.toBeInTheDocument();
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("403 demo_mode: login disabled message, not a network error", async () => {
+    server.use(loginHandler(403, { error: { code: "demo_mode", message: "Demo mode is enabled: login is disabled" } }));
+    renderLogin("key", "https://grocy.example.com");
+
+    await userEvent.type(screen.getByLabelText("Ключ API"), "user-key");
+    await userEvent.click(screen.getByRole("button", { name: "Войти" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Демо-режим: вход отключён");
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
   it("empty address in url+key mode: inline validation, nothing sent", async () => {
     server.use(loginHandler(200, { connected: true, source: "cookie" }));
     renderLogin("url+key", null);

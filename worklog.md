@@ -1237,3 +1237,24 @@ Stage Summary:
 - Релиз 0.28.2+build.N: download/deploy-0.28.2.zip, download/github-0.28.2.zip, SHA256SUMS.txt, kladovaya-sbom.json.
 - Запрос закрыт полностью: предупреждение про http без TLS показывается только для адресов, выбираемых пользователем; env-закреплённая цель (TLS на nginx, внутренние хопы http) больше не триггерит.
 - 626/626 тестов, tsc/eslint 0, prod build ✓.
+
+---
+Task ID: 57
+Agent: main (Z.ai)
+Task: Итерация #57 — живой инцидент: 403 на вводе ключа показывает «Не удалось связаться с сервером Grocy» (env http://ap:8091, публичный контур за nginx)
+
+Work Log:
+- Триггер: «А чё ввожу ключ, а у меня 403 Не удалось связаться с сервером Grocy», GET /api/connection показывает {"connected":true,"baseUrl":"http://ap:8091","source":"env","hasKey":false} — env задан и сервер его видит, demo выключен (source не "demo"), значит 403 мог быть только от origin-гейта (для сравнения: probe-401 от Grocy мапится в 401 unauthorized, SSRF — 400, rate-limit — 429).
+- Диагноз (воспроизведён curl-ом на дев-стенде с env http://ap:8091): POST с Origin: https://ap и Host: 127.0.0.1:3000 (nginx без proxy_set_header Host — по умолчанию он подставляет $proxy_host, адрес апстрима) → 403 {"code":"forbidden_origin"}; тот же POST с Host: ap (как видит браузер) → гейт пропущен, уходит в probe. Гейт работает правильно — врал UI: useConnect валил все не-OK ответы в GrocyApiError("network", ...), экран входа ветвился по статусу (401/429/500/else) → 403 показывался как «Не удалось связаться с сервером Grocy».
+- П.1 Классификация ошибок: client.ts — GrocyErrorCode расширен (forbidden_origin/forbidden_target/demo_mode/rate_limited/server_not_configured/invalid_url; существующие свитчи с default в errors.ts/queue-registry не задеты — tsc подтвердил); use-connection.ts — CONNECT_CODE_MAP: парсинг error.code из тела ответа BFF → честный GrocyApiError.code с сохранением статуса.
+- П.2 UI: login-screen.tsx — ветвление по error.code вместо статуса, новые ключи login.errorForbidden (с прямым фиксом «nginx: proxy_set_header Host $http_host;»)/errorForbiddenTarget/errorDemoMode/errorInvalidUrl (ru/en); connection-section.tsx — failureReason по коду вместо сырого error.message (англ. «Cross-site request rejected» больше не утекает в UI), ключи connection.reason* (ru/en).
+- П.3 README-DEPLOY: nginx-профиль Host $host → $http_host (передаёт хост как видит браузер, с портом — $host срезает нестандартный порт и вход с него падал бы в тот же 403); troubleshooting: строка про 403 forbidden_origin с фикс-конфигом и различением от реальной недоступности Grocy (по code в теле ответа).
+- Тесты 626 → 629 (+3): login-screen — 403 forbidden_origin называет проверку Origin и proxy_set_header Host, НЕ показывает «Не удалось связаться…»; 403 demo_mode → «Демо-режим: вход отключён»; connection-section — локализованная причина forbidden_origin, сырой серверный текст не утекает (userEvent.click — прямой .click() в happy-dom форму не сабмитил).
+- Ворота: tsc 0; eslint 0; vitest 629/629 (59 файлов); prod build ✓.
+- Живая верификация: curl-пары (Host=апстрим → 403 forbidden_origin / Host=браузерный → гейт пропущен) на стенде с env http://ap:8091; браузер: ключ → «Войти» при реально недоступном Grocy (ap не резолвится в песочнице) → честное «Не удалось связаться с сервером Grocy» — сетевой путь не сломан новой классификацией.
+- Ритуал: VERSION 0.28.3; CHANGELOG; tz.md §7 (#57); код-коммит → build-release.sh 0.28.3 → SBOM → верификация архивов → релиз-коммит.
+
+Stage Summary:
+- Релиз 0.28.3+build.N: download/deploy-0.28.3.zip, download/github-0.28.3.zip, SHA256SUMS.txt, kladovaya-sbom.json.
+- Запрос закрыт: причина 403 найдена и названа (nginx не передаёт Host — фикс proxy_set_header Host $http_host), приложение больше не маскирует отказ origin-гейта под сетевую ошибку; пользователю выдан точный конфиг-фикс.
+- 629/629 тестов, tsc/eslint 0, prod build ✓.
