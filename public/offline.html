@@ -75,7 +75,10 @@
       <path d="M92 80 a16 16 0 0 1 6 -31 a22 22 0 0 1 42 -4 a15 15 0 0 1 8 27" stroke="#1F7A4D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 6)"/>
       <path d="M74 118 L166 42" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
     </svg>
-    <button onclick="location.reload()">Обновить</button>
+    <button id="offline-reload" type="button">Обновить</button>
   </main>
+  <script>
+    document.getElementById("offline-reload").addEventListener("click", function () { location.reload(); });
+  </script>
 </body>
 </html>
