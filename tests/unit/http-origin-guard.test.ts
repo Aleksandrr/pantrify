@@ -44,6 +44,89 @@ describe("isTrustedOrigin", () => {
     expect(isTrustedOrigin(req({ "sec-fetch-site": "cross-site" }))).toBe(false);
   });
 
+  it("iteration #61: Sec-Fetch-Site same-origin settles it alone — behind a Host-rewriting proxy (platform preview edge) the honest same-origin request passes", () => {
+    // The browser vouches the request is same-origin (forbidden header, JS
+    // cannot forge it); Host arrives rewritten by the edge — that is a proxy
+    // artifact, not CSRF. This is exactly the preview incident.
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: {
+        origin: "https://demo-preview.example",
+        host: "internal-sandbox-host:3000",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    expect(isTrustedOrigin(r)).toBe(true);
+  });
+
+  it("iteration #61: Fetch Metadata still wins — cross-site + matching Origin + matching Host is rejected", () => {
+    expect(
+      isTrustedOrigin(
+        req({ origin: "http://localhost:3000", "sec-fetch-site": "cross-site", host: "localhost:3000" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("iteration #61: same-site/none do NOT settle it alone — sibling-subdomain origin still needs the Host match", () => {
+    // "same-site" is cross-origin sibling territory (another app on the same
+    // eTLD+1 is a real CSRF page): keep them under the Host comparison.
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: { origin: "https://evil.example", host: "localhost:3000", "sec-fetch-site": "same-site" },
+    });
+    expect(isTrustedOrigin(r)).toBe(false);
+  });
+
+  it("iteration #61: X-Forwarded-Host (first value) is accepted as the client-facing host — pre-2020 browsers behind a Host-rewriting proxy", () => {
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: {
+        origin: "https://app.example",
+        host: "10.0.0.5:3000",
+        "x-forwarded-host": "app.example",
+      },
+    });
+    expect(isTrustedOrigin(r)).toBe(true);
+  });
+
+  it("iteration #61: a forwarded-host CHAIN uses the first (client-facing) value", () => {
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: {
+        origin: "https://app.example",
+        host: "10.0.0.5:3000",
+        "x-forwarded-host": "app.example, 10.0.0.5:3000",
+      },
+    });
+    expect(isTrustedOrigin(r)).toBe(true);
+  });
+
+  it("iteration #61: X-Forwarded-Host does NOT rescue a genuinely cross-site Origin", () => {
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: {
+        origin: "https://evil.example",
+        host: "10.0.0.5:3000",
+        "x-forwarded-host": "app.example",
+      },
+    });
+    expect(isTrustedOrigin(r)).toBe(false);
+  });
+
+  it("iteration #61: default ports are normalized — Origin without :443 matches Host with :443", () => {
+    const r = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: { origin: "https://app.example", host: "app.example:443" },
+    });
+    expect(isTrustedOrigin(r)).toBe(true);
+    // a REAL custom port is still an exact-match requirement
+    const custom = new NextRequest("http://localhost:3000/api/connection", {
+      method: "POST",
+      headers: { origin: "https://app.example", host: "app.example:8444" },
+    });
+    expect(isTrustedOrigin(custom)).toBe(false);
+  });
+
   it("Fetch Metadata wins over a spoofed matching Origin: cross-site + matching origin is rejected", () => {
     // An attacker able to fake one header still fails when the other is honest.
     expect(isTrustedOrigin(req({ origin: "http://localhost:3000", "sec-fetch-site": "cross-site" }))).toBe(false);
