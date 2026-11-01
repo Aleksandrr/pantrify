@@ -105,7 +105,14 @@ export function UserobjectDialog({
               </DialogTitle>
             </div>
           </DialogHeader>
-        <div className="space-y-4">
+        {/* min-w-0 (итерация #60): второй grid-item области прокрутки — как
+            заголовок в #59, тело формы обязано уметь сжиматься ниже
+            min-content'а своих строк, иначе длинные подписи полей («Очень
+            длинное название поля…») распирают auto-трек на сотни пикселей:
+            на мобиле появляются ОБЕ полосы прокрутки — ровно симптом
+            «контент не влазит и не растягивает модалку». Подписи внутри
+            уже с min-w-0 truncate — ужимаются до карточки. */}
+        <div className="min-w-0 space-y-4">
           {(fields ?? []).length === 0 && (
             <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
           )}

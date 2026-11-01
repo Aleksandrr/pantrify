@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { renderSVG } from "uqr";
 import { useAppUrl } from "@/components/app-url";
+import { useScannableQrSvgs } from "@/components/qr/use-scannable-qr";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -43,6 +44,10 @@ export interface QrBatchLabel {
  * CSS custom property (--qr-mm, globals.css) read by the print block and
  * capped by the grid cell (min()), so 4–5 columns can never overflow A4.
  *
+ * Iteration #60 — every label's mask is self-checked against the scanner's
+ * own decoder (use-scannable-qr): the SVG swaps in a couple of frames after
+ * opening when uqr's auto-mask picks one our ZXing fallback cannot read.
+ *
  * Printing: the dialog grid is screen-only. window.print() snapshots a
  * dedicated sheet portalled straight to <body> (.print-sheet-batch): Radix
  * portals sit inside a fixed, overflow-clipped dialog shell, which would
@@ -79,11 +84,17 @@ export function QrBatchDialog({
   const settings = useQrPrintSettings();
   const [printing, setPrinting] = useState(false);
 
-  // One SVG per unique label — copies reuse the same string, only the DOM
-  // node count grows with them.
+  // Один SVG на уникальную метку (итерация #60: с верифицированной маской) —
+  // копии переиспользуют ту же строку, растёт только число DOM-узлов.
+  const payloads = useMemo(() => items.map((item) => item.payload), [items]);
+  const svgByPayload = useScannableQrSvgs(payloads, { ecc: settings.ecc, border: 2 });
   const labels = useMemo(
-    () => items.map((item) => ({ ...item, svg: renderSVG(item.payload, { border: 2, ecc: settings.ecc }) })),
-    [items, settings.ecc],
+    () =>
+      items.map((item) => ({
+        ...item,
+        svg: svgByPayload.get(item.payload) ?? renderSVG(item.payload, { border: 2, ecc: settings.ecc }),
+      })),
+    [items, svgByPayload, settings.ecc],
   );
 
   const sheetLabels = useMemo(

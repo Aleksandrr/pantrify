@@ -2,11 +2,11 @@
 
 import { Printer, QrCode } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
-import { renderSVG } from "uqr";
+import { useState } from "react";
 import { buildQrPayload, type QrViewTarget } from "@/lib/qr-deeplink";
 import type { Userentity } from "@/lib/grocy/schemas/custom";
 import { useAppUrl } from "@/components/app-url";
+import { useScannableQrSvg } from "@/components/qr/use-scannable-qr";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -21,6 +21,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
  * (deep-link view-router) — работает и вне приложения, камерой телефона.
  * Итерация #50: payload строит общий lib/qr-deeplink (та же схема, что у
  * пакетной печати из списков всех разделов).
+ * Итерация #60: маска QR самопроверяется декодером сканера
+ * (use-scannable-qr) — авто-маска uqr могла давать код, который собственный
+ * фолбэк-сканер не читает ни с одного расстояния.
  */
 export function QrLabelDialog({
   target,
@@ -36,10 +39,7 @@ export function QrLabelDialog({
   const t = useTranslations("qr");
   const tCommon = useTranslations("common");
   const appUrl = useAppUrl();
-  const svg = useMemo(
-    () => renderSVG(buildQrPayload(target, appUrl), { border: 2, ecc: "M" }),
-    [target, appUrl],
-  );
+  const svg = useScannableQrSvg(buildQrPayload(target, appUrl), { ecc: "M", border: 2 });
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>

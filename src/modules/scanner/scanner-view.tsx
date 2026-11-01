@@ -21,6 +21,7 @@ import {
 } from "@/lib/grocy";
 import { grocyKeys } from "@/lib/grocy/query-keys";
 import { parseQrPayload, type QrViewTarget } from "@/lib/qr-deeplink";
+import { createBarcodeDetector, type BarcodeDetectorConstructor } from "@/modules/scanner/barcode-detector";
 import { useUserentities, useUserobjects } from "@/modules/master-data/use-custom-data";
 import type { Userentity, Userobject } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
@@ -36,15 +37,6 @@ interface DetectedState {
   barcode: string;
   product: StockProduct | null;
   error: "not_found" | "unknown" | null;
-}
-
-/** Native BarcodeDetector typings (not in TS DOM lib yet). */
-interface BarcodeDetectorLike {
-  detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
-}
-
-interface BarcodeDetectorConstructor {
-  new (options?: { formats?: string[] }): BarcodeDetectorLike;
 }
 
 const SCAN_DEBOUNCE_MS = 2000;
@@ -204,9 +196,7 @@ export function ScannerView({
 
       const detectorCtor = (globalThis as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
       if (detectorCtor !== undefined) {
-        const detector = new detectorCtor({
-          formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf", "qr_code"],
-        });
+        const detector = await createBarcodeDetector(detectorCtor);
         const loop = async () => {
           if (streamRef.current === null) return;
           try {
