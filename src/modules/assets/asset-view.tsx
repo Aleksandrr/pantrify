@@ -383,6 +383,10 @@ export function AssetView({
             items={filteredPaged.pageItems}
             keyOf={(row) => row.id}
             ariaLabel={entity.caption}
+            // Iteration #59: the whole row opens the record card — on desktop
+            // the plain-text title gave no click affordance and the card
+            // (with the section journal) stayed undiscovered.
+            onRowActivate={(row) => onOpenRecord(row.id)}
             sort={sort}
             onSortToggle={toggleSort}
             selectionAdapter={{

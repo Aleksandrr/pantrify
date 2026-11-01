@@ -34,6 +34,12 @@ import { STYLE_ELEMENT_HASHES } from "@/lib/csp";
  * next-themes gets the request nonce via the ThemeProvider `nonce` prop
  * (plumbed from page.tsx through the roots) instead of being blocked by
  * `script-src 'nonce-…' 'strict-dynamic'`.
+ *
+ * Iteration #59 — style-src gains the per-request nonce: the dynamic
+ * scroll-lock <style> sheets of react-remove-scroll / -bar (every Radix
+ * modal dialog) embed the user's scrollbar width, so hashes can never cover
+ * them; Providers publishes the same nonce to get-nonce and their injector
+ * stamps it on the tag (see components/providers.tsx).
  */
 
 const isDev = process.env.NODE_ENV !== "production";
@@ -63,9 +69,17 @@ function buildCsp(nonce: string): string {
   const scriptSrc = isDev
     ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
     : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+  // Iteration #59: style-src now carries the per-request nonce TOO. The
+  // scroll-lock <style> injections of react-remove-scroll / -bar (Radix
+  // modal dialogs) stamp their tags with the nonce published by Providers
+  // (get-nonce) — but a nonce is only honored when the directive itself
+  // lists one; without it the browser treated the tag as plain inline and
+  // blocked it (live repro: securitypolicyviolation style-src-elem). The
+  // three library hashes (sonner ×2, next-themes) stay: those inject
+  // WITHOUT a nonce. Same strength as script-src: per-request random nonce.
   const styleSrc = isDev
     ? "style-src 'self' 'unsafe-inline'"
-    : `style-src 'self' ${STYLE_ELEMENT_HASHES.join(" ")}; style-src-attr 'unsafe-inline'`;
+    : `style-src 'self' 'nonce-${nonce}' ${STYLE_ELEMENT_HASHES.join(" ")}; style-src-attr 'unsafe-inline'`;
   return [
     "default-src 'self'",
     scriptSrc,

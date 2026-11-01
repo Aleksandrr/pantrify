@@ -17,6 +17,13 @@ import { cn } from "@/lib/utils";
  * applied by the caller (usePagedItems) — the list renders what it gets.
  * Iteration #12: an optional bulk-selection controller adds a leading
  * checkbox column / checkbox in every layout.
+ *
+ * Iteration #59: optional `onRowActivate` — the whole row (table <tr> /
+ * card <li>) opens the record instead of only the title text. Mirrors
+ * Grocy's own tables and makes the record detail (and its «История»
+ * journal) discoverable on desktop, where the plain-text title gave no
+ * click affordance. Inner controls stop propagation on their own: the
+ * selection checkbox already does; the caller's action buttons must too.
  */
 
 export interface ListColumn<T> {
@@ -176,6 +183,7 @@ export function ListView<T>({
   columnFilters,
   sort,
   onSortToggle,
+  onRowActivate,
 }: {
   mode: ListMode;
   items: readonly T[];
@@ -195,6 +203,9 @@ export function ListView<T>({
    * list receives (already sorted, already column-filtered). */
   sort?: ColumnSort | null;
   onSortToggle?: (header: string) => void;
+  /** Open the row's detail on a click anywhere in the row (iteration #59).
+   *  Omit to keep rows inert (every current consumer except assets). */
+  onRowActivate?: (item: T) => void;
 }) {
   if (mode === "table") {
     const filterable =
@@ -270,7 +281,17 @@ export function ListView<T>({
           </TableHeader>
           <TableBody>
             {items.map((item) => (
-              <TableRow key={keyOf(item)} className="group transition-colors hover:bg-muted/40">
+              <TableRow
+                key={keyOf(item)}
+                // Iteration #59: the row itself opens the record (Grocy-like);
+                // the checkbox stops its own clicks, the caller's row action
+                // buttons must stopPropagation (they do — asset-table).
+                onClick={onRowActivate === undefined ? undefined : () => onRowActivate(item)}
+                className={cn(
+                  "group transition-colors hover:bg-muted/40",
+                  onRowActivate !== undefined && "cursor-pointer",
+                )}
+              >
                 {selectionAdapter !== undefined && (
                   <TableCell className="pl-4">
                     <RowCheckbox
@@ -306,9 +327,11 @@ export function ListView<T>({
       {items.map((item) => (
         <li
           key={keyOf(item)}
+          onClick={onRowActivate === undefined ? undefined : () => onRowActivate(item)}
           className={cn(
             "group flex items-center gap-3 transition-colors hover:bg-muted/30",
             compact ? "px-3 py-1.5" : "px-3.5 py-3",
+            onRowActivate !== undefined && "cursor-pointer",
           )}
         >
           {selectionAdapter !== undefined && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { ListPlus, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useEntityUserfieldValues, useEntityUserfields } from "@/modules/master-data/use-custom-data";
@@ -9,7 +9,7 @@ import { UserfieldControl } from "@/modules/master-data/userfield-controls";
 import { useCurrentUser, userDisplayName } from "@/modules/user/use-current-user";
 import { userentityFieldKey, type Userentity, type Userfield, type UserobjectRow } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { AssetDeleteDialog, SectionFieldsDialog, UserfieldDialog } from "./userfield-dialogs";
+import { AssetDeleteDialog, UserfieldDialog } from "./userfield-dialogs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,14 @@ import { Label } from "@/components/ui/label";
  * Iteration #42: the field editors and the delete confirmation moved to
  * userfield-dialogs.tsx (500-line limit, RULES.md 1.11); re-exports keep
  * the old import paths working. This file keeps the RECORD editor.
+ *
+ * Iteration #59: the «Поля · N» header button (fields manager shortcut,
+ * #38) is GONE from the record dialog — the user called it unnecessary
+ * here (the fields live in the section view), and its shrink-0 width
+ * overflowed the dialog card on narrow screens (the "кривая форма"
+ * report). The per-field pencil/trash (#39/#40) stay. The header keeps
+ * min-w-0 so a long «Изменить · <caption>» truncates instead of
+ * overflowing the card.
  */
 
 export { UserentityDialog } from "./entity-dialog";
@@ -38,9 +46,9 @@ export function UserobjectDialog({
 }: {
   entity: Userentity;
   object: UserobjectRow | null;
-  /** Iteration #38: shows the «Поля · N» button that opens the section
-   *  fields manager right from the record form — add a missing field or fix
-   *  a caption without leaving the dialog. Gated by MASTER_DATA_EDIT. */
+  /** Gates the per-field pencil / trash in the form (MASTER_DATA_EDIT).
+   *  The «Поля · N» fields-manager shortcut was removed from this dialog
+   *  in iteration #59 — the manager opens from the section view. */
   canManageFields?: boolean;
   onClose: () => void;
 }) {
@@ -57,7 +65,6 @@ export function UserobjectDialog({
   // after the dialog mounts, stored values are not wiped on save (gotchas №32).
   const [values, setValue] = useEntityUserfieldValues(entityKey, object?.values ?? null);
   const { data: fields } = useEntityUserfields(entityKey);
-  const [fieldsManagerOpen, setFieldsManagerOpen] = useState(false);
   // Iteration #39: the per-field pencil opens the field editor directly —
   // renaming/retyping one field no longer requires the full fields manager.
   // undefined — closed; a field — editing it.
@@ -86,25 +93,16 @@ export function UserobjectDialog({
       <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            {/* sm:pr-8 keeps the button clear of the dialog's absolute close X. */}
-            <div className="flex items-center justify-between gap-2 sm:pr-8">
+            {/* min-w-0 (iteration #59): a grid item of the dialog's scroll
+                region defaults to min-width:auto — a long caption plus the
+                (removed) header button pushed this row 58–84px past the
+                card edge. Now the title simply truncates. */}
+            <div className="flex min-w-0 items-center justify-between gap-2 sm:pr-8">
               <DialogTitle className="min-w-0 truncate">
                 {object === null
                   ? `${t("newRecord")} · ${entity.caption}`
                   : `${tCommon("edit")} · ${entity.caption}`}
               </DialogTitle>
-              {canManageFields && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 shrink-0 gap-1 px-2.5 text-xs"
-                  onClick={() => setFieldsManagerOpen(true)}
-                >
-                  <ListPlus className="size-3.5" aria-hidden />
-                  {t("manageFieldsCount", { count: (fields ?? []).length })}
-                </Button>
-              )}
             </div>
           </DialogHeader>
         <div className="space-y-4">
@@ -173,17 +171,6 @@ export function UserobjectDialog({
         </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Nested fields manager (iteration #38): mutations invalidate the
-          userfields query, so the record form's field list refreshes in place
-          — typed values survive (keyed by the immutable technical names). */}
-      {fieldsManagerOpen && canManageFields && (
-        <SectionFieldsDialog
-          entity={entity}
-          fields={fields ?? []}
-          onClose={() => setFieldsManagerOpen(false)}
-        />
-      )}
 
       {/* Per-field editor (iteration #39): same live-refresh contract as the
           manager — the field definition query is invalidated on save, the

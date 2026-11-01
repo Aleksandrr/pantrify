@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { GrocyApiError } from "@/lib/grocy/client";
 import { purgeApiCache } from "@/lib/pwa";
+import { resetPermissionsLatch } from "@/modules/user/use-permissions";
 
 /** Connection status against our own BFF endpoint (not Grocy itself). */
 
@@ -83,7 +84,10 @@ export function useConnect() {
     onSuccess: () => {
       // Instance switch (iteration #34): cached payloads of the PREVIOUS
       // instance must not leak into the new session (public/shared machines).
+      // Iteration #59: a fresh connection deserves a fresh permissions probe
+      // (the 403 latch of the previous key must not suppress it).
       purgeApiCache();
+      resetPermissionsLatch();
       void queryClient.invalidateQueries({ queryKey: ["connection"] });
       void queryClient.invalidateQueries({ queryKey: ["grocy"] });
     },
@@ -99,8 +103,10 @@ export function useDisconnect() {
     },
     onSuccess: () => {
       // Logout (iteration #34): drop the SW API cache — privacy on shared
-      // machines; the browser profile may outlive the session.
+      // machines; the browser profile may outlive the session. Iteration #59:
+      // the permissions latch goes with it (next login re-probes).
       purgeApiCache();
+      resetPermissionsLatch();
       void queryClient.invalidateQueries({ queryKey: ["connection"] });
       void queryClient.removeQueries({ queryKey: ["grocy"] });
     },

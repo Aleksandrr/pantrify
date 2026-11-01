@@ -19,7 +19,10 @@
  *
  * Style ATTRIBUTES stay covered by the separate `style-src-attr
  * 'unsafe-inline'` (React/Radix inline styles) — hashes here apply to
- * elements only.
+ * elements only. The nonce'd injections (react-remove-scroll's scroll-lock
+ * sheets, iteration #59) are covered by the per-request `'nonce-…'` that
+ * src/proxy.ts adds to style-src — never by these static hashes: their
+ * content embeds the user's scrollbar width and changes per browser.
  */
 
 /** sha256 of the empty string — sonner's insert-then-fill first step. */

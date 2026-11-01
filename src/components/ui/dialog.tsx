@@ -186,7 +186,12 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      // min-w-0 (iteration #59): the scroll region is a grid; a grid item
+      // defaults to min-width:auto, so a wide child (title + header buttons)
+      // sized the auto track past the card edge instead of truncating — the
+      // «кривая форма» of the record dialog. min-w-0 lets the header shrink
+      // to the card; the inner row keeps its own min-w-0/truncate.
+      className={cn("flex min-w-0 flex-col gap-2 text-center sm:text-left", className)}
       {...props}
     />
   )

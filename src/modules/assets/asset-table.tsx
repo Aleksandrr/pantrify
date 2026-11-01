@@ -44,9 +44,14 @@ export function assetColumns({
         return (
           <button
             type="button"
-            onClick={() => onOpenRecord(row.id)}
+            onClick={(event) => {
+              // Iteration #59: the whole row opens the record too — stop the
+              // double activation (title + row would both fire otherwise).
+              event.stopPropagation();
+              onOpenRecord(row.id);
+            }}
             aria-label={title}
-            className="max-w-56 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="hover:underline max-w-56 truncate text-left text-sm font-medium underline-offset-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             {title}
           </button>
@@ -106,7 +111,9 @@ export function assetColumns({
   ];
 }
 
-/** Edit / delete actions for one record row (permission-gated). */
+/** Edit / delete actions for one record row (permission-gated).
+ * Iteration #59: both buttons stopPropagation — rows are clickable through
+ * to the record card now, and a pencil/trash click must not open it too. */
 export function AssetRowActions({
   entity,
   row,
@@ -138,7 +145,10 @@ export function AssetRowActions({
           "size-11 rounded-lg",
         )}
         aria-label={`${tCommon("edit")} — ${title}`}
-        onClick={() => setObjectDialog({ entity, object: row })}
+        onClick={(event) => {
+          event.stopPropagation();
+          setObjectDialog({ entity, object: row });
+        }}
       >
         <Pencil className="size-4" aria-hidden />
       </Button>
@@ -150,7 +160,10 @@ export function AssetRowActions({
           "size-11 rounded-lg",
         )}
         aria-label={`${tCommon("remove")} — ${title}`}
-        onClick={() => setDeleteTarget({ kind: "object", id: row.id, name: title, journal })}
+        onClick={(event) => {
+          event.stopPropagation();
+          setDeleteTarget({ kind: "object", id: row.id, name: title, journal });
+        }}
       >
         <Trash2 className="size-4" aria-hidden />
       </Button>
@@ -190,9 +203,12 @@ export function AssetRowContent({
       <>
         <button
           type="button"
-          onClick={() => onOpenRecord(row.id)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenRecord(row.id);
+          }}
           aria-label={title}
-          className="min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="hover:underline min-w-0 flex-1 truncate text-left text-sm font-medium underline-offset-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {title}
         </button>
@@ -224,9 +240,12 @@ export function AssetRowContent({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          onClick={() => onOpenRecord(row.id)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenRecord(row.id);
+          }}
           aria-label={title}
-          className="w-full text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="hover:underline w-full text-left text-sm font-medium underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {/* block — an inline span ignores truncate's overflow, letting the
               title run under the row's action icons (36px measured overlap). */}

@@ -158,7 +158,7 @@ function registerAssetHandlers(): void {
   );
 }
 
-function renderAssetView(entityName: string | null, recordId: number | null, appUrl?: string) {
+function renderAssetView(entityName: string | null, recordId: number | null, appUrl?: string, onOpenRecord?: (recordId: number | null) => void) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -168,7 +168,7 @@ function renderAssetView(entityName: string | null, recordId: number | null, app
     <AssetView
       entityName={entityName}
       recordId={recordId}
-      onOpenRecord={vi.fn()}
+      onOpenRecord={onOpenRecord ?? vi.fn()}
       onBackToList={vi.fn()}
     />
   );
@@ -247,21 +247,37 @@ describe("AssetView (integration, MSW)", () => {
     expect(screen.getByRole("button", { name: "На главную" })).toBeInTheDocument();
   });
 
-  it("opens the fields manager from inside the record dialog (iteration #38)", async () => {
+  it("the record dialog carries NO fields-manager button — the pencil stays (iteration #59)", async () => {
     registerAssetHandlers();
     renderAssetView("home-inventory", 3);
 
     await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
     await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
 
-    // The record dialog's header carries the fields entry with the live count.
     expect(await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Поля · 3" }));
+    // The «Поля · N» shortcut (iteration #38) was removed by the user's call —
+    // the manager opens from the section view instead.
+    expect(screen.queryByRole("button", { name: "Поля · 3" })).not.toBeInTheDocument();
+    // The per-field pencil/trash affordances (#39/#40) are untouched.
+    expect(screen.getByRole("button", { name: "Изменить — Где лежит" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Удалить — Где лежит" })).toBeInTheDocument();
+  });
 
-    // The nested manager lists the section's fields OVER the record form.
-    expect(await screen.findByRole("heading", { name: "Поля · Домашний инвентарь" })).toBeInTheDocument();
-    expect(screen.getByText("Текст · в списке")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Новое поле" })).toBeInTheDocument();
+  it("clicking anywhere on a record row opens the record card (iteration #59)", async () => {
+    registerAssetHandlers();
+    const onOpenRecord = vi.fn();
+    renderAssetView("home-inventory", null, undefined, onOpenRecord);
+
+    await screen.findByText("Пылесос Dyson V8");
+    // The subtitle area — NOT the title button: the row itself activates
+    // (the title used to be the only clickable zone and gave no affordance).
+    await userEvent.click(screen.getByText("Где лежит: Гостиная"));
+    expect(onOpenRecord).toHaveBeenCalledWith(3);
+
+    // The row's pencil opens the edit dialog instead — it must NOT activate.
+    await userEvent.click(screen.getByRole("button", { name: "Изменить — Пылесос Dyson V8" }));
+    expect(await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" })).toBeInTheDocument();
+    expect(onOpenRecord).toHaveBeenCalledTimes(1);
   });
 
   it("edits one field right from the record dialog — per-field pencil (iteration #39)", async () => {
