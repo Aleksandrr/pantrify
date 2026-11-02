@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:a2a1e969-e9df-4b44-af68-d75af3d273af",
+  "serialNumber": "urn:uuid:f2bb3644-23c3-4b56-99cf-d7f515857d49",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-29T17:05:27.740Z",
+    "timestamp": "2026-11-02T13:26:57.576Z",
     "component": {
       "type": "application",
       "name": "Pantrify",
@@ -3531,7 +3531,7 @@
       "name": "get-nonce",
       "version": "1.0.1",
       "purl": "pkg:npm/get-nonce@1.0.1",
-      "scope": "transitive"
+      "scope": "required"
     },
     {
       "type": "library",
