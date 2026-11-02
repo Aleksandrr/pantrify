@@ -47,14 +47,14 @@ function makeField(overrides: Partial<Userfield> = {}): Userfield {
   };
 }
 
-function renderControl(field: Userfield, onChange: (value: string) => void) {
+function renderControl(field: Userfield, onChange: (value: string) => void, value: string = "") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
     <NextIntlClientProvider locale="ru" messages={ru satisfies AppMessages}>
       <QueryClientProvider client={queryClient}>
-        <UserfieldControl field={field} value="" onChange={onChange} />
+        <UserfieldControl field={field} value={value} onChange={onChange} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -182,5 +182,52 @@ describe("UserfieldControl — native simple types (iteration #22 regression)", 
     const onChange = vi.fn();
     renderControl(makeField({ type: "some-future-type" }), onChange);
     expect(screen.getByPlaceholderText("Значение (тип поля не распознан)")).toBeInTheDocument();
+  });
+});
+
+describe("UserfieldControl — legacy values after a field type change (iteration #65)", () => {
+  it("money field with prose storage renders a visible text input + hint, and stays editable", () => {
+    const onChange = vi.fn();
+    renderControl(makeField({ type: "number-currency", config: null }), onChange, "дорого");
+
+    // The native number input would blank «дорого» — the fallback keeps it
+    // visible as plain text with the explanatory hint.
+    const input = screen.getByRole("textbox", { name: "Состояние" }) as HTMLInputElement;
+    expect(input).toHaveAttribute("type", "text");
+    expect(input.value).toBe("дорого");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Сохранённое значение не соответствует типу поля — показано как текст")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "1250.5" } });
+    expect(onChange).toHaveBeenLastCalledWith("1250.5");
+  });
+
+  it("date field with non-ISO storage renders the text fallback too", () => {
+    renderControl(makeField({ type: "date", config: null }), vi.fn(), "не-дата");
+    const input = screen.getByRole("textbox", { name: "Состояние" }) as HTMLInputElement;
+    expect(input).toHaveAttribute("type", "text");
+    expect(input.value).toBe("не-дата");
+  });
+
+  it("checkbox with a non-binary legacy value renders the text fallback", () => {
+    renderControl(makeField({ type: "checkbox", config: null }), vi.fn(), "3500.5");
+    const input = screen.getByRole("textbox", { name: "Состояние" }) as HTMLInputElement;
+    expect(input.value).toBe("3500.5");
+    expect(screen.queryByRole("checkbox", { name: "Состояние" })).not.toBeInTheDocument();
+  });
+
+  it("conforming values keep the native controls (no regression)", () => {
+    const onChange = vi.fn();
+    renderControl(makeField({ type: "number-currency", config: null }), onChange, "3500.5");
+    const input = screen.getByRole("spinbutton", { name: "Состояние" });
+    expect(input).toHaveAttribute("type", "number");
+    expect(screen.queryByText("Сохранённое значение не соответствует типу поля — показано как текст")).not.toBeInTheDocument();
+  });
+
+  it("list fields never hit the fallback — their own merged-option handling shows legacy values", () => {
+    renderControl(makeField({ type: "preset-list", config: "опция1\nопция2" }), vi.fn(), "внезапно");
+    // PresetListControl merges the missing value into the options — visible
+    // as the select's displayed text.
+    expect(screen.getByRole("combobox", { name: "Состояние" })).toHaveTextContent("внезапно");
   });
 });

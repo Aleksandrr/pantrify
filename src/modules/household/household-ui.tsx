@@ -236,7 +236,11 @@ export function UserfieldFacts({
     .map((field: Userfield) => {
       const raw = values?.[field.name];
       if (field.type === "checkbox") {
-        return { field, value: raw === "1" || raw === 1 ? tCommon("yes") : "" };
+        // Iteration #65: a legacy non-binary value (a type change) shows
+        // the raw string instead of hiding behind the binary yes/no.
+        if (raw === "1" || raw === 1) return { field, value: tCommon("yes") };
+        if (typeof raw === "string" && raw !== "0" && raw.length > 0) return { field, value: raw };
+        return { field, value: "" };
       }
       const value =
         typeof raw === "string" ? formatUserfieldValue(field, raw, { currency, locale }) : "";

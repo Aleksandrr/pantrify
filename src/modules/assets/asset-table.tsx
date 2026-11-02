@@ -90,6 +90,11 @@ export function assetColumns({
         cell: (row) => {
           const value = row.values[field.name] ?? "";
           if (field.type === "checkbox") {
+            // Iteration #65: a non-binary legacy value (type change) shows
+            // the raw string — «—» would hide real stored data.
+            if (value !== "1" && value !== "0" && value.length > 0) {
+              return <span className="text-sm">{value}</span>;
+            }
             return <span className="text-muted-foreground">{value === "1" ? "✓" : "—"}</span>;
           }
           const rendered = formatUserfieldValue(field, value, { currency, locale });
@@ -279,7 +284,12 @@ export function AssetRowContent({
               .map((field) => {
                 const value = row.values[field.name] ?? "";
                 if (field.type === "checkbox") {
-                  return value === "1" ? field.caption : null;
+                  // "1" shows the caption (a true flag needs no noise), "0"
+                  // hides — and a legacy non-binary value (type change, #65)
+                  // surfaces as "caption: value" so it cannot vanish.
+                  if (value === "1") return field.caption;
+                  if (value === "0" || value.length === 0) return null;
+                  return `${field.caption}: ${value}`;
                 }
                 const rendered = formatUserfieldValue(field, value, moneyFormat);
                 return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;

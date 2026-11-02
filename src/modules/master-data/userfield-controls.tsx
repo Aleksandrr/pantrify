@@ -50,6 +50,41 @@ export const userfieldTypeLabels = {
 } as const satisfies Record<(typeof USERFIELD_TYPES)[number], string>;
 
 
+/** True when the stored value can ride the native control without the
+ *  browser's input sanitization hiding it (iteration #65): values left
+ *  behind by a field TYPE change — prose in a money input («дорого»),
+ *  «не-дата» in a date picker, «3500.5» on a checkbox — must stay visible
+ *  and editable as plain text instead of silently blanking the control.
+ *  Empty always conforms (a new record starts empty). */
+export function userfieldValueConforms(field: Pick<Userfield, "type">, value: string): boolean {
+  if (value.length === 0) return true;
+  switch (field.type) {
+    case "number-integral":
+    case "number-decimal":
+    case "number-currency":
+      // Exactly what <input type=number> can hold: digits, one dot,
+      // optional exponent. A comma decimal ("12,5") does NOT conform —
+      // the number input would blank it too.
+      return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
+    case "date":
+      // The picker's value format — anything else blanks the input.
+      return /^\d{4}-\d{2}-\d{2}$/.test(value);
+    case "datetime":
+      // Grocy stores "YYYY-MM-DD HH:MM[:SS]"; the control normalizes the
+      // space to T — anything further from the shape blanks the input.
+      return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(value);
+    case "checkbox":
+      return value === "0" || value === "1";
+    case "file":
+    case "image":
+      // The control only knows how to show a parseable b64_b64 reference;
+      // prose left here by a type change would vanish behind «Выбрать файл».
+      return parseFileValue(value) !== null;
+    default:
+      return true;
+  }
+}
+
 export function UserfieldControl({
   field,
   value,
@@ -62,6 +97,27 @@ export function UserfieldControl({
   disabled?: boolean | undefined;
 }) {
   const t = useTranslations("masterData");
+
+  // Iteration #65: a legacy value that the native control would hide
+  // (type changed under existing data — Grocy converts nothing) renders as
+  // a plain text input with a hint: the data stays visible AND editable;
+  // clearing it or fixing it into the type's shape brings the native
+  // control back on the next render (self-healing).
+  if (!userfieldValueConforms(field, value)) {
+    return (
+      <div className="space-y-1.5">
+        <Input
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+          aria-label={field.caption}
+          aria-invalid="true"
+        />
+        <p className="text-xs text-muted-foreground">{t("legacyValueHint")}</p>
+      </div>
+    );
+  }
 
   if (isChecklistUserfield(field)) {
     return <ChecklistControl field={field} value={value} onChange={onChange} disabled={disabled} />;
@@ -209,7 +265,9 @@ export function formatUserfieldValue(
     }
     case "file":
     case "image":
-      return parseFileValue(value)?.displayName ?? "";
+      // Legacy garbage (a type change left prose in a file field, #65)
+      // falls back to the raw string — the value must not turn invisible.
+      return parseFileValue(value)?.displayName ?? value;
     default:
       return value;
   }

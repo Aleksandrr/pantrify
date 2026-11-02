@@ -131,6 +131,12 @@ export function UserfieldDialog({
                 ))}
               </SelectContent>
             </Select>
+            {/* Iteration #65: retyping an EXISTING field converts nothing —
+                Grocy keeps the stored values verbatim. The hint says so
+                before the save, not after the data looks odd. */}
+            {field !== null && type !== field.type && (
+              <p className="text-xs text-muted-foreground">{t("retypeHint")}</p>
+            )}
           </div>
           {needsOptions && (
             <FieldOptionsEditor options={options} onChange={setOptions} disabled={save.isPending} />

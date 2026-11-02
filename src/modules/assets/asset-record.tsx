@@ -65,6 +65,12 @@ function AssetValue({ field, value }: { field: Userfield; value: string }) {
   const currency = useCurrency();
   if (value.length === 0) return <span className="text-muted-foreground">—</span>;
   if (field.type === "checkbox") {
+    // Iteration #65: a non-binary legacy value (a type change left «3500.5»
+    // in a checkbox field) renders as the raw string — «Нет» would lie
+    // about what is actually stored.
+    if (value !== "1" && value !== "0") {
+      return <span className="break-words font-medium">{value}</span>;
+    }
     // Iteration #63: a binary value renders as a pill, not bare text — «Да»
     // carries the success tone (the recipes/dashboard pill pattern), «Нет»
     // stays neutral on the card background so it is visible inside a tile.
@@ -109,7 +115,9 @@ function AssetValue({ field, value }: { field: Userfield; value: string }) {
   }
   if (field.type === "file" || field.type === "image") {
     const file = parseFileValue(value);
-    if (file === null) return <span className="text-muted-foreground">—</span>;
+    // Iteration #65: unparseable storage (a type change left prose here)
+    // shows the raw string — the value must not disappear behind «—».
+    if (file === null) return <span className="break-words font-medium">{value}</span>;
     return (
       <span className="flex items-center gap-2">
         {field.type === "image" && (
