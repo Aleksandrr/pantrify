@@ -9,6 +9,13 @@
  */
 
 import type { XlsxReadResult } from "@/lib/xlsx-reader";
+import {
+  SHEET_MAX_CELL_CHARS,
+  SHEET_MAX_COLUMNS,
+  SHEET_MAX_FILE_BYTES,
+  SHEET_MAX_ROWS,
+  SheetReadError,
+} from "@/lib/sheet-limits";
 
 /** Decode CSV bytes: UTF-8 (with or without BOM), falling back to
  *  Windows-1251 when the bytes are not valid UTF-8 — Russian Excel's
@@ -41,12 +48,21 @@ function detectDelimiter(text: string): string {
 
 /** RFC 4180-style state machine: quoted fields may embed the delimiter,
  *  newlines and doubled quotes ("" → "). CRLF / CR / LF all end rows;
- *  a trailing newline does not produce an empty last row. */
+ *  a trailing newline does not produce an empty last row. Iteration #67:
+ *  capped — a hostile or runaway file fails fast instead of allocating
+ *  unbounded arrays (row / column / cell limits from lib/sheet-limits). */
 function parseRows(text: string, delimiter: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
+  const finishField = (): void => {
+    if (field.length > SHEET_MAX_CELL_CHARS) {
+      throw new SheetReadError("cell", `csv: cell longer than ${SHEET_MAX_CELL_CHARS} chars`);
+    }
+    row.push(field);
+    field = "";
+  };
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
     if (char === undefined) continue;
@@ -64,25 +80,32 @@ function parseRows(text: string, delimiter: string): string[][] {
     } else if (char === '"') {
       inQuotes = true;
     } else if (char === delimiter) {
-      row.push(field);
-      field = "";
+      finishField();
     } else if (char === "\n" || char === "\r") {
       if (char === "\r" && text[index + 1] === "\n") index += 1;
-      row.push(field);
-      field = "";
+      finishField();
       if (row.length === 1 && row[0] === "" && index >= text.length - 1) {
         // Trailing newline — not an empty row.
         row = [];
         continue;
       }
+      if (row.length > SHEET_MAX_COLUMNS) {
+        throw new SheetReadError("columns", `csv: more than ${SHEET_MAX_COLUMNS} columns`);
+      }
       rows.push(row);
+      if (rows.length > SHEET_MAX_ROWS) {
+        throw new SheetReadError("rows", `csv: more than ${SHEET_MAX_ROWS} rows`);
+      }
       row = [];
     } else {
       field += char;
     }
   }
   if (field.length > 0 || row.length > 0) {
-    row.push(field);
+    finishField();
+    if (row.length > SHEET_MAX_COLUMNS) {
+      throw new SheetReadError("columns", `csv: more than ${SHEET_MAX_COLUMNS} columns`);
+    }
     rows.push(row);
   }
   return rows;
@@ -90,6 +113,9 @@ function parseRows(text: string, delimiter: string): string[][] {
 
 /** Read a CSV file as the first (and only) sheet, rows of string cells. */
 export async function readCsv(file: Blob): Promise<XlsxReadResult> {
+  if (file.size > SHEET_MAX_FILE_BYTES) {
+    throw new SheetReadError("size", `csv: file larger than ${SHEET_MAX_FILE_BYTES} bytes`);
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const text = decodeCsv(bytes);
   if (text.trim().length === 0) return { sheets: [{ name: "CSV", rows: [] }] };

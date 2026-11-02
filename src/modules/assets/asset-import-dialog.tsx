@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { saveUserobject } from "@/lib/grocy";
 import { readXlsx } from "@/lib/xlsx-reader";
 import { readCsv } from "@/lib/csv-reader";
+import { SheetReadError, type SheetReadErrorKind } from "@/lib/sheet-limits";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import type { Userentity, UserobjectRow, Userfield } from "@/lib/grocy/schemas/custom";
 import {
@@ -29,6 +30,12 @@ import { cn } from "@/lib/utils";
  * with type errors stay in the file until fixed. Creation goes straight
  * through saveUserobject — a bulk import does not journal hundreds of
  * "field set" rows (the journal keeps edits, its own dialog writes them).
+ *
+ * Iteration #67: duplicates are a MODE, not a verdict — skip (the classic
+ * behavior) or update: the export→edit→import round trip works now (the
+ * «Запись» cell matches the existing record, values are PUT onto it; an
+ * empty cell clears its field, the last row in the file wins). Reader
+ * failures from the defensive caps (lib/sheet-limits) surface localized.
  */
 
 /** Message keys per issue kind — literals keep the typed dictionary check. */
@@ -39,7 +46,18 @@ const ISSUE_KEYS = {
   datetime: "assetImportBadDatetime",
   checkbox: "assetImportBadCheckbox",
   option: "assetImportBadOption",
+  link: "assetImportBadLink",
 } as const satisfies Record<AssetImportIssueKind, string>;
+
+/** Reader-limit failures (lib/sheet-limits) → localized messages. */
+const READER_KEYS = {
+  size: "assetImportTooLarge",
+  bomb: "assetImportBomb",
+  rows: "assetImportTooManyRows",
+  columns: "assetImportTooManyColumns",
+  cell: "assetImportTooLongCell",
+  xml: "assetImportDtd",
+} as const satisfies Record<SheetReadErrorKind, string>;
 
 const PREVIEW_LIMIT = 50;
 
@@ -48,6 +66,9 @@ const PREVIEW_LIMIT = 50;
  *  re-imports under an en UI and vice versa (bilingual matching, the
  *  product-import HEADER_MATCHERS precedent). */
 const TITLE_HEADERS = ["Запись", "Record"] as const;
+
+/** What to do with rows whose «Запись» matches an existing record. */
+type DuplicateMode = "skip" | "update";
 
 export function AssetImportDialog({
   entity,
@@ -68,18 +89,30 @@ export function AssetImportDialog({
   const [fileName, setFileName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [result, setResult] = useState<{ created: number; skipped: number } | null>(null);
+  const [mode, setMode] = useState<DuplicateMode>("skip");
+  const [result, setResult] = useState<{ created: number; updated: number; skipped: number } | null>(null);
 
   // Dedup key: raw stored value of the section's title field (what the import
   // writes), lowercased. Records without a title never collide.
+  const titleField = useMemo(() => importTitleField(fields), [fields]);
   const existingTitles = useMemo(() => {
-    const titleField = importTitleField(fields);
     if (titleField === null) return new Set<string>();
     const keys = existingRows
       .map((row) => (row.values[titleField.name] ?? "").trim().toLowerCase())
       .filter((value) => value.length > 0);
     return new Set(keys);
-  }, [fields, existingRows]);
+  }, [titleField, existingRows]);
+
+  // Update mode: title key → the record to PUT onto (first match wins).
+  const existingIdByTitle = useMemo(() => {
+    const map = new Map<string, number>();
+    if (titleField === null) return map;
+    for (const row of existingRows) {
+      const key = (row.values[titleField.name] ?? "").trim().toLowerCase();
+      if (key.length > 0 && !map.has(key)) map.set(key, row.id);
+    }
+    return map;
+  }, [titleField, existingRows]);
 
   const parse = async (file: File): Promise<void> => {
     setFailure(null);
@@ -106,34 +139,62 @@ export function AssetImportDialog({
       setFileName(file.name);
     } catch (cause) {
       setPlan(null);
-      setFailure(cause instanceof Error ? cause.message : tCommon("error"));
+      if (cause instanceof SheetReadError) {
+        setFailure(t(READER_KEYS[cause.kind]));
+      } else {
+        setFailure(cause instanceof Error ? cause.message : tCommon("error"));
+      }
     }
   };
 
-  const pending = (plan?.rows ?? []).filter((row) => row.status === "new");
+  const pendingRows = (plan?.rows ?? []).filter(
+    (row) => row.status === "new" || (mode === "update" && row.status === "duplicate"),
+  );
   const duplicates = (plan?.rows ?? []).filter((row) => row.status === "duplicate").length;
   const errors = (plan?.rows ?? []).filter((row) => row.status === "error").length;
 
   const run = async (): Promise<void> => {
-    if (pending.length === 0) return;
+    if (pendingRows.length === 0 || plan === null) return;
     setBusy(true);
     setFailure(null);
     let created = 0;
+    let updated = 0;
     try {
-      for (const row of pending) {
-        await saveUserobject({
-          id: null,
+      // Rows go in FILE order: a within-file duplicate updates the record
+      // the earlier row just created/updated (the last row wins).
+      const runIds = new Map<string, number>();
+      for (const row of pendingRows) {
+        let targetId: number | null = null;
+        if (row.status === "duplicate") {
+          const key = row.title.trim().toLowerCase();
+          targetId = existingIdByTitle.get(key) ?? runIds.get(key) ?? null;
+          if (targetId === null) {
+            // The earlier same-titled row errored — nothing to update yet.
+            continue;
+          }
+        }
+        const savedId = await saveUserobject({
+          id: targetId,
           userentityId: entity.id,
           userentityName: entity.name,
           values: row.values,
         });
-        created += 1;
+        if (targetId === null) {
+          created += 1;
+        } else {
+          updated += 1;
+        }
+        if (row.title.trim().length > 0) {
+          runIds.set(row.title.trim().toLowerCase(), savedId);
+        }
       }
       await queryClient.invalidateQueries({ queryKey: ["grocy"] });
-      setResult({ created, skipped: (plan?.rows ?? []).length - created });
+      // «Пропущено» mirrors the pre-#67 semantics: everything that did not
+      // go in — duplicates in skip mode, error rows, unmatched updates.
+      setResult({ created, updated, skipped: plan.rows.length - created - updated });
     } catch (cause) {
       setFailure(translateGrocyError(cause, tCommon));
-      if (created > 0) setResult({ created, skipped: pending.length - created });
+      if (created + updated > 0) setResult({ created, updated, skipped: pendingRows.length - created - updated });
     } finally {
       setBusy(false);
     }
@@ -175,13 +236,47 @@ export function AssetImportDialog({
 
           {plan !== null && (
             <div className="space-y-2">
+              {/* Duplicate mode (iteration #67): skip is safe-by-default;
+                  update makes export→edit→import a working round trip. */}
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground" aria-hidden>
+                  {t("assetImportDuplicatesLabel")}
+                </p>
+                <div className="flex gap-1.5" role="group" aria-label={t("assetImportDuplicatesLabel")}>
+                  {(["skip", "update"] as const).map((option) => (
+                    <Button
+                      key={option}
+                      type="button"
+                      size="sm"
+                      variant={mode === option ? "default" : "outline"}
+                      aria-pressed={mode === option}
+                      disabled={busy}
+                      onClick={() => setMode(option)}
+                      className="h-7"
+                    >
+                      {t(option === "skip" ? "assetImportDuplicatesSkip" : "assetImportDuplicatesUpdate")}
+                    </Button>
+                  ))}
+                </div>
+                {mode === "update" && (
+                  <p className="text-xs text-muted-foreground">{t("assetImportUpdateHint")}</p>
+                )}
+              </div>
+
               <p className="text-sm text-muted-foreground" role="status">
-                {t("assetImportSummary", {
-                  total: plan.rows.length,
-                  new: pending.length,
-                  duplicates,
-                  errors,
-                })}
+                {mode === "update"
+                  ? t("assetImportSummaryUpdate", {
+                      total: plan.rows.length,
+                      new: pendingRows.length - duplicates,
+                      updates: duplicates,
+                      errors,
+                    })
+                  : t("assetImportSummary", {
+                      total: plan.rows.length,
+                      new: pendingRows.length,
+                      duplicates,
+                      errors,
+                    })}
               </p>
               {plan.unmapped.length > 0 && (
                 <p className="text-xs text-muted-foreground">
@@ -209,7 +304,9 @@ export function AssetImportDialog({
                           )}
                         >
                           {row.status === "duplicate"
-                            ? t("assetImportDuplicate")
+                            ? mode === "update"
+                              ? t("assetImportWillUpdate")
+                              : t("assetImportDuplicate")
                             : row.status === "error"
                               ? t("assetImportError")
                               : t("assetImportNew")}
@@ -236,7 +333,13 @@ export function AssetImportDialog({
 
           {result !== null && (
             <p className="rounded-lg border border-dashed px-3 py-2 text-sm" role="status">
-              {t("assetImportDone", { created: result.created, skipped: result.skipped })}
+              {mode === "update" || result.updated > 0
+                ? t("assetImportDoneUpdate", {
+                    created: result.created,
+                    updated: result.updated,
+                    skipped: result.skipped,
+                  })
+                : t("assetImportDone", { created: result.created, skipped: result.skipped })}
             </p>
           )}
           {failure !== null && (
@@ -249,9 +352,9 @@ export function AssetImportDialog({
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             {tCommon("close")}
           </Button>
-          <Button type="button" disabled={busy || pending.length === 0} onClick={() => void run()}>
+          <Button type="button" disabled={busy || pendingRows.length === 0 || result !== null} onClick={() => void run()}>
             {busy ? <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden /> : null}
-            {t("assetImportCreate", { count: pending.length })}
+            {t("assetImportCreate", { count: pendingRows.length })}
           </Button>
         </DialogFooter>
       </DialogContent>

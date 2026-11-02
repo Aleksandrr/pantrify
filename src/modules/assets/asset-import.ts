@@ -7,6 +7,7 @@ import {
   userfieldOptions,
   type Userfield,
 } from "@/lib/grocy/schemas/custom";
+import { isSafeHref } from "@/lib/safe-href";
 
 /**
  * Import of custom asset records from XLSX / CSV (iteration #66) — the pure
@@ -15,6 +16,15 @@ import {
  * storage formats and duplicate detection by the section's title field.
  * The dialog (asset-import-dialog.tsx) owns files, messages and the save
  * loop — mirroring the product import (iterations #23/#24).
+ *
+ * Iteration #67 (PayloadsAllTheThings hardening): every cell is sanitized
+ * before it reaches anything — C0 control noise (except \t\n\r) and lone
+ * surrogates are stripped (they cannot ride into the database/JSON); link
+ * and link-with-title values are refused unless their scheme is inert
+ * (javascript:/data:/vbscript: never import — see lib/safe-href). Formula
+ * payloads (=cmd|… , +1, @SUM) stay plain text: React escapes the preview,
+ * the XLSX export writes inline strings (never formulas) and the CSV export
+ * guards with a leading apostrophe (iteration #30).
  *
  * Mapping rules (one pipeline for our own exports and hand-made sheets):
  * - a header cell equal to a field CAPTION (case-insensitive) maps to it;
@@ -30,7 +40,14 @@ import {
  */
 
 /** Error kinds surfaced through i18n in the dialog. */
-export type AssetImportIssueKind = "number" | "int" | "date" | "datetime" | "checkbox" | "option";
+export type AssetImportIssueKind =
+  | "number"
+  | "int"
+  | "date"
+  | "datetime"
+  | "checkbox"
+  | "option"
+  | "link";
 
 /** One rejected cell: which field, which raw value, why. */
 export interface AssetImportIssue {
@@ -141,6 +158,20 @@ export function mapImportColumns(
 
 export type ImportValueResult = { ok: true; value: string } | { ok: false; kind: AssetImportIssueKind };
 
+/** An unpaired surrogate (hostile encoding, CESU-8 garbage) replaced by
+ *  U+FFFD — lone surrogates break JSON consumers server-side. */
+const LONE_SURROGATES = /(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF]))|(?:(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/g;
+
+/** Hostile-cell hygiene (iteration #67): C0 control characters except
+ *  \t\n\r (a NUL or line-noise byte has no business in the database; legit
+ *  multiline text keeps its breaks) and lone surrogates are stripped from
+ *  EVERY cell before type validation. */
+function sanitizeCellText(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(LONE_SURROGATES, "\uFFFD");
+}
+
 /** Numbers as sheets produce them: digits with dot or comma decimal,
  *  thousands spaces (incl. NBSP family), optional sign/exponent. */
 function parseNumberLoose(value: string): number | null {
@@ -219,13 +250,14 @@ const CHECKBOX_FALSE = new Set(["0", "нет", "false", "no", "n", "н", "-"]);
  * type. Text/link types pass through trimmed; numbers accept comma decimals
  * and thousands spaces; dates accept ISO and day-first local forms; preset
  * options are matched case-insensitively and must exist; checkbox accepts
- * the usual yes/no spellings (ru+en) and 1/0.
+ * the usual yes/no spellings (ru+en) and 1/0. Link values must carry an
+ * inert scheme (or none) — javascript:/data: URIs are refused.
  */
 export function normalizeImportValue(
   field: Pick<Userfield, "type" | "config" | "caption">,
   raw: string,
 ): ImportValueResult {
-  const value = raw.trim();
+  const value = sanitizeCellText(raw).trim();
   // An empty cell means "field not filled" for every type — it never
   // blocks the row (checkbox alone defaults to Grocy's "0").
   if (value.length === 0) {
@@ -234,8 +266,13 @@ export function normalizeImportValue(
   switch (field.type) {
     case "text-single-line":
     case "text-multi-line":
-    case "link":
       return { ok: true, value };
+    case "link": {
+      // The stored value becomes a clickable href on the record card —
+      // only inert schemes (or none at all) may ride in (iteration #67).
+      if (!isSafeHref(value)) return { ok: false, kind: "link" };
+      return { ok: true, value };
+    }
     case "number-integral": {
       const parsed = parseNumberLoose(value);
       if (parsed === null) return { ok: false, kind: "number" };
@@ -280,8 +317,11 @@ export function normalizeImportValue(
     }
     case "link-with-title": {
       // A cell is either the stored JSON {"title","link"} (round-trip from
-      // other tools) or a bare URL — parseLinkValue handles both.
-      return { ok: true, value: formatLinkValue(parseLinkValue(value)) };
+      // other tools) or a bare URL — parseLinkValue handles both. The link
+      // half must carry an inert scheme (or none): it renders as an href.
+      const link = parseLinkValue(value);
+      if (!isSafeHref(link.link)) return { ok: false, kind: "link" };
+      return { ok: true, value: formatLinkValue(link) };
     }
     default:
       // Unknown/legacy types ("dropdown-list") — raw string, never a blocker.
@@ -323,7 +363,7 @@ export function parseAssetImportSheet(
       if (result.ok) {
         values[field.name] = result.value;
       } else {
-        issues.push({ kind: result.kind, field: field.caption, value: raw.trim() });
+        issues.push({ kind: result.kind, field: field.caption, value: sanitizeCellText(raw).trim() });
       }
     }
     const titleValue = titleField !== null ? values[titleField.name] ?? "" : "";

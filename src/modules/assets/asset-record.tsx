@@ -24,6 +24,7 @@ import {
   type UserobjectRow,
 } from "@/lib/grocy/schemas/custom";
 import { grocyFileUrl } from "@/lib/grocy/file-url";
+import { isSafeHref } from "@/lib/safe-href";
 import { translateGrocyError } from "@/lib/grocy/errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,6 +103,12 @@ function AssetValue({ field, value }: { field: Userfield; value: string }) {
     const href = link.link;
     const label = field.type === "link-with-title" && link.title.length > 0 ? link.title : href;
     if (href.length === 0) return <span className="text-muted-foreground">—</span>;
+    // Iteration #67: stored values are untrusted (hand edits, XLSX/CSV
+    // import) — a javascript:/data: "link" renders as inert text instead of
+    // a live XSS anchor (PAT javascript-URI; see lib/safe-href).
+    if (!isSafeHref(href)) {
+      return <span className="break-words font-medium">{label}</span>;
+    }
     return (
       <a
         href={href}

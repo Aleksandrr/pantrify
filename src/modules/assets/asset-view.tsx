@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, SectionFieldsDialog, type AssetDeleteTarget } from "./asset-dialogs";
 import { AssetImportDialog } from "./asset-import-dialog";
+import { buildAssetExportRows } from "./asset-export";
 import { AssetRecordView } from "./asset-record-view";
 import { assetColumns, AssetRowContent } from "./asset-table";
 import { AssetSectionHeader } from "./asset-section-header";
@@ -339,18 +340,15 @@ export function AssetView({
         count={selection.count}
         onClear={selection.clear}
         onExport={() => {
-          const rows = visibleRows.filter((row) => selection.isSelected(row));
+          // Iteration #67: exports EVERY field of the section (raw storage
+          // values — the import round-trips them), not just the up-to-4
+          // visible table columns; file/image fields export their names.
+          const selected = visibleRows.filter((row) => selection.isSelected(row));
           void downloadXlsx(
             [
               {
                 name: entity?.caption ?? tNav("assets"),
-                rows: [
-                  [t("colRecordTitle"), ...columns.map((field) => field.caption)],
-                  ...rows.map((row) => [
-                    recordTitle(columns, row, fallbackTitle),
-                    ...columns.map((field) => formatUserfieldValue(field, row.values[field.name] ?? "")),
-                  ]),
-                ],
+                rows: buildAssetExportRows(fields ?? [], selected, t("colRecordTitle"), fallbackTitle),
               },
             ],
             `${entity?.caption ?? "assets"} ${new Date().toISOString().slice(0, 10)}`,
