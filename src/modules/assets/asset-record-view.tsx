@@ -20,7 +20,6 @@ export function AssetRecordView({
   rowsLoading,
   fields,
   journal,
-  canEdit,
   onOpenRecord,
   objectDialog,
   setObjectDialog,
@@ -31,7 +30,6 @@ export function AssetRecordView({
   rowsLoading: boolean;
   fields: Userfield[];
   journal: Userentity | null;
-  canEdit: boolean;
   onOpenRecord: (recordId: number | null) => void;
   objectDialog: { entity: Userentity; object: UserobjectRow | null } | null;
   setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
@@ -73,7 +71,6 @@ export function AssetRecordView({
         <UserobjectDialog
           entity={objectDialog.entity}
           object={objectDialog.object}
-          canManageFields={canEdit}
           onClose={() => setObjectDialog(null)}
         />
       )}

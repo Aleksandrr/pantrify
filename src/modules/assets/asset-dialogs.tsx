@@ -1,18 +1,16 @@
 "use client";
 
-import { Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 import { useEntityUserfieldValues, useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import { useJournalEntity, useSaveUserobjectWithJournal } from "./use-lifecycle";
 import { UserfieldControl } from "@/modules/master-data/userfield-controls";
 import { useCurrentUser, userDisplayName } from "@/modules/user/use-current-user";
-import { userentityFieldKey, type Userentity, type Userfield, type UserobjectRow } from "@/lib/grocy/schemas/custom";
+import { userentityFieldKey, type Userentity, type UserobjectRow } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
-import { AssetDeleteDialog, UserfieldDialog } from "./userfield-dialogs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 /**
  * Asset dialogs (moved from master data, iteration #10; iteration #11 — no
@@ -30,26 +28,33 @@ import { Label } from "@/components/ui/label";
  * #38) is GONE from the record dialog — the user called it unnecessary
  * here (the fields live in the section view), and its shrink-0 width
  * overflowed the dialog card on narrow screens (the "кривая форма"
- * report). The per-field pencil/trash (#39/#40) stay. The header keeps
- * min-w-0 so a long «Изменить · <caption>» truncates instead of
- * overflowing the card.
+ * report). The header keeps min-w-0 so a long «Изменить · <caption>»
+ * truncates instead of overflowing the card.
+ *
+ * Iteration #62 (the user's call — «стрёмная модалка»): the per-field
+ * pencil/trash (#39/#40) left the record dialog too — editing or deleting
+ * a FIELD definition from inside a data-entry form is structural noise;
+ * the fields manager («Поля раздела» in the section view) is the only
+ * place for that now. And the form itself became a two-column grid
+ * (sm:max-w-2xl): long sections no longer stack into one cramped column;
+ * textarea / file / image controls span both columns, mobile keeps the
+ * single-column bottom sheet.
  */
 
 export { UserentityDialog } from "./entity-dialog";
 export { AssetDeleteDialog, SectionFieldsDialog, UserfieldDialog, type AssetDeleteTarget } from "./userfield-dialogs";
 
+/** Field types whose controls want the full two-column width (iteration #62):
+ *  a textarea, a file row with the picked name, an image with its preview. */
+const WIDE_FIELD_TYPES = new Set(["text-multi-line", "file", "image"]);
+
 export function UserobjectDialog({
   entity,
   object,
-  canManageFields = false,
   onClose,
 }: {
   entity: Userentity;
   object: UserobjectRow | null;
-  /** Gates the per-field pencil / trash in the form (MASTER_DATA_EDIT).
-   *  The «Поля · N» fields-manager shortcut was removed from this dialog
-   *  in iteration #59 — the manager opens from the section view. */
-  canManageFields?: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("assets");
@@ -65,13 +70,6 @@ export function UserobjectDialog({
   // after the dialog mounts, stored values are not wiped on save (gotchas №32).
   const [values, setValue] = useEntityUserfieldValues(entityKey, object?.values ?? null);
   const { data: fields } = useEntityUserfields(entityKey);
-  // Iteration #39: the per-field pencil opens the field editor directly —
-  // renaming/retyping one field no longer requires the full fields manager.
-  // undefined — closed; a field — editing it.
-  const [editingField, setEditingField] = useState<Userfield | null | undefined>(undefined);
-  // Iteration #40: the trash beside the pencil deletes the field definition
-  // (confirmed) — the row disappears from the form once the query refetches.
-  const [deleteFieldTarget, setDeleteFieldTarget] = useState<Userfield | null>(null);
 
   const submit = (): void => {
     save.mutate(
@@ -89,22 +87,21 @@ export function UserobjectDialog({
   };
 
   return (
-    <>
-      <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            {/* min-w-0 (iteration #59): a grid item of the dialog's scroll
-                region defaults to min-width:auto — a long caption plus the
-                (removed) header button pushed this row 58–84px past the
-                card edge. Now the title simply truncates. */}
-            <div className="flex min-w-0 items-center justify-between gap-2 sm:pr-8">
-              <DialogTitle className="min-w-0 truncate">
-                {object === null
-                  ? `${t("newRecord")} · ${entity.caption}`
-                  : `${tCommon("edit")} · ${entity.caption}`}
-              </DialogTitle>
-            </div>
-          </DialogHeader>
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          {/* min-w-0 (iteration #59): a grid item of the dialog's scroll
+              region defaults to min-width:auto — a long caption plus the
+              (removed) header button pushed this row 58–84px past the
+              card edge. Now the title simply truncates. */}
+          <div className="flex min-w-0 items-center justify-between gap-2 sm:pr-8">
+            <DialogTitle className="min-w-0 truncate">
+              {object === null
+                ? `${t("newRecord")} · ${entity.caption}`
+                : `${tCommon("edit")} · ${entity.caption}`}
+            </DialogTitle>
+          </div>
+        </DialogHeader>
         {/* min-w-0 (итерация #60): второй grid-item области прокрутки — как
             заголовок в #59, тело формы обязано уметь сжиматься ниже
             min-content'а своих строк, иначе длинные подписи полей («Очень
@@ -112,48 +109,21 @@ export function UserobjectDialog({
             на мобиле появляются ОБЕ полосы прокрутки — ровно симптом
             «контент не влазит и не растягивает модалку». Подписи внутри
             уже с min-w-0 truncate — ужимаются до карточки. */}
-        <div className="min-w-0 space-y-4">
+        {/* Две колонки (итерация #62): карточка расширена до sm:max-w-2xl,
+            поля текут сеткой в два столбца; «широкие» контролы (многострочный
+            текст, файл/картинка) занимают всю строку, мобайл — одна колонка. */}
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           {(fields ?? []).length === 0 && (
-            <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
+            <p className="text-sm text-muted-foreground sm:col-span-2">{t("fieldsEmpty")}</p>
           )}
           {(fields ?? []).map((field) => (
-            <div key={field.id} className="space-y-2">
-              {/* Iteration #39/#40: the label line carries a pencil (edit
-                  this exact field) and a trash (delete the definition) —
-                  gated by MASTER_DATA_EDIT, same as the «Поля · N» button. */}
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor={`uf-${field.name}`} className="min-w-0 truncate">
-                  {field.caption}
-                </Label>
-                {canManageFields && (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-                      aria-label={`${tCommon("edit")} — ${field.caption}`}
-                      title={t("editFieldHint")}
-                      disabled={save.isPending}
-                      onClick={() => setEditingField(field)}
-                    >
-                      <Pencil className="size-3.5" aria-hidden />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 rounded-md text-muted-foreground hover:text-destructive"
-                      aria-label={`${tCommon("remove")} — ${field.caption}`}
-                      title={t("deleteFieldActionHint")}
-                      disabled={save.isPending}
-                      onClick={() => setDeleteFieldTarget(field)}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </Button>
-                  </div>
-                )}
-              </div>
+            <div
+              key={field.id}
+              className={cn("min-w-0 space-y-2", WIDE_FIELD_TYPES.has(field.type) && "sm:col-span-2")}
+            >
+              <Label htmlFor={`uf-${field.name}`} className="min-w-0 truncate">
+                {field.caption}
+              </Label>
               <UserfieldControl
                 field={field}
                 value={values[field.name] ?? ""}
@@ -163,7 +133,7 @@ export function UserobjectDialog({
             </div>
           ))}
           {save.isError && (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-sm text-destructive sm:col-span-2" role="alert">
               {translateGrocyError(save.error, tCommon)}
             </p>
           )}
@@ -176,28 +146,7 @@ export function UserobjectDialog({
             {tCommon("save")}
           </Button>
         </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Per-field editor (iteration #39): same live-refresh contract as the
-          manager — the field definition query is invalidated on save, the
-          form re-renders with the new caption/type, values survive. */}
-      {editingField !== undefined && (
-        <UserfieldDialog
-          entityKey={entityKey}
-          field={editingField}
-          onClose={() => setEditingField(undefined)}
-        />
-      )}
-
-      {/* Per-field delete (iteration #40): confirmed, same as the fields
-          manager's trash — the form drops the row on refetch. */}
-      {deleteFieldTarget !== null && (
-        <AssetDeleteDialog
-          target={{ kind: "field", id: deleteFieldTarget.id, name: deleteFieldTarget.caption }}
-          onClose={() => setDeleteFieldTarget(null)}
-        />
-      )}
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }

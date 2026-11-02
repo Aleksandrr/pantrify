@@ -247,7 +247,7 @@ describe("AssetView (integration, MSW)", () => {
     expect(screen.getByRole("button", { name: "На главную" })).toBeInTheDocument();
   });
 
-  it("the record dialog carries NO fields-manager button — the pencil stays (iteration #59)", async () => {
+  it("the record dialog carries no field-management controls — fields live in the section view (iterations #59/#62)", async () => {
     registerAssetHandlers();
     renderAssetView("home-inventory", 3);
 
@@ -258,9 +258,11 @@ describe("AssetView (integration, MSW)", () => {
     // The «Поля · N» shortcut (iteration #38) was removed by the user's call —
     // the manager opens from the section view instead.
     expect(screen.queryByRole("button", { name: "Поля · 3" })).not.toBeInTheDocument();
-    // The per-field pencil/trash affordances (#39/#40) are untouched.
-    expect(screen.getByRole("button", { name: "Изменить — Где лежит" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Удалить — Где лежит" })).toBeInTheDocument();
+    // The per-field pencil/trash (#39/#40) left the record dialog too
+    // (iteration #62, the user's call): a data-entry form is no place to
+    // edit or delete field definitions.
+    expect(screen.queryByRole("button", { name: "Изменить — Где лежит" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Удалить — Где лежит" })).not.toBeInTheDocument();
   });
 
   it("clicking anywhere on a record row opens the record card (iteration #59)", async () => {
@@ -280,46 +282,24 @@ describe("AssetView (integration, MSW)", () => {
     expect(onOpenRecord).toHaveBeenCalledTimes(1);
   });
 
-  it("edits one field right from the record dialog — per-field pencil (iteration #39)", async () => {
+  it("edits a field from the section fields manager — the row pencil opens the editor prefilled (moved out of the record dialog, #62)", async () => {
     registerAssetHandlers();
-    renderAssetView("home-inventory", 3);
+    renderAssetView("home-inventory", null);
 
-    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
-    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
-    await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" });
+    await screen.findByText("Пылесос Dyson V8");
+    await userEvent.click(screen.getByRole("button", { name: "Поля раздела" }));
+    await screen.findByRole("heading", { name: "Поля · Домашний инвентарь" });
 
-    // Each field's label row carries its own pencil (aria-labelled by caption).
+    // The manager row pencil (the record dialog's per-field pencil of
+    // iteration #39 moved here in #62) opens the field editor with the
+    // caption prefilled — renaming/retyping one field still needs no
+    // other detours.
     await userEvent.click(screen.getByRole("button", { name: "Изменить — Где лежит" }));
 
-    // The nested field editor opens with the caption prefilled — no need to
-    // open the full fields manager to rename/retype one field.
     expect(await screen.findByRole("heading", { name: "Изменить · Где лежит" })).toBeInTheDocument();
     expect(screen.getByLabelText("Название поля")).toHaveValue("Где лежит");
   });
 
-  it("deletes a field right from the record dialog — trash beside the pencil (iteration #40)", async () => {
-    registerAssetHandlers();
-    const deleted: number[] = [];
-    server.use(
-      http.delete(`${ORIGIN}/api/grocy/objects/userfields/:id`, ({ params }) => {
-        deleted.push(Number(params.id));
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    renderAssetView("home-inventory", 3);
-
-    await screen.findByRole("heading", { name: "Пылесос Dyson V8" });
-    await userEvent.click(screen.getByRole("button", { name: "Изменить" }));
-    await screen.findByRole("heading", { name: "Изменить · Домашний инвентарь" });
-
-    // The trash sits beside the pencil on every field's label row.
-    await userEvent.click(screen.getByRole("button", { name: "Удалить — Где лежит" }));
-
-    // Confirmed deletion — the values-loss warning is spelled out.
-    expect(await screen.findByText("Значения поля во всех записях будут потеряны")).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: "Удалить" }));
-    await waitFor(() => expect(deleted).toEqual([11]));
-  });
 });
 
 describe("UserentityDialog icon picker + auto-slug (iteration #11, MSW)", () => {

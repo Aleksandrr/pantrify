@@ -249,7 +249,6 @@ export function AssetView({
         rowsLoading={rowsLoading}
         fields={fields ?? []}
         journal={journal}
-        canEdit={canEdit}
         onOpenRecord={onOpenRecord}
         objectDialog={objectDialog}
         setObjectDialog={setObjectDialog}
@@ -454,7 +453,6 @@ export function AssetView({
         <UserobjectDialog
           entity={objectDialog.entity}
           object={objectDialog.object}
-          canManageFields={canEdit}
           onClose={() => setObjectDialog(null)}
         />
       )}
