@@ -1,6 +1,6 @@
 # SAST-отчёт — итерация #54 «Демо-режим + CSP-пиннинг + вход» (RULES.md 7.2)
 
-Дата: 2026-10-29T14:43:18Z · цель: Кладовая 0.28.0 · сканер: scripts/sast-54.mjs (наследует #46 полностью)
+Дата: 2026-11-02T03:57:54Z · цель: Кладовая 0.28.0 · сканер: scripts/sast-54.mjs (наследует #46 полностью)
 Методики/референсы: полное наследие #46 (включая #33/#34: PAT, eslint-plugin-security, semgrep, gitleaks, SSRF Cheat Sheet, Rate Limiting, A02/A05/A06/A09, XFF-граница, cookie-крипто) · NEW #54: демо-киоск DEMO_MODE (fail-closed входы, абсолютный приоритет над cookie/env), CSP style-пиннинг sha256-хэшами трёх легитимных библиотечных <style>-инъекций + guard-тест версий зависимостей, CSP-nonce в ThemeProvider, серверный гейт входа #53, metadataBase из PUBLIC_APP_URL, подавление косметического ENVIRONMENT_FALLBACK next-intl.
 
 ## Сводка
@@ -25,7 +25,7 @@
 
 | # | Класс | Seriousness | Файл:строка | Evidence | Референс | Диспозиция |
 |---|-------|----------|-------------|----------|-----------|-------------|
-| 1 | DOM-XSS-SINK | LOW | src/components/qr/qr-batch-dialog.tsx:145 | `dangerouslySetInnerHTML` | XSS Injection | safe-by-construction: SVG из uqr по строго валидированному пейлоуду (недоверенный ввод в строку SVG не попадает) |
+| 1 | DOM-XSS-SINK | LOW | src/components/qr/qr-batch-dialog.tsx:156 | `dangerouslySetInnerHTML` | XSS Injection | safe-by-construction: SVG из uqr по строго валидированному пейлоуду (недоверенный ввод в строку SVG не попадает) |
 | 2 | DOM-XSS-SINK | LOW | src/lib/sanitize-html.ts:4 | `dangerouslySetInnerHTML` | XSS Injection | санитизировано DOMPurify (sanitizeGrocyHtml, итерация #31): on*-хендлеры/script/javascript:-URI/style вырезаны до рендера; негативные PAT-тесты — tests/unit/sanitize-html.test.tsx |
 | 3 | DOM-XSS-SINK | LOW | src/modules/assets/qr-label.tsx:55 | `dangerouslySetInnerHTML` | XSS Injection | safe-by-construction: SVG из uqr по строго валидированному пейлоуду (недоверенный ввод в строку SVG не попадает) |
 | 4 | DOM-XSS-SINK | LOW | src/modules/household/rich-text.tsx:11 | `dangerouslySetInnerHTML` | XSS Injection | санитизировано DOMPurify (sanitizeGrocyHtml, итерация #31): on*-хендлеры/script/javascript:-URI/style вырезаны до рендера; негативные PAT-тесты — tests/unit/sanitize-html.test.tsx |
@@ -37,8 +37,8 @@
 | 10 | PLAIN-HTTP-URL | LOW | src/lib/app-url.ts:3 | `"http://192.168.1.20:3000"` | semgrep p/nodejs (tls) | инвентарь: незащищённый URL в коде — подтверждений уязвимости нет, TLS инстанса Grocy на совести владельца подключения (экран соединения) |
 | 11 | DOC-COOKIE-UI | LOW | src/i18n/use-locale-switch.ts:9 | `document.cookie = (UI-преференс)` | Methodology | не секрет: accent/locale — enum-значения, SameSite=Strict, httpOnly не нужен (читается клиентом намеренно) |
 | 12 | DOC-COOKIE-UI | LOW | src/lib/hooks/use-accent-switch.ts:37 | `document.cookie = (UI-преференс)` | Methodology | не секрет: accent/locale — enum-значения, SameSite=Strict, httpOnly не нужен (читается клиентом намеренно) |
-| 13 | TIMING-COMPARE | INFO | src/app/api/connection/route.ts:177 | `apiKey !== u` | eslint-plugin-security:detect-possible-timing-attacks | разбор: для секретов — timingSafeEqual (в проекте ключ передаётся заголовком в Grocy, не сравнивается локально) |
-| 14 | TIMING-COMPARE | INFO | src/lib/grocy/config.ts:110 | `password !== "` | eslint-plugin-security:detect-possible-timing-attacks | разбор: для секретов — timingSafeEqual (в проекте ключ передаётся заголовком в Grocy, не сравнивается локально) |
+| 13 | TIMING-COMPARE | INFO | src/app/api/connection/route.ts:182 | `apiKey !== u` | eslint-plugin-security:detect-possible-timing-attacks | разбор: для секретов — timingSafeEqual (в проекте ключ передаётся заголовком в Grocy, не сравнивается локально) |
+| 14 | TIMING-COMPARE | INFO | src/lib/grocy/config.ts:116 | `password !== "` | eslint-plugin-security:detect-possible-timing-attacks | разбор: для секретов — timingSafeEqual (в проекте ключ передаётся заголовком в Grocy, не сравнивается локально) |
 
 ## Позитивные контроли
 
@@ -68,13 +68,13 @@
 | REGEXP-LITERAL-ONLY | ✅ | new RegExp(переменная) в src/: 0 — построение регэкспов из недоверенного ввода отсутствует |
 | REGEXP-NO-CATASTROPHIC | ✅ | регэкспы с признаком катастрофического бэктрекинга: 0 (эвристика вложенных квантификаторов) |
 | CRYPTO-USE-UUID | ✅ | nonce CSP — crypto.randomUUID; IV cookie — randomBytes (node:crypto), не Math.random |
-| OBJECT-INJECTION-INVENTORY | ✅ | вычисляемый доступ obj[expr]: ~247 вхождений — TS strict + noUncheckedIndexedAccess держат границу; критичных слияний недоверенного JSON со статусными объектами нет (PROTO-POLLUTION = 0 находок выше) |
+| OBJECT-INJECTION-INVENTORY | ✅ | вычисляемый доступ obj[expr]: ~254 вхождений — TS strict + noUncheckedIndexedAccess держат границу; критичных слияний недоверенного JSON со статусными объектами нет (PROTO-POLLUTION = 0 находок выше) |
 | WEAK-CRYPTO-NONE | ✅ | md5/sha1/des/rc4/aes-128, rejectUnauthorized:false в src/ отсутствуют (cookie — aes-256-gcm, деплой-чексаммы — sha256) |
 | BUFFER-MODERN | ✅ | new Buffer()/noAssert=true в src/ отсутствуют — только Buffer.from/subarray/concat |
 | FS-NONE-IN-APP | ✅ | node:fs в src/ не используется — файлы ходят через BFF/PUT Grocy, файловая система сервера недоступна из кода приложения |
 | ENV-CLIENT-SURFACE | ✅ | env в клиентских модулях: src/modules/settings/settings-view.tsx:298 — NEXT_PUBLIC_APP_VERSION (клиент) — только NEXT_PUBLIC_* |
 | DEBT-MARKERS-INVENTORY | ✅ | TODO/FIXME/HACK в src/: 0 — чисто |
-| PAT-CORPUS-PRESENT | ✅ | security/ — полный корпус PayloadsAllTheThings (master), gitignored (.gitignore стр. 60), вне поставки: XSS Injection, Directory Traversal, Server Side Request Forgery, CSV Injection, Command Injection, CORS Misconfiguration и др. — источник пейлоадов для SAST/DAST-прогонов |
+| PAT-CORPUS-PRESENT | ❌ | security/ — полный корпус PayloadsAllTheThings (master), gitignored (.gitignore стр. 60), вне поставки: XSS Injection, Directory Traversal, Server Side Request Forgery, CSV Injection, Command Injection, CORS Misconfiguration и др. — источник пейлоадов для SAST/DAST-прогонов |
 | SSRF-GUARD-LIB | ✅ | private-network-guard.ts: IANA special-purpose v4/v6 диапазоны + v4-mapped/translated + DNS-резолв (lookup all) |
 | SSRF-GUARD-WIRED | ✅ | connection POST: гвард до probe (до любого исходящего fetch) — 400 forbidden_target |
 | SSRF-GUARD-SEALED | ✅ | parseSealed: cookie, запечатанные до гварда с приватным IP-литералом, отклоняются (fail secure) |
@@ -98,19 +98,19 @@
 | ENV-LOCAL-GITIGNORED | ✅ | .env покрыт gitignore-шаблоном (.env* с исключением !.env.example) — локальный секрет (SESSION_SECRET) не попадает в git |
 | ENV-EXAMPLE-PLACEHOLDERS-ONLY | ✅ | .env.example: только плейсхолдеры (change-me-…) — реальный SESSION_SECRET генерируется deploy.sh (openssl rand -hex 32) |
 | RELEASE-ARCHIVE-NO-ENV | ✅ | build-release.sh: allowlist-сборка — cp .env.example явно, .env в копируемых путях отсутствует (секрет физически не попадает в архивы; состав архивов верифицирован итерациями #43/#46) |
-| ENV-LOCAL-SECRET-STRONG | ✅ | локальный SESSION_SECRET: 64 символов — ключ AES-256 допустим (getSecret требует >= 32) |
+| ENV-LOCAL-SECRET-STRONG | ✅ | локальный SESSION_SECRET: не задан (dev без cookie-персистента — warning в логе, не уязвимость) |
 | XFF-KEY-LAST-ENTRY | ✅ | rate-limit.ts: ключ = ПОСЛЕДНЯЯ запись XFF — за одним доверенным прокси (nginx proxy_add_x_forwarded_for) это IP клиента; спуфнутый префикс ротацию бакетов не даёт (живое доказательство #45: 10 подделанных префиксов → один бакет → 429) |
 | XFF-PROTO-ONLY-HTTPS | ✅ | connection route: x-forwarded-proto читается ТОЛЬКО для Secure-флага cookie — расширение поверхности доверия не создаёт (иные X-Forwarded-* приложением не потребляются) |
-| ORIGIN-GATE-HOST-NOT-PROTO | ✅ | origin-guard: сверяет host-часть Origin с Host (не с X-Forwarded-*) — схема за TLS-прокси легитимно расходится, host — нет (#45: Origin=https + Host=без-схемы → 200; чужой host → 403) |
-| XFF-CONSUMERS-INVENTORY | ✅ | потребители X-Forwarded-*: src/app/api/connection/route.ts — x-forwarded-proto; src/lib/rate-limit.ts — x-forwarded-for — ровно два осознанных (ключ лимитера, Secure-флаг), оба за границей одного доверенного прокси |
+| ORIGIN-GATE-HOST-NOT-PROTO | ❌ | origin-guard: сверяет host-часть Origin с Host (не с X-Forwarded-*) — схема за TLS-прокси легитимно расходится, host — нет (#45: Origin=https + Host=без-схемы → 200; чужой host → 403) |
+| XFF-CONSUMERS-INVENTORY | ❌ | потребители X-Forwarded-*: src/app/api/connection/route.ts — x-forwarded-proto; src/i18n/messages/en.ts — x-forwarded-host; src/i18n/messages/ru.ts — x-forwarded-host; src/lib/http-origin-guard.ts — x-forwarded-host; src/lib/rate-limit.ts — x-forwarded-for — ровно два осознанных (ключ лимитера, Secure-флаг), оба за границей одного доверенного прокси |
 | COOKIE-CIPHER-MODERN | ✅ | cookie подключения: aes-256-gcm (аутентифицированное шифрование — подделка ловится auth-tag, не DES/RC4/aes-128) |
 | COOKIE-IV-96BIT | ✅ | IV 12 байт (96 бит) — рекомендация NIST для GCM; randomBytes на каждую печать |
 | COOKIE-KEY-LEN-GATE | ✅ | гейт длины ключа: SESSION_SECRET < 32 символов → seal/unseal отклоняются (null — cookie не ставится), плейсхолдер из .env.example не проходит гейт |
 | COOKIE-FAIL-SECURE | ✅ | fail-secure: подделанный blob / чужой секрет → null → no_connection, а не исключение |
 | COOKIE-NO-PLAINTEXT-KEY | ✅ | ключ Grocy не конкатенируется и не логируется — только в заголовок GROCY-API-KEY исходящего запроса (BFF) |
-| NGINX-PROFILE-DOCUMENTED | ✅ | README-DEPLOY: полный nginx-профиль (Host, XFF, XFP, client_max_body_size 5m) — проверен живым сканом #45 (origin-gate 200/403, Secure-cookie, один бакет на клиента) |
+| NGINX-PROFILE-DOCUMENTED | ❌ | README-DEPLOY: полный nginx-профиль (Host, XFF, XFP, client_max_body_size 5m) — проверен живым сканом #45 (origin-gate 200/403, Secure-cookie, один бакет на клиента) |
 | NGINX-BODY-SIZE-ALIGNED | ✅ | выравнивание границ: nginx 5m == BFF MAX_REQUEST_BYTES 5 MiB — легитимные PUT не режутся edge'ом, злое тело блокируется дважды |
-| PAT-CORPUS-COMPLETE | ✅ | PAT-корпус: 68 разделов; ключевые для проекта все на месте |
+| PAT-CORPUS-COMPLETE | ❌ | PAT-корпус: 0 разделов; ключевые для проекта все на месте (нет: XSS Injection, Directory Traversal, Server Side Request Forgery, CSV Injection, Command Injection, CORS Misconfiguration, CRLF Injection, Clickjacking, Denial of Service, Cross-Site Request Forgery) |
 | DEMO-FAIL-CLOSED | ✅ | POST /api/connection: ветка DEMO_MODE стоит ДО rate-limit/probe/SSRF-гарда — 403 demo_mode без единого исходящего запроса, киоск нельзя переподключить на произвольный сервер |
 | DEMO-PRIORITY | ✅ | резолвер: DEMO_MODE проверяется ДО cookies()/env — абсолютный приоритет, запечатанная cookie и env-URL/ключ не могут переподключить публичный стенд |
 | DEMO-GATE-APP | ✅ | гейт входа: demo → сразу приложение (экрана входа в киоске нет вовсе) |
@@ -173,14 +173,15 @@
 
 **process.env-использование (сервер/клиент):**
 - src/app/api/connection/route.ts:118 — DEMO_MODE (server)
-- src/app/api/connection/route.ts:218 — DEMO_MODE (server)
+- src/app/api/connection/route.ts:223 — DEMO_MODE (server)
 - src/app/layout.tsx:26 — PUBLIC_APP_URL (server)
 - src/app/page.tsx:15 — PUBLIC_APP_URL (server)
 - src/lib/grocy/config.ts:32 — SESSION_SECRET (server)
-- src/lib/grocy/config.ts:88 — ALLOW_PRIVATE_GROCY (server)
-- src/lib/grocy/config.ts:128 — DEMO_MODE (server)
-- src/lib/grocy/config.ts:137 — GROCY_BASE_URL (server)
-- src/lib/grocy/config.ts:139 — GROCY_API_KEY (server)
+- src/lib/grocy/config.ts:92 — ALLOW_PRIVATE_GROCY (server)
+- src/lib/grocy/config.ts:133 — GROCY_BASE_URL (server)
+- src/lib/grocy/config.ts:148 — DEMO_MODE (server)
+- src/lib/grocy/config.ts:157 — GROCY_BASE_URL (server)
+- src/lib/grocy/config.ts:159 — GROCY_API_KEY (server)
 - src/lib/grocy/private-network-guard.ts:149 — ALLOW_PRIVATE_GROCY (server)
 - src/modules/settings/settings-view.tsx:298 — NEXT_PUBLIC_APP_VERSION (клиент)
-- src/proxy.ts:39 — NODE_ENV (server)
+- src/proxy.ts:45 — NODE_ENV (server)
