@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEntityUserfieldValues, useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import { useJournalEntity, useSaveUserobjectWithJournal } from "./use-lifecycle";
 import { UserfieldControl } from "@/modules/master-data/userfield-controls";
+import { useCurrency } from "@/modules/stock/use-stock";
 import { useCurrentUser, userDisplayName } from "@/modules/user/use-current-user";
 import { userentityFieldKey, type Userentity, type UserobjectRow } from "@/lib/grocy/schemas/custom";
 import { translateGrocyError } from "@/lib/grocy/errors";
@@ -59,6 +60,10 @@ export function UserobjectDialog({
 }) {
   const t = useTranslations("assets");
   const tCommon = useTranslations("common");
+  // Iteration #64: money fields carry the currency in their caption — the
+  // stock-module label pattern («Цена, USD») — so the bare number input is
+  // unambiguous about what is being typed.
+  const currency = useCurrency();
   // Iteration #40: the save goes through the journaling hook — when the
   // section keeps a journal, every changed field lands in the history too
   // (best-effort after the record PUT, exactly like status transitions).
@@ -122,7 +127,7 @@ export function UserobjectDialog({
               className={cn("min-w-0 space-y-2", WIDE_FIELD_TYPES.has(field.type) && "sm:col-span-2")}
             >
               <Label htmlFor={`uf-${field.name}`} className="min-w-0 truncate">
-                {field.caption}
+                {field.type === "number-currency" ? `${field.caption}, ${currency}` : field.caption}
               </Label>
               <UserfieldControl
                 field={field}

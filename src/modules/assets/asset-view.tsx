@@ -23,6 +23,7 @@ import {
   useUserobjectRows,
 } from "@/modules/master-data/use-custom-data";
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { useCurrency } from "@/modules/stock/use-stock";
 import { downloadXlsx } from "@/lib/xlsx";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { QrBatchDialog, QrBulkButton, type QrBatchLabel } from "@/components/qr/qr-batch-dialog";
@@ -70,6 +71,7 @@ export function AssetView({
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const currency = useCurrency();
   const { can } = usePermissions();
   const canEdit = can("MASTER_DATA_EDIT");
 
@@ -163,13 +165,15 @@ export function AssetView({
             columns,
             fallbackTitle,
             canEdit,
+            currency,
+            locale,
             onOpenRecord,
             setObjectDialog,
             setDeleteTarget,
             journal,
           })
         : [],
-    [entity, columns, fallbackTitle, canEdit, onOpenRecord, setObjectDialog, setDeleteTarget, journal],
+    [entity, columns, fallbackTitle, canEdit, currency, locale, onOpenRecord, setObjectDialog, setDeleteTarget, journal],
   );
   const { filtered: filteredRows, filters: recordFilters } = useColumnFilters(visibleRows, tableColumns);
   // Click-to-sort (iteration #37): the header clicks reorder the section's

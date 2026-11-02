@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { formatRelativeDays, formatShortDate } from "@/lib/format";
 import { daysUntil } from "@/lib/stock-logic";
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { useCurrency } from "@/modules/stock/use-stock";
 import { useEntityUserfields } from "@/modules/master-data/use-custom-data";
 import type { Userfield } from "@/lib/grocy/schemas/custom";
 import {
@@ -217,7 +218,9 @@ export function TaskDueBadge({ status, dueDate }: { status: TaskDueStatus; dueDa
 }
 
 /** Read-only custom field values for detail dialogs (chore / battery /
- *  equipment): hidden when the entity has no fields or no filled values. */
+ *  equipment): hidden when the entity has no fields or no filled values.
+ *  Iteration #64: money fields format with the currency sign like the asset
+ *  record card (useCurrency + formatPrice). */
 export function UserfieldFacts({
   entityKey,
   values,
@@ -226,6 +229,8 @@ export function UserfieldFacts({
   values: Record<string, unknown> | null | undefined;
 }) {
   const tCommon = useTranslations("common");
+  const locale = useLocale();
+  const currency = useCurrency();
   const { data: userfields } = useEntityUserfields(entityKey);
   const rows = (userfields ?? [])
     .map((field: Userfield) => {
@@ -233,7 +238,8 @@ export function UserfieldFacts({
       if (field.type === "checkbox") {
         return { field, value: raw === "1" || raw === 1 ? tCommon("yes") : "" };
       }
-      const value = typeof raw === "string" ? formatUserfieldValue(field, raw) : "";
+      const value =
+        typeof raw === "string" ? formatUserfieldValue(field, raw, { currency, locale }) : "";
       return { field, value };
     })
     .filter((row) => row.value.length > 0);

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { recordTitle } from "./asset-record";
 import { type AssetDeleteTarget } from "./asset-dialogs";
 import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
+import { useCurrency } from "@/modules/stock/use-stock";
 import { type ListColumn } from "@/components/list/list-views";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
@@ -12,12 +13,16 @@ import { cn } from "@/lib/utils";
 import type { Userentity, Userfield, UserobjectRow } from "@/lib/grocy/schemas/custom";
 
 /** Table columns for a userentity's records: the title plus its
- *  "show as column" userfields — mirroring Grocy's userobjects table. */
+ *  "show as column" userfields — mirroring Grocy's userobjects table.
+ *  Iteration #64: money columns format with the currency sign (cell + filter
+ *  option list); sortValue stays the RAW stored string — numeric-aware sort. */
 export function assetColumns({
   entity,
   columns,
   fallbackTitle,
   canEdit,
+  currency,
+  locale,
   onOpenRecord,
   setObjectDialog,
   setDeleteTarget,
@@ -27,6 +32,8 @@ export function assetColumns({
   columns: Userfield[];
   fallbackTitle: (id: number) => string;
   canEdit: boolean;
+  currency: string;
+  locale: string;
   onOpenRecord: (recordId: number) => void;
   setObjectDialog: (target: { entity: Userentity; object: UserobjectRow | null } | null) => void;
   setDeleteTarget: (target: AssetDeleteTarget | null) => void;
@@ -72,7 +79,10 @@ export function assetColumns({
                 return value !== undefined && value.length > 0 ? value : null;
               },
             }
-          : { filterText: (row: UserobjectRow) => formatUserfieldValue(field, row.values[field.name] ?? "") }),
+          : {
+              filterText: (row: UserobjectRow) =>
+                formatUserfieldValue(field, row.values[field.name] ?? "", { currency, locale }),
+            }),
         sortValue: (row: UserobjectRow) => {
           const value = row.values[field.name];
           return value !== undefined && value.length > 0 ? value : null;
@@ -82,9 +92,16 @@ export function assetColumns({
           if (field.type === "checkbox") {
             return <span className="text-muted-foreground">{value === "1" ? "✓" : "—"}</span>;
           }
-          const rendered = formatUserfieldValue(field, value);
+          const rendered = formatUserfieldValue(field, value, { currency, locale });
           return rendered.length > 0 ? (
-            <span className="block max-w-48 truncate text-sm">{rendered}</span>
+            <span
+              className={cn(
+                "block max-w-48 truncate text-sm",
+                field.type === "number-currency" && "tabular-nums",
+              )}
+            >
+              {rendered}
+            </span>
           ) : (
             <span className="text-muted-foreground">—</span>
           );
@@ -171,7 +188,9 @@ export function AssetRowActions({
   );
 }
 
-/** Row content for the cards / compact modes of a userentity's records. */
+/** Row content for the cards / compact modes of a userentity's records.
+ *  Iteration #64: money values format with the currency sign here too —
+ *  useCurrency hook inside, locale arrives as a prop. */
 export function AssetRowContent({
   entity,
   row,
@@ -198,6 +217,8 @@ export function AssetRowContent({
   compact?: boolean;
 }) {
   const title = recordTitle(columns, row, fallbackTitle);
+  const currency = useCurrency();
+  const moneyFormat = { currency, locale } as const;
   if (compact) {
     return (
       <>
@@ -218,7 +239,7 @@ export function AssetRowContent({
             if (field === undefined) return null;
             return (
               <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline">
-                {formatUserfieldValue(field, row.values[field.name] ?? "")}
+                {formatUserfieldValue(field, row.values[field.name] ?? "", moneyFormat)}
               </span>
             );
           })()}
@@ -260,7 +281,7 @@ export function AssetRowContent({
                 if (field.type === "checkbox") {
                   return value === "1" ? field.caption : null;
                 }
-                const rendered = formatUserfieldValue(field, value);
+                const rendered = formatUserfieldValue(field, value, moneyFormat);
                 return rendered.length > 0 ? `${field.caption}: ${rendered}` : null;
               })
               .filter((part): part is string => part !== null)

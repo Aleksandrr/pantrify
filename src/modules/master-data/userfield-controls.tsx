@@ -14,6 +14,7 @@ import {
 } from "@/lib/grocy/schemas/custom";
 import { PresetListControl, ChecklistControl, LinkWithTitleControl } from "./userfield-basic-controls";
 import { FileControl } from "./userfield-file-control";
+import { formatPrice } from "@/lib/format";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -179,10 +180,27 @@ export function UserfieldControl({
 }
 
 /** Compact read-only rendering of a userfield value (detail dialogs): checklist
- *  shows its selection, link-with-title its title, file/image the name. */
-export function formatUserfieldValue(field: Userfield, value: string): string {
+ *  shows its selection, link-with-title its title, file/image the name.
+ *  Iteration #64: `number-currency` renders through Intl currency formatting
+ *  (formatPrice) when `options.currency` is supplied — the system_config
+ *  currency via useCurrency(). Data paths that pass no options (CSV/XLSX
+ *  export, search haystack, record titles) keep the raw stored string. */
+export function formatUserfieldValue(
+  field: Userfield,
+  value: string,
+  options?: { currency?: string; locale?: string },
+): string {
   if (value.length === 0) return "";
   switch (field.type) {
+    case "number-currency": {
+      const currency = options?.currency;
+      if (currency === undefined) return value;
+      // Comma-decimal strings (hand-edited rows) parse too; anything
+      // non-numeric falls back to the raw string instead of "NaN ₽".
+      const parsed = Number(value.replace(",", "."));
+      if (!Number.isFinite(parsed)) return value;
+      return formatPrice(parsed, currency, options?.locale ?? "ru");
+    }
     case "preset-checklist":
       return splitChecklistValue(value).join(", ");
     case "link-with-title": {

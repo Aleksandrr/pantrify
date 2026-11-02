@@ -12,6 +12,7 @@ import { formatUserfieldValue } from "@/modules/master-data/userfield-controls";
 import { useCurrentUser, userDisplayName } from "@/modules/user/use-current-user";
 import { usePermissions } from "@/modules/user/use-permissions";
 import { formatDateTime } from "@/lib/format";
+import { useCurrency } from "@/modules/stock/use-stock";
 import { cn } from "@/lib/utils";
 import {
   parseFileValue,
@@ -54,9 +55,14 @@ export { recordTitle } from "./lifecycle-logic";
  *  checklist whose wrapped chips want the width. */
 const WIDE_DETAIL_FIELD_TYPES = new Set(["text-multi-line", "preset-checklist", "file", "image"]);
 
-/** Rich read-only value for the record detail page. */
+/** Rich read-only value for the record detail page. Iteration #64: money
+ *  fields render with the currency sign (system_config.CURRENCY through
+ *  useCurrency + formatPrice) — «Стоимость: 1 250,00 ₽» instead of a bare
+ *  number; every other type is unchanged. */
 function AssetValue({ field, value }: { field: Userfield; value: string }) {
   const tCommon = useTranslations("common");
+  const locale = useLocale();
+  const currency = useCurrency();
   if (value.length === 0) return <span className="text-muted-foreground">—</span>;
   if (field.type === "checkbox") {
     // Iteration #63: a binary value renders as a pill, not bare text — «Да»
@@ -124,7 +130,12 @@ function AssetValue({ field, value }: { field: Userfield; value: string }) {
       </span>
     );
   }
-  return <span className="font-medium">{formatUserfieldValue(field, value)}</span>;
+  // tabular-nums (money only) — sums align digit-to-digit in the tile grid.
+  return (
+    <span className={cn("font-medium", field.type === "number-currency" && "tabular-nums")}>
+      {formatUserfieldValue(field, value, { currency, locale })}
+    </span>
+  );
 }
 
 export function RecordDetail({
