@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Settings2, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AssetIcon } from "./asset-icon";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,8 @@ import {
 import type { Userentity } from "@/lib/grocy/schemas/custom";
 
 /** Section page header: icon + record count, «new record» and the section
- *  menu (edit / manage fields / delete with journal warning). Extracted
- *  from AssetView (plans/026). */
+ *  menu (edit / manage fields / import records / delete with journal
+ *  warning). Extracted from AssetView (plans/026). */
 export function AssetSectionHeader({
   entity,
   canEdit,
@@ -24,6 +24,7 @@ export function AssetSectionHeader({
   onEditEntity,
   onManageFields,
   onDeleteEntity,
+  onImportRecords,
 }: {
   entity: Userentity;
   canEdit: boolean;
@@ -32,6 +33,9 @@ export function AssetSectionHeader({
   onEditEntity: () => void;
   onManageFields: () => void;
   onDeleteEntity: () => void;
+  /** Record import (iteration #66); undefined hides the menu item — a
+   *  section without fields has nothing to import. */
+  onImportRecords?: (() => void) | undefined;
 }) {
   const t = useTranslations("assets");
   return (
@@ -71,6 +75,12 @@ export function AssetSectionHeader({
                 <Settings2 className="size-4" aria-hidden />
                 {t("manageFields")}
               </DropdownMenuItem>
+              {onImportRecords !== undefined && (
+                <DropdownMenuItem onSelect={onImportRecords}>
+                  <Upload className="size-4" aria-hidden />
+                  {t("assetImportMenu")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"

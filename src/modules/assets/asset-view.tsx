@@ -4,6 +4,7 @@ import { Search, Settings2, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { AssetDeleteDialog, UserentityDialog, UserobjectDialog, SectionFieldsDialog, type AssetDeleteTarget } from "./asset-dialogs";
+import { AssetImportDialog } from "./asset-import-dialog";
 import { AssetRecordView } from "./asset-record-view";
 import { assetColumns, AssetRowContent } from "./asset-table";
 import { AssetSectionHeader } from "./asset-section-header";
@@ -92,6 +93,8 @@ export function AssetView({
   const [deleteTarget, setDeleteTarget] = useState<AssetDeleteTarget | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
   const [qrBatch, setQrBatch] = useState(false);
+  // Record import (iteration #66): a section with fields can take a sheet.
+  const [importOpen, setImportOpen] = useState(false);
   const removeRecord = useDeleteAssetRecord();
 
   const prefs = useListPrefs("assets");
@@ -271,6 +274,9 @@ export function AssetView({
         onNewRecord={() => setObjectDialog({ entity, object: null })}
         onEditEntity={() => setEntityDialog(entity)}
         onManageFields={() => setFieldsManager(entity)}
+        onImportRecords={
+          canEdit && (fields ?? []).length > 0 ? () => setImportOpen(true) : undefined
+        }
         onDeleteEntity={() =>
           setDeleteTarget({
             kind: "entity",
@@ -458,6 +464,14 @@ export function AssetView({
           entity={objectDialog.entity}
           object={objectDialog.object}
           onClose={() => setObjectDialog(null)}
+        />
+      )}
+      {importOpen && (
+        <AssetImportDialog
+          entity={entity}
+          fields={fields ?? []}
+          rows={rows ?? []}
+          onClose={() => setImportOpen(false)}
         />
       )}
       {deleteTarget !== null && <AssetDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />}
