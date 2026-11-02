@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, History, MessageSquare, Pencil, Trash2 } from "
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { AssetDeleteDialog } from "./asset-dialogs";
+import { AssetIcon } from "./asset-icon";
 import { QrLabelButton } from "./qr-label";
 import { useJournalEntries, useTransitionStatus } from "./use-lifecycle";
 import { findStatusField, isInactiveStatus, recordTitle } from "./lifecycle-logic";
@@ -47,12 +48,29 @@ import { Textarea } from "@/components/ui/textarea";
 // for the existing importers.
 export { recordTitle } from "./lifecycle-logic";
 
+/** Field types that read better on a full row of the record card (iteration
+ *  #63): multi-line prose, chip runs, files/images with previews — the same
+ *  intent as the dialog's WIDE_FIELD_TYPES (asset-dialogs.tsx), plus the
+ *  checklist whose wrapped chips want the width. */
+const WIDE_DETAIL_FIELD_TYPES = new Set(["text-multi-line", "preset-checklist", "file", "image"]);
+
 /** Rich read-only value for the record detail page. */
 function AssetValue({ field, value }: { field: Userfield; value: string }) {
   const tCommon = useTranslations("common");
   if (value.length === 0) return <span className="text-muted-foreground">—</span>;
   if (field.type === "checkbox") {
-    return <span>{value === "1" ? tCommon("yes") : tCommon("no")}</span>;
+    // Iteration #63: a binary value renders as a pill, not bare text — «Да»
+    // carries the success tone (the recipes/dashboard pill pattern), «Нет»
+    // stays neutral on the card background so it is visible inside a tile.
+    return value === "1" ? (
+      <span className="inline-flex items-center rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
+        {tCommon("yes")}
+      </span>
+    ) : (
+      <span className="inline-flex items-center rounded-full border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+        {tCommon("no")}
+      </span>
+    );
   }
   if (field.type === "preset-checklist") {
     const selected = splitChecklistValue(value);
@@ -92,16 +110,16 @@ function AssetValue({ field, value }: { field: Userfield; value: string }) {
           <img
             src={grocyFileUrl("userfiles", file.storedName)}
             alt=""
-            className="size-10 rounded-md border object-cover"
+            className="size-12 shrink-0 rounded-lg border object-cover"
           />
         )}
         <a
           href={grocyFileUrl("userfiles", file.storedName)}
           target="_blank"
           rel="noreferrer noopener"
-          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="min-w-0 font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          {file.displayName}
+          <span className="break-words">{file.displayName}</span>
         </a>
       </span>
     );
@@ -168,16 +186,23 @@ export function RecordDetail({
         {t("backToList", { entity: entity.caption })}
       </Button>
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold">{title}</h2>
-          <p className="text-xs text-muted-foreground">
-            {t("recordCreated", { when: formatDateTime(row.row_created_timestamp, locale) })}
-          </p>
+      {/* Iteration #63 («посимпатичнее»): the section icon in an accent tile
+          anchors the header (the product-card pattern), the title grows to
+          text-xl bold, and «Изменить» becomes the primary action — История /
+          QR / Удалить stay quiet outline siblings. flex-wrap keeps the four
+          actions stacking under the title at 360px instead of overflowing. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <AssetIcon cssClass={entity.icon_css_class} className="size-6" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-bold leading-tight">{title}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t("recordCreated", { when: formatDateTime(row.row_created_timestamp, locale) })}
+            </p>
+          </div>
         </div>
-        {/* flex-wrap: at 360px the four actions (История / QR / Изменить /
-            Удалить) do not fit one row — they wrap instead of overflowing
-            the edge. «История» shows only when the section keeps a journal. */}
         <div className="flex flex-wrap justify-end gap-1.5">
           {journal !== null && (
             <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
@@ -192,7 +217,7 @@ export function RecordDetail({
           )}
           <QrLabelButton entity={entity} title={title} recordId={row.id} />
           {canEdit && (
-            <Button variant="outline" size="sm" onClick={onEdit}>
+            <Button size="sm" onClick={onEdit}>
               <Pencil className="size-4" aria-hidden />
               {tCommon("edit")}
             </Button>
@@ -211,19 +236,33 @@ export function RecordDetail({
         </div>
       </div>
 
-      <section className="rounded-xl border bg-card p-4">
-        <h3 className="mb-3 text-sm font-semibold">{t("recordFields")}</h3>
+      {/* Iteration #63: the label-left/value-right ledger became a tile
+          grid — 2 columns, same fields in the same order as the record dialog
+          (#62), wide types on a full row; each tile: caption on top, value
+          below. Tiles (bg-muted/40) separate fields on dark theme better than
+          hairline borders did. The visible heading is gone — every tile
+          carries its own caption, the section keeps an aria-label. */}
+      <section className="rounded-xl border bg-card p-3" aria-label={t("recordFields")}>
         {fields.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("fieldsEmpty")}</p>
+          <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+            {t("fieldsEmpty")}
+          </p>
         ) : (
-          <dl className="space-y-2.5">
+          <dl className="grid grid-cols-2 gap-2">
             {fields.map((field) => {
               const value = row.values[field.name] ?? "";
+              const isStatus = statusField !== null && field.id === statusField.id;
               return (
-                <div key={field.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b pb-2.5 last:border-b-0 last:pb-0">
-                  <dt className="shrink-0 text-sm text-muted-foreground">{field.caption}</dt>
-                  <dd className="flex min-w-0 items-center gap-2 text-right text-sm">
-                    {statusField !== null && field.id === statusField.id ? (
+                <div
+                  key={field.id}
+                  className={cn(
+                    "min-w-0 rounded-lg bg-muted/40 px-3 py-2.5",
+                    WIDE_DETAIL_FIELD_TYPES.has(field.type) && "col-span-2",
+                  )}
+                >
+                  <dt className="text-xs font-medium text-muted-foreground">{field.caption}</dt>
+                  <dd className={cn("mt-1 text-sm", isStatus && "flex flex-wrap items-center gap-2")}>
+                    {isStatus ? (
                       <>
                         <span
                           className={cn(
