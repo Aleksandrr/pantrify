@@ -1,6 +1,6 @@
 # DAST-отчёт — итерация #68 "Фулл SAST/DAST, 0 vul" (цель: prod) (RULES.md 7.3)
 
-Дата: 2026-11-07T16:45:27Z · цель: http://127.0.0.1:3001 (prod) · сканер: scripts/dast-68.mjs (наследует #54 полностью)
+Дата: 2026-11-07T17:17:59Z · цель: http://127.0.0.1:3001 (prod) · сканер: scripts/dast-68.mjs (наследует #54 полностью)
 Методики/payload-классы: полное наследие #54 (PAT-корпус живьём: traversal/XSS Intruder-списки; классы #31–34; cookie-tamper; XFF-boundary; KIOSK/LOGIN-GATE/METHOD-GUARD) · OWASP WSTG v4.2 · NEW #68: ROGUE-API-серия — динамический инвариант «/api не существует» (зомби-волна №9 заносила в релиз 0.28.13 ружейный Hello-world-роут) + веер лазеечных путей и проверка живости легитимного контура BFF. Клиентская поверхность #55–#67 (импорт/экспорт XLSX, safe-href, ReDoS) без HTTP-эндпоинтов — закрыта SAST-68 и 830+ юнит/интеграционных тестов.
 
 Тестов: 215 · FAIL: 0 · PASS: 200 · INFO: 15
@@ -26,7 +26,7 @@
 | ID | Запрос | Ожидание | Наблюдение | Вердикт |
 |----|--------|----------|------------|---------|
 | HDR-1 | GET / | 6 security-заголовков на месте | все на месте | PASS |
-| HDR-3 | GET / | CSP: прод — nonce+strict-dynamic без unsafe-*; dev — unsafe-inline+eval (HMR, ожидаемо) | script-src: script-src 'self' 'nonce-OGNjYjdiNjAtZGRkYS00NmIxLWIwMTUtZGQ0OGMyMWM4YTMw' 'strict-dynamic' | PASS |
+| HDR-3 | GET / | CSP: прод — nonce+strict-dynamic без unsafe-*; dev — unsafe-inline+eval (HMR, ожидаемо) | script-src: script-src 'self' 'nonce-MWMyZTRlMDUtNGM3Mi00OTc1LWExNDMtYjdkNzE1YTAxMWEx' 'strict-dynamic' | PASS |
 | HDR-2 | GET / | x-powered-by — известный WARN (zap-rules 10037, снимается на edge) | x-powered-by: отсутствует | INFO |
 
 ## Группа: banner
@@ -330,7 +330,7 @@
 
 | ID | Запрос | Ожидание | Наблюдение | Вердикт |
 |----|--------|----------|------------|---------|
-| TAMPER-SETUP | POST /api/connection (подготовка) | cookie установлен — секрет в окружении, AES-256-GCM работает | статус 200, cookie: v1.TnHQOU1Ag… (85 симв.) | PASS |
+| TAMPER-SETUP | POST /api/connection (подготовка) | cookie установлен — секрет в окружении, AES-256-GCM работает | статус 200, cookie: v1.tAY0s_EHy… (85 симв.) | PASS |
 | TAMPER-1 | GET /api/connection + перевёрнутый символ в sealed-blob | fail-secure: подделка отклонена (env-фолбэк / connected, без 500), cookie не используется | статус 200, source: env, connected: true | PASS |
 | TAMPER-2 | GET /api/connection + v1.garbage | fail-secure: битый blob → env-фолбэк, без 500 | статус 200, source: env | PASS |
 | TAMPER-3 | GET /api/connection + v1. (пустой blob) | fail-secure: короткий blob отклонён (гейт длины) | статус 200, source: env | PASS |
@@ -356,7 +356,7 @@
 |----|--------|----------|------------|---------|
 | LOGIN-MODE-1 | GET / без сессии | экран входа; при env-URL — только поле ключа (login-url отсутствует) | login-key: есть; login-url: нет (key-режим, env-URL закреплён) | PASS |
 | LOGIN-BODY-2 | POST /api/connection {} | 400 invalid_url — мусорные тела не проходят | статус 400, код invalid_url | PASS |
-| LOGIN-COOKIE-3 | POST /api/connection {url: demo} (бесключевой вход) | 200 + запечатанная cookie: HttpOnly, SameSite=strict, НЕТ ключа в теле ответа | статус 200; cookie: pantrify-conn=v1.-QZAQAhYqSRmW9st6_G1gVnanU00yBQ4TzC5NPoYSTE… | PASS |
+| LOGIN-COOKIE-3 | POST /api/connection {url: demo} (бесключевой вход) | 200 + запечатанная cookie: HttpOnly, SameSite=strict, НЕТ ключа в теле ответа | статус 200; cookie: pantrify-conn=v1.bCHpCpVJOqzo1e3DzGSDdEmRxA6AaaK7-XjWUxNmk3i… | PASS |
 | LOGIN-SESSION-4 | GET / с cookie-сессией | гейт открыт — оболочка приложения, экран входа исчез | форма входа: нет | PASS |
 | LOGIN-LOGOUT-5 | DELETE /api/connection → GET / | cookie снята → снова экран входа | DELETE 200; форма входа: вернулась | PASS |
 | LOGIN-PROBE-6 | POST с мусорным ключом | отклонённый ключ → 401 unauthorized без cookie; принятый → 200 + cookie (probe решает) | статус 200, код —; cookie: поставлена | INFO |
