@@ -64,8 +64,9 @@ export function userfieldValueConforms(field: Pick<Userfield, "type">, value: st
     case "number-currency":
       // Exactly what <input type=number> can hold: digits, one dot,
       // optional exponent. A comma decimal ("12,5") does NOT conform —
-      // the number input would blank it too.
-      return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
+      // the number input would blank it too. Linear shape (#68): the dot
+      // gates the fraction run — no O(n²) re-split backtracking.
+      return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
     case "date":
       // The picker's value format — anything else blanks the input.
       return /^\d{4}-\d{2}-\d{2}$/.test(value);

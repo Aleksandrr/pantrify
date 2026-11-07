@@ -132,9 +132,25 @@ describe("normalizeImportValue: numeric/date/option edges", () => {
   it("accepts honest exponent/comma/NBSP numbers and rejects floats for integral", () => {
     expect(normalizeImportValue(number, "1\u00A0250,50")).toEqual({ ok: true, value: "1250.5" });
     expect(normalizeImportValue(number, "1e3")).toEqual({ ok: true, value: "1000" });
+    expect(normalizeImportValue(number, "5.")).toEqual({ ok: true, value: "5" });
+    expect(normalizeImportValue(number, ".5")).toEqual({ ok: true, value: "0.5" });
+    expect(normalizeImportValue(number, "-.5e-2")).toEqual({ ok: true, value: "-0.005" });
     expect(normalizeImportValue(integral, "5")).toEqual({ ok: true, value: "5" });
     expect(normalizeImportValue(integral, "5.5")).toEqual({ ok: false, kind: "int" });
     expect(normalizeImportValue(integral, "1e3")).toEqual({ ok: true, value: "1000" });
+  });
+
+  it("parses a hostile max-length numeric cell in linear time (ReDoS regression, #68)", () => {
+    // Pre-fix shape `\d+\.?\d*` re-splits one digit run between two quantifiers:
+    // 535 ms per 32 767-char cell (measured, scripts/redox-bench.mjs) — a 10 MB
+    // sheet of such cells pins the tab for minutes. The linear shape must stay
+    // far under a generous CI bound while still REJECTING the hostile value.
+    const hostile = "7".repeat(32_767) + "e5x";
+    const t0 = performance.now();
+    const result = normalizeImportValue(number, hostile);
+    const elapsed = performance.now() - t0;
+    expect(result).toEqual({ ok: false, kind: "number" });
+    expect(elapsed).toBeLessThan(250); // old shape needed ~535 ms for ONE cell
   });
 
   it.each([

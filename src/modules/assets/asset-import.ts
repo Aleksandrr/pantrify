@@ -177,7 +177,11 @@ function sanitizeCellText(raw: string): string {
 function parseNumberLoose(value: string): number | null {
   if (value.length === 0) return null;
   const cleaned = value.replace(/[\s\u00A0\u2007\u202F]/g, "").replace(",", ".");
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) return null;
+  // Linear-shape number regex (#68): `\d+(?:\.\d*)?` keeps the dot a literal
+  // gate so a digit run has exactly one consumer — `\d+\.?\d*` re-splits the
+  // same run between two quantifiers and backtracks O(n²) (measured 535 ms
+  // on a hostile 32 767-char cell, scripts/redox-bench.mjs). Same language.
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) return null;
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? parsed : null;
 }
