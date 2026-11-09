@@ -1514,3 +1514,24 @@ Task: «Давай фулл SAST/DAST. 0 vul»
 Stage Summary:
 - Фулл SAST/DAST «0 vul» достигнут: SAST-68 0 C/H/M (102/102 контролей), DAST-68 215×2 цели 0 FAIL, ZAP max-profile 39 736 запросов 0 реальных уязвимостей (все High — FP-класс с живым доказательством). Побочные закрытия: зомби-волна №9 (ружейный GET /api в релизе 0.28.13 — 28 файлов), ReDoS числовой формы (535 мс → 0 мс, с бенчем и регрессией), протухшие ассерты сканеров #54, релиз 0.28.14 с чистыми архивами.
 - 830/830 тестов, tsc/eslint 0, 0 prod vulns, prod build ✓.
+
+---
+Task ID: 69
+Agent: main (Z.ai)
+Task: «Привет, давай глянем обновы на софт. Прям весь»
+Дата: 2026-11-09 · Версия: 0.28.15+build.141
+
+Work Log:
+- Сбор полной картины (что обновляемо «прям весь»): npm outdated (14 позиций), npm audit prod/full, тулчейн (node dist-линии: 22.23.4 Jod / 24.22.2 Krypton / 26.13.0 Lithium — все LTS; bun 1.4.4 latest), Docker Hub digest тега 22-alpine (манифест-лист pushed 2026-11-05), ZAP (v2.17.0 вышел 2025-12-15 — QA-инструмент, не в поставке).
+- Safe-набор (10): next 16.4.2→16.4.5, eslint 10.13.0→10.14.0, eslint-config-next 16.4.2→16.4.5, @tanstack/react-query 5.104.5→5.107.1, react-hook-form 7.90.0→7.91.0, tailwindcss+@tailwindcss/postcss 4.3.3→4.3.5, @types/node 26.6.5→26.6.6, msw 3.0.3→3.0.4, vitest 5.0.5→5.1.0, lucide-react 1.61.0→1.70.0 (пин).
+- Мажоры, прошедшие гейты (2): @hookform/resolvers 6.0.0→7.0.5 (peer zod ^3.25||^4 / react-hook-form ^7.55 — совместим с zod 4.6.7; tsc 0, 830/830) и jsdom 30.1.3→31.0.0 (engines ^22.22.2||^24.15||>=26 — ок на 24.22.2; интеграционные тесты зелёные).
+- Мажор с доказательным откатом: typescript 7.0.2 (нативный компилятор) — tsc --noEmit по проекту 0 ошибок, но `typescript-eslint does not support TS 7.0` → eslint с eslint-config-next падает на старте. Возврат на 6.0.3 (крайний 6.x: 6.0.2, 6.0.3), повторные гейты зелёные. Перепроверка типов в prod-build Next — пройдена.
+- Инфраструктура: Dockerfile — digest node:22-alpine sha256:0a7108bf…→sha256:0e175475… (манифест-лист тега от 2026-11-05, Node 22.23.4 LTS Jod; комментарий с датой обновления), bun 1.3.14→1.4.4; bun 1.4.4 установлен глобально в песочнице (npm-дистрибутив), bun.lock перегенерирован ИМЕННО этой версией — `bun install --frozen-lockfile` в образе верен; package-lock.json синхронизирован (`npm install --package-lock-only`). Рантайм Node 26 LTS не прыгаем: 22 в поддержке до 04.2027, песочница валидирует совместимость на 24 LTS — прыжок без нужды = риск без выгоды (задокументировано).
+- Audit после обновлений: `npm audit --omit=dev` = 0; полный — те же 10 moderate dev-цепочки линтера (@eslint/config-array ≥0.23.0, typescript-eslint \*, minimatch 7–11): advisories покрывают ВСЕ текущие мажор-линии (npm-«фикс» = даунгрейд eslint→9.39.5 / eslint-config-next→15.5.29, несовместимый с Next 16); диспозиция security.md переписана под новые версии. Прыжок eslint→10.14/config-next→16.4.5 advisories не меняет (покрыты диапазоны).
+- Ворота: tsc 0; eslint 0 err / 9 известных; vitest 830/830 (71 файл — регрессий от 13 обновлений нет); prod build ✓ (standalone собран, TypeScript-этап Next прошёл).
+- Живой smoke (headless demo.grocy.info на :3000): дашборд — навигация/виджеты/22 плитки живые, 46 SVG-иконок lucide 1.70 без битых глифов; склад — таблица товаров, фильтры, 83 SVG; console errors и page errors пустые; VLM 2/2 (scripts/vlm-qa-69.mjs + скриншоты iter69-dashboard/stock.png) — замечания только про обрезку краем viewport при скролле (норма).
+- Ритуал: VERSION 0.28.15; CHANGELOG; tz.md §7 (заголовок + запись #69); security.md (диспозиция dev-audit перепроверена на новых версиях); worklog (эта запись); архивы deploy/github 0.28.15+build.141 + SHA256SUMS (в архивах сверены: digest образа, bun@1.4.4, resolvers 7.0.5, lucide 1.70, TS 6.0.3, VERSION с build.141); SBOM 683 компонента (next 16.4.5, resolvers 7.0.5, jsdom 31.0.0 — сверены в JSON).
+
+Stage Summary:
+- «Обновы на софт, прям весь»: 13 npm-пакетов обновлено (2 мажора зелёные), bun 1.4.4 и свежий digest node:22-alpine в Docker-поставке, TS 7 отвергнут доказательно (typescript-eslint), Node 26 отложен осознанно; audit prod 0, dev-цепочка — диспозиция без вектора.
+- 830/830 тестов, tsc/eslint 0, 0 prod vulns, prod build ✓, живой smoke + VLM 2/2, релиз 0.28.15 собран и сверен.
