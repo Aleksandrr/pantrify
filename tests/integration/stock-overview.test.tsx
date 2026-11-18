@@ -2,13 +2,20 @@ import { http, HttpResponse } from "msw";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppMessages } from "@/i18n/server";
 import ru from "@/i18n/messages/ru";
 import { StockOverview } from "@/modules/stock/stock-overview";
 import { registerDefaultHandlers, server, stockFixture } from "../msw-server";
 
 const ORIGIN = "http://localhost:3000";
+
+// Freeze the clock on the fixture-authorship date (the #51 calendar precedent,
+// applied here in #70): the date-filter fixtures (Milk due 2026-11-20, Cookies
+// 2027-04-15) must stay at fixed distances — the «7 дней» week preset is
+// [today, today+6], so on real 2026-11-14+ the Milk row drifted INTO the week
+// window and broke the both-hidden assertion. Only Date is faked; timers live.
+vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
 
 function renderOverview() {
   const queryClient = new QueryClient({

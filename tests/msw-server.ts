@@ -95,6 +95,7 @@ export function registerDefaultHandlers(origin = "http://localhost:3000"): void 
     http.get(`${origin}/api/grocy/objects/product_groups`, () => HttpResponse.json(groupsFixture)),
     http.get(`${origin}/api/grocy/objects/quantity_units`, () => HttpResponse.json(quantityUnitsFixture)),
     http.get(`${origin}/api/grocy/system/config`, () => HttpResponse.json(systemConfigFixture)),
+    http.get(`${origin}/api/grocy/user/settings`, () => HttpResponse.json({})),
     http.get(`${origin}/api/grocy/objects/shopping_locations`, () => HttpResponse.json([])),
     http.get(`${origin}/api/connection`, () =>
       HttpResponse.json({ connected: true, baseUrl: "https://demo.grocy.info", source: "env", hasKey: false }),
