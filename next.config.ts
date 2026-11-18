@@ -37,6 +37,29 @@ function inlineBlock(html: string, tag: "style" | "script"): string {
   return content;
 }
 
+// Iteration #71 (prod header-audit finding "CSP Header Not Set", observed
+// behind the nginx edge on https://alir-01.asuscomm.com:8444): EVERY response
+// the app serves carries a CSP. The per-request nonce-CSP of src/proxy.ts
+// covers all routed HTML/API paths, but its matcher deliberately excludes
+// static assets (burning a per-request nonce on them is pointless) — those
+// responses used to ship without any CSP, which header scanners flag on the
+// whole class. Static routes get a STATIC CSP instead (no nonce, computed
+// once at build time):
+//  - /sw.js is the only EXECUTABLE asset in the set: the CSP header of a
+//    worker script becomes the policy of its own global scope, so it must
+//    keep allowing the same-origin fetches the offline shell performs
+//    (network-first /api/grocy/* cache, navigate fallback to offline.html)
+//    — default-src 'self'.
+//  - every other asset (manifest, icons, robots.txt, images, _next/*) is
+//    inert unless opened as a top-level document, where 'none' is the
+//    strictest policy a scanner can observe — and a safe one: none of them
+//    loads subresources.
+// The 1:1 correspondence matcher-exclusion → CSP record is enforced by
+// tests/unit/csp-static-assets.test.ts (a new exclusion without a CSP turns
+// the suite red instead of shipping a finding to the next audit).
+const staticAssetCsp = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const serviceWorkerCsp = "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+
 const offlineCsp = (() => {
   try {
     const html = readFileSync("public/offline.html", "utf8");
@@ -84,12 +107,34 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        // sw.js: no-cache (SW updates must be discovered) + its own worker-
+        // scope CSP (iteration #71 — see serviceWorkerCsp above: same-origin
+        // fetches for the offline shell stay allowed, everything else is
+        // denied; a blanket default-src 'none' here would kill the offline
+        // cache silently).
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
+          { key: "Content-Security-Policy", value: serviceWorkerCsp },
         ],
       },
+      // Iteration #71 — static-asset CSP records (staticAssetCsp): each one
+      // mirrors a matcher exclusion of src/proxy.ts. favicon.ico is listed in
+      // the matcher even though the file is absent today (icons/favicon-96.png
+      // serves the role) — the record stays for the day it appears.
+      ...[
+        "/manifest.webmanifest",
+        "/robots.txt",
+        "/og-image.png",
+        "/favicon.ico",
+        "/icons/:path*",
+        "/_next/static/:path*",
+        "/_next/image/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Content-Security-Policy", value: staticAssetCsp }],
+      })),
       {
         // Iteration #52 (ZAP max-profile, 10038 + 10055): offline.html is served
         // verbatim from public/ and is deliberately excluded from the nonce-CSP

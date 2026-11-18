@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.28.17 — 2026-11-18
+
+### Зачистка находки прод-аудита «CSP не задан» на статических маршрутах (nginx-edge) — итерация #71
+
+- **Находка**: скан заголовков живого прода за nginx-edge (https://alir-01.asuscomm.com:8444) — «Заголовок Content Security Policy не задан». Диагноз curl'ом по классам путей: HTML/API/404-HTML несли nonce-CSP (`src/proxy.ts`), а статические маршруты — исключения nonce-matcher'а (sw.js, manifest.webmanifest, robots.txt, icons/*, og-image.png, favicon.ico, `_next/static`, `_next/image`) — уходили вовсе без CSP (headers() в next.config их не покрывал); класс целиком помечался header-сканером.
+- **Фикс**: `next.config.ts` — статичные CSP на все статические маршруты: **sw.js — функциональный worker-scope `default-src 'self'`** (CSP-заголовок воркер-скрипта = политика его глобального скоупа — same-origin fetches офлайн-шелла остаются разрешены; blanket `'none'` молча убил бы офлайн-кэш), инертные (manifest/robots/иконки/og-image/`_next/*`/favicon) — строгий `default-src 'none'; base-uri 'none'; frame-ancestors 'none'`; заголовки применяются по source-префиксу независимо от статуса — 404-статика тоже покрыта. Комментарий-контракт в matcher'е `src/proxy.ts`.
+- **Guard-тест** `tests/unit/csp-static-assets.test.ts` (6 тестов): 1:1 «исключение matcher'а proxy.ts ↔ CSP-запись в next.config headers()» — новое исключение без статичной политики краснит сюиту ДО следующего прод-аудита; плюс инварианты (sw.js — не 'none'; инертные — 'none' без unsafe-*; offline.html — hash-locked).
+- **DAST-71** (scripts/dast-71.mjs — наследие #70 целиком + NEW **STATIC-CSP-серия**, 12 тестов): инвариант «CSP присутствует на КАЖДОМ классе ответов» (HTML — nonce; sw.js — 'self'; инертные/404-статика — 'none'; дев — unsafe-inline+eval HMR → INFO) — **222 теста × 2 цели** (dev :3000 / прод standalone :3001), **0 FAIL** (15/18 INFO). Отчёты: docs/project/security-qa-71/dast-report-{dev,prod}.md.
+- **SAST-70 ревалидирован** на дереве фикса: 14 находок (0 C/H/M, прежние диспозиции), 102/102 контролей, 0 сломанных — docs/project/security-qa-71/sast-report.md (код-фикс — next.config.ts, вне src-сканируемой поверхности).
+- **Живая верификация офлайн-шелла** (главный риск CSP на sw.js): SW activated/controlled с новой политикой; reload с УБИТЫМ сервером → title «Pantrify — офлайн» (SW-фолбэк жив); консоль — 0 CSP-violation; VLM 2/2 (scripts/iter71-{dashboard,offline}.png).
+- **README-DEPLOY**: предупреждение о nginx `add_header Content-Security-Policy` — CSP задаётся приложением на каждом ответе; дублирование на edge интерсектит политики и молча отвалит style-хэши sonner/next-themes (HSTS — на edge и только там).
+- **Ворота**: tsc 0; eslint 0 err / 9 известных; vitest **836/836** (+6 guard-тестов); prod build ✓ (0.28.17).
+
 ## 0.28.16 — 2026-11-18
 
 ### Контрольный security re-audit стека 0.28.15 (SAST/DAST/ZAP 2.17.0) + гигиена тестов — итерация #70

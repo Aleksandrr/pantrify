@@ -112,6 +112,13 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
+  // Static assets are matched out to avoid burning a per-request nonce on
+  // them — they carry STATIC CSPs from next.config.ts instead (iteration
+  // #71: a prod header audit behind the nginx edge flagged the whole class
+  // "CSP Header Not Set" on exactly these responses). The 1:1 mapping
+  // exclusion → static CSP record is enforced by
+  // tests/unit/csp-static-assets.test.ts — extend it together with this
+  // matcher, never alone.
   matcher: [
     "/((?!_next/static|_next/image|icons/|favicon.ico|sw.js|manifest.webmanifest|robots.txt|offline.html|og-image.png).*)",
   ],
