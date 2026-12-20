@@ -59,3 +59,7 @@ tool-results/
 # Security scan corpus (PayloadsAllTheThings — third-party, re-downloadable)
 /security/
 .vitest/
+
+# Python bytecode (sandbox tooling)
+__pycache__/
+*.pyc
