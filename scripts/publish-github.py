@@ -9,11 +9,15 @@ Access-token существует только в памяти процесса:
 Шаги:
   1. python3 scripts/publish-github.py issue
      Печатает user_code и verification_uri. Пользователь вводит код на
-     https://github.com/login/device и подтверждает доступ (scope public_repo).
-  2. python3 scripts/publish-github.py push
-     Обменивает device_code на access_token (в памяти) и выполняет
+     https://github.com/login/device и подтверждает доступ
+     (scope public_repo workflow: без workflow GitHub отклоняет пуш,
+     содержащий .github/workflows/*).
+  2. python3 scripts/publish-github.py publish
+     Обменивает device_code на access_token (в памяти), выполняет
      git push --force origin main в github.com/Aleksandrr/pantrify
-     (force — чтобы заменить авто-README «Initial commit» новой репы).
+     (force — чтобы заменить авто-README «Initial commit» новой репы),
+     затем создаёт GitHub Release с артефактами. `push` — то же, но без
+     релиза. device_code одноразовый, поэтому всё — в одном процессе.
 
 Состояние device-flow: .zscripts/github-device.json (локальный exclude,
 в репозиторий не попадает).
@@ -28,8 +32,19 @@ import urllib.request
 from pathlib import Path
 
 CLIENT_ID = "178c6fc778ccc68e1d6a"  # OAuth-приложение GitHub CLI (публичный client_id)
-SCOPE = "public_repo"
+SCOPE = "public_repo workflow"
 STATE = Path(".zscripts/github-device.json")
+
+REPO_API = "https://api.github.com/repos/Aleksandrr/pantrify"
+UPLOADS_API = "https://uploads.github.com/repos/Aleksandrr/pantrify"
+RELEASE_TAG = "v0.28.18"
+RELEASE_NAME = "Pantrify 0.28.18 (build.148)"
+RELEASE_ASSETS = (
+    ("download/github-0.28.18.zip", "application/zip"),
+    ("download/deploy-0.28.18.zip", "application/zip"),
+    ("download/SHA256SUMS.txt", "text/plain"),
+    ("download/pantrify-sbom.json", "application/json"),
+)
 
 
 def _post(url, params):
@@ -51,7 +66,8 @@ def issue():
     print(f"истекает через {r.get('expires_in', '?')} сек")
 
 
-def push():
+def _exchange():
+    """Обмен device_code на access_token. Токен живёт только в памяти."""
     if not STATE.exists():
         sys.exit("нет .zscripts/github-device.json — сначала запусти `issue`")
     device_code = json.loads(STATE.read_text())["device_code"]
@@ -66,8 +82,12 @@ def push():
             "unsupported_grant_type": "проверь формат grant_type",
         }.get(r.get("error"), "см. ошибку выше")
         sys.exit(f"обмен не удался: {r.get('error')} — {hint}")
+    return r["access_token"]
+
+
+def _git_push(token):
     basic = base64.b64encode(
-        f"x-access-token:{r['access_token']}".encode()).decode()
+        f"x-access-token:{token}".encode()).decode()
     env = dict(os.environ,
                GIT_CONFIG_COUNT="1",
                GIT_CONFIG_KEY_0="http.extraheader",
@@ -78,10 +98,58 @@ def push():
         print(res.stdout, end="")
     if res.stderr:
         print(res.stderr, end="", file=sys.stderr)
-    sys.exit(res.returncode)
+    if res.returncode != 0:
+        sys.exit(res.returncode)
+
+
+def push():
+    _git_push(_exchange())
+
+
+def publish():
+    """Пуш + GitHub Release одним токеном (device_code одноразовый)."""
+    token = _exchange()
+    _git_push(token)
+    body = (
+        "PWA-фронтенд для Grocy («Кладовая»). Итерация #72 — полный "
+        "SAST/DAST re-audit и обновление стека:\n\n"
+        "- Next.js 16.5.3, bun 1.5.0, Node 22.24.0 (alpine digest), "
+        "dompurify 3.5.1, lucide 1.94\n"
+        "- npm audit: 0 уязвимостей; overrides semver>=7.8.6, "
+        "picomatch>=4.0.4\n"
+        "- SAST-72: 102/102 проверки, 0 Critical/High/Medium\n"
+        "- DAST-72: 222x2 скан-сессий, 0 FAIL (env-пиннинг обеих целей)\n"
+        "- CI: lint -> tsc -> vitest -> audit -> build -> SBOM -> ZAP\n\n"
+        "Артефакты build.148: исходный и деплой-архивы, SHA256SUMS, "
+        "SBOM (CycloneDX)."
+    )
+    req = urllib.request.Request(
+        f"{REPO_API}/releases",
+        data=json.dumps({"tag_name": RELEASE_TAG, "name": RELEASE_NAME,
+                         "target_commitish": "main", "body": body}).encode(),
+        headers={"Accept": "application/vnd.github+json",
+                 "Authorization": f"Bearer {token}",
+                 "Content-Type": "application/json",
+                 "X-GitHub-Api-Version": "2022-11-28"},
+        method="POST")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        rel = json.loads(resp.read().decode())
+    print(f"release: {rel['html_url']}")
+    for path, ctype in RELEASE_ASSETS:
+        data = Path(path).read_bytes()
+        up = urllib.request.Request(
+            f"{UPLOADS_API}/releases/{rel['id']}/assets"
+            f"?name={urllib.parse.quote(Path(path).name)}",
+            data=data, method="POST",
+            headers={"Accept": "application/vnd.github+json",
+                     "Authorization": f"Bearer {token}",
+                     "Content-Type": ctype})
+        with urllib.request.urlopen(up, timeout=300) as resp:
+            json.loads(resp.read().decode())
+        print(f"asset:   {Path(path).name} ({len(data)} байт)")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("issue", "push"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("issue", "push", "publish"):
         sys.exit(__doc__)
-    {"issue": issue, "push": push}[sys.argv[1]]()
+    {"issue": issue, "push": push, "publish": publish}[sys.argv[1]]()
