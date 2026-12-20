@@ -9,7 +9,10 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      # SHA-256 object-format repo: checkout@v5 (git init sha1) fails with
+      # "couldn't find remote ref <64-hex oid>" — mismatched algorithms.
+      # checkout@v7 auto-detects the object format via the GitHub API.
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
