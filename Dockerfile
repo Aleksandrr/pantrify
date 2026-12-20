@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # Pantrify — build stage
-# Base image pinned by digest (RULES.md 7.5): node:22-alpine (22.23.4 LTS,
-# digest refreshed 2026-11-09 from the "22-alpine" tag manifest list)
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS builder
+# Base image pinned by digest (RULES.md 7.5): node:22-alpine (22.24.0 LTS,
+# digest refreshed 2026-12-20 from the "22-alpine" tag manifest list)
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
 # Install bun for lockfile-faithful dependency installation
-RUN npm install -g bun@1.4.4
+RUN npm install -g bun@1.5.0
 
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -25,7 +25,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
 # --- Runtime stage ---
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS runtime
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 
 # Run as an unprivileged user
 RUN addgroup -S pantrify && adduser -S pantrify -G pantrify
