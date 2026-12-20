@@ -63,3 +63,7 @@ tool-results/
 # Python bytecode (sandbox tooling)
 __pycache__/
 *.pyc
+
+# Workspace artifact dirs (release assets live in GitHub Releases)
+/download/
+/upload/
