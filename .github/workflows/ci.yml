@@ -63,16 +63,27 @@ jobs:
       - name: ZAP baseline scan (DAST)
         run: |
           set -euo pipefail
+          # Контейнер работает от штатного пользователя образа (zap, uid 1000,
+          # HOME=/home/zap — Dockerfile-stable: USER zap, /zap chown 1000).
+          # Прежний вариант с -u "$(id -u)" (uid 1001) умирал мгновенно: запись
+          # в каталоги образа запрещена чужому uid → JVM exit до старта скана,
+          # stderr проглатывается run_zap_inline (run #5: 'Failed to access
+          # summary file', exit 3). Отчёт пишем в world-writable каталог:
+          # сам воркспейс принадлежит runner-uid и для uid 1000 не записываем.
+          # stderr docker (в т.ч. ошибки ZAP) дублируем в лог-артефакт.
+          mkdir -p zap-out && chmod 777 zap-out
           docker run --rm --network host \
-            -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "${PWD}:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -I -c zap-rules.tsv -t http://127.0.0.1:3000/ -r zap-report.html
+            zap-baseline.py -I -c zap-rules.tsv -t http://127.0.0.1:3000/ \
+            -r zap-out/zap-report.html 2>&1 | tee zap-out/docker.log
 
       - name: Upload ZAP report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zap-baseline-report
-          path: zap-report.html
+          path: |
+            zap-out/zap-report.html
+            zap-out/docker.log
           if-no-files-found: ignore
